@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useUrlFilters } from "@/hooks/useUrlFilters";
+import { codecs } from "@/lib/url-state";
 import { ProdutoFormPage } from "@/features/produtos/ProdutoFormPage";
+import { ProdutoSiteTab } from "@/features/produtos/ProdutoSiteTab";
 import { getProdutoByIdProduto } from "@/features/produtos/services/produtos.service";
 import type { Produto } from "@/features/produtos/types";
 
@@ -68,5 +71,60 @@ export function ProdutoFormRouteClient({ idProduto }: ProdutoFormRouteClientProp
     );
   }
 
-  return <ProdutoFormPage mode="edit" produto={produto} />;
+  return (
+    <Suspense fallback={null}>
+      <AbasDoProduto produto={produto} />
+    </Suspense>
+  );
+}
+
+const ABAS = ["CADASTRO", "SITE"] as const;
+
+/**
+ * Cadastro e Site lado a lado. As duas ficam montadas depois de abertas: trocar
+ * de aba nao perde o que foi digitado. Cada uma tem o seu salvar.
+ */
+function AbasDoProduto({ produto }: { produto: Produto }) {
+  const schema = useMemo(() => ({ aba: { codec: codecs.enumOf(ABAS), default: "CADASTRO" as (typeof ABAS)[number] } }), []);
+  const { filters, setFilter } = useUrlFilters(schema);
+  const [siteAberto, setSiteAberto] = useState(filters.aba === "SITE");
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-4">
+        <div role="tablist" aria-label="Partes do cadastro do produto" className="inline-flex gap-1 rounded-2xl border border-[#d7e5e8] bg-white p-1 shadow-sm">
+          {ABAS.map((aba) => (
+            <button
+              key={aba}
+              type="button"
+              role="tab"
+              aria-selected={filters.aba === aba}
+              onClick={() => {
+                if (aba === "SITE") setSiteAberto(true);
+                setFilter("aba", aba);
+              }}
+              className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${
+                filters.aba === aba ? "bg-[#0b2f4a] text-white" : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              {aba === "SITE" ? "Site" : "Cadastro"}
+            </button>
+          ))}
+        </div>
+        {filters.aba === "SITE" ? (
+          <h1 className="text-lg font-semibold text-slate-950">
+            #{produto.id_produto} {produto.nomeReal}
+          </h1>
+        ) : null}
+      </div>
+      <div className={filters.aba === "CADASTRO" ? "" : "hidden"}>
+        <ProdutoFormPage mode="edit" produto={produto} />
+      </div>
+      {siteAberto || filters.aba === "SITE" ? (
+        <div className={filters.aba === "SITE" ? "" : "hidden"}>
+          <ProdutoSiteTab produto={produto} />
+        </div>
+      ) : null}
+    </div>
+  );
 }

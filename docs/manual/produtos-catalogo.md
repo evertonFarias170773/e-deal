@@ -6,13 +6,14 @@
 
 ## Para que serve
 
-É o catálogo de produtos que o orçamento, o Maestro e a produção usam. Aqui se consulta, cria, edita, duplica e inativa um produto, com preço, custo, prazo, dados fiscais, fotos e variações.
+É o catálogo de produtos que o orçamento, o Maestro e a produção usam. Aqui se consulta, cria, edita, duplica e inativa um produto, com preço, custo, prazo, dados fiscais, fotos e variações. A aba **Site** da edição define o que o site de vendas mostra.
 
 ## Quem acessa
 
 - Vê a lista e a ficha quem tem permissão de ver produtos.
 - **+ Novo produto** e **Duplicar produto** pedem permissão de criar produtos. A tela de edição pede permissão de editar produtos.
 - Na lista, **Inativar produto** e **Gerenciar fotos** só aparecem para quem tem a permissão correspondente. Administrador vê tudo.
+- A aba **Site** fica na edição: pede permissão de editar produtos. O perfil de consulta não grava nela.
 - O custo só é lido por quem está logado no Vibe. O perfil de consulta vê o custo, mas não grava.
 
 ## Botões e ações da tela
@@ -39,6 +40,16 @@
 | **Remover vínculo** | Edição, **Ações** da variação | Tira a variação deste produto; grava ao salvar |
 | **Salvar alteracoes** / **Salvar produto** | Topo e rodapé do formulário | Grava o produto (edição / novo) |
 | **Cancelar** | Rodapé do formulário | Sai sem gravar o que estiver pendente no formulário |
+| **Cadastro** / **Site** | Topo da edição | Troca de aba sem perder o que foi digitado |
+| **Visível no site** | Aba **Site** | Mostra ou esconde o produto no site |
+| **Destaque** | Aba **Site** | Marca o produto como destaque do site |
+| **Enviar fotos** | Aba **Site**, **Fotos do site** | Envia uma ou mais fotos na hora |
+| **Tornar principal** | Aba **Site**, estrela na foto | Leva a foto para o primeiro lugar |
+| **Mover para trás** / **Mover para a frente** | Aba **Site**, setas na foto | Muda a ordem da foto |
+| **Excluir foto** | Aba **Site**, lixeira na foto | Tira a foto do site e apaga o arquivo, depois da confirmação |
+| **Restaurar enquadramento** | Aba **Site** | Volta a foto ao centro, sem zoom |
+| **Subir** / **Descer** / **Retirar** | Aba **Site**, **Relacionados** | Ordena ou tira um produto relacionado |
+| **Salvar site** | Rodapé da aba **Site** | Grava só a aba **Site** |
 | **Voltar ao topo** | Rodapé do formulário | Rola a tela para cima |
 
 ## Passo a passo
@@ -69,6 +80,18 @@
 2. Informe um código novo em **id_produto** e revise os dados, inclusive o custo, que vem do original.
 3. Clique em **Salvar produto**. A cópia nasce inativa; as fotos e as variações são copiadas, e o código de barras não.
 
+### Pôr um produto no site
+
+1. Abra **Ações** → **Editar produto** e clique na aba **Site**.
+2. Escolha a **Categoria do site** e confira o **Endereço (slug)**, que já vem sugerido.
+3. Preencha os textos. Sem **Título**, o site usa o nome do cadastro.
+4. Se o preço do site for diferente do cadastro, preencha **Preço no site**. Vazio usa o **Valor unitario**.
+5. Clique em **Salvar site** e depois em **Enviar fotos**.
+6. Arraste as fotos para ordenar: a primeira é a principal.
+7. Clique numa foto e, na prévia quadrada, clique no ponto que deve ficar no centro. Ajuste o **Zoom** e escreva o **Texto alternativo**.
+8. Em **Relacionados**, busque e escolha os produtos.
+9. Ligue **Visível no site** e clique em **Salvar site**.
+
 ### Inativar ou reativar
 
 1. Para inativar, use **Ações** → **Inativar produto** e confirme em **Inativar**.
@@ -86,12 +109,20 @@
 - A lista carrega no máximo 100 produtos, em ordem de código. Produto além disso não aparece nela, nem na busca.
 - Foto: JPG, PNG ou WEBP.
 - **Campos do boletim** valem para pedidos novos.
+- No site aparece só o produto ativo no cadastro e com **Visível no site: Sim**. O mesmo vale para os relacionados.
+- A conta do site é a do orçamento: quantidade × (preço + extras das variações) + valor fixo, com a quantidade mínima. O site não mostra custo, dados fiscais nem preço especial de cliente.
+- Medidas, peso, prazo, valor fixo, quantidade mínima e variações do site vêm do cadastro.
+- Cada produto tem um endereço (slug) só dele, com letras minúsculas sem acento, números e hífen.
+- Fotos do site só podem ser enviadas depois do primeiro **Salvar site**: JPG, PNG ou WEBP, até 8 MB cada. Enviar e excluir valem na hora; ordem, enquadramento e texto alternativo valem ao salvar.
 
 ## O que não confundir
 
 - **Valor unitario** e **Valor fixo** formam o preço de venda; **Valor custo** é interno e não aparece na proposta.
 - **Formato** é o texto que descreve o produto; **Formato (Produção)** é o formato usado pela produção.
 - **Remover vínculo** tira a variação só deste produto; ela continua no banco de variações.
+- **Salvar site** grava só a aba **Site**; **Salvar alteracoes** grava só a aba **Cadastro**.
+- **Fotos** (aba **Cadastro**) são as do Vibe e do Maestro; **Fotos do site** são outras e só aparecem no site.
+- **Preço no site** não muda o preço do orçamento.
 - **Inativar produto** não apaga o produto nem mexe em pedidos.
 
 ## Erros comuns
@@ -103,6 +134,9 @@
 | "Este ID de produto já está sendo usado. Informe outro ID." | O código já é de outro produto. | Informe outro código. |
 | **Não foi possível salvar** com "Revise os campos destacados antes de continuar." | Falta código ou nome, ou um número está inválido. | Corrija os campos em vermelho. |
 | **Variações não sincronizadas** ou **Campos do boletim não sincronizados** | O produto foi gravado, mas essa parte não. | Edite de novo e salve. |
+| **Não foi possível salvar o site** | Falta a categoria, o endereço (slug) ou o preço é inválido, ou o endereço já é de outro produto. | Corrija o que o aviso diz e salve. Se falar em perfil, peça a quem pode editar produtos. |
+| **Foto não enviada** | Arquivo grande demais, de outro tipo, ou falha no envio. | Use JPG, PNG ou WEBP de até 8 MB e tente de novo. |
+| **Dados do site não carregados** | A leitura falhou; a tela não abre para não gravar por cima. | Clique em **Tentar de novo**. |
 | "Esta acao ainda nao esta disponivel." | **Testar no Maestro** ainda não funciona. | Use o Maestro pelo menu. |
 
 ## Veja também
@@ -124,3 +158,7 @@ Arquivos de código de onde esta ficha saiu. O `scripts/checar-manual.mjs` lê e
 - `src/features/produtos/ProdutoFormRouteClient.tsx`
 - `src/features/produtos/services/produtos.service.ts`
 - `src/features/produtos/services/produtos-custo.service.ts`
+- `src/features/produtos/ProdutoSiteTab.tsx`
+- `src/features/produtos/components/ProdutoSiteFotos.tsx`
+- `src/features/produtos/lib/site-produto.ts`
+- `src/features/produtos/services/produto-site.service.ts`

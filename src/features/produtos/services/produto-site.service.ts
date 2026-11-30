@@ -1,0 +1,238 @@
+/**
+ * Leitura e gravacao da aba "Site" do produto (30/11/2026): `site_produtos`,
+ * `site_produtos_fotos`, `site_produtos_relacionados` e os arquivos em
+ * `e-deal/produtos/<id_produto>/site/`.
+ *
+ * `fotosProdutos` NAO e usada: ela alimenta Maestro, orcamento, ficha e
+ * Imposition, e nao guarda ordem nem enquadramento.
+ *
+ * Falha e ausencia sao diferentes: leitura com erro LANCA, para a tela nao
+ * abrir vazia e gravar por cima do que existe. Gravacao confere as linhas
+ * devolvidas, porque o RLS recusa UPDATE sem dar erro (0 linhas).
+ */
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { getSupabaseClient } from "@/lib/supabase/client";
+import {
+  caminhoDaFotoDoSite,
+  type CategoriaSite,
+  type DadosDoSite,
+  type FotoDoSite
+} from "@/features/produtos/lib/site-produto";
+
+const BUCKET = "e-deal";
+const TIPOS_DE_IMAGEM = ["image/jpeg", "image/png", "image/webp"];
+export const TAMANHO_MAXIMO_FOTO_MB = 8;
+
+type LinhaSite = {
+  visivel_site: boolean;
+  destaque: boolean;
+  ordem: number;
+  categoria_site: CategoriaSite;
+  slug: string;
+  titulo: string | null;
+  subtitulo: string | null;
+  descricao_curta: string | null;
+  descricao: string | null;
+  material: string | null;
+  preco_site: number | string | null;
+};
+
+type LinhaFoto = {
+  id: string;
+  caminho: string;
+  foco_x: number | string;
+  foco_y: number | string;
+  zoom: number | string;
+  texto_alternativo: string | null;
+};
+
+const COLUNAS_FOTO = "id, caminho, foco_x, foco_y, zoom, texto_alternativo";
+
+export type SiteDoProduto = { dados: DadosDoSite | null; fotos: FotoDoSite[]; relacionados: number[] };
+export type ProdutoParaRelacionar = { idProduto: number; nome: string; ativo: boolean };
+export type Gravacao = { ok: true } | { ok: false; mensagem: string };
+
+const SEM_CLIENTE = "Sem conexão com o banco.";
+const NAO_GRAVOU = "O banco não confirmou a gravação. Confira se o seu perfil pode editar produtos.";
+
+function exigirCliente(client?: SupabaseClient | null): SupabaseClient {
+  const usado = client ?? getSupabaseClient();
+  if (!usado) throw new Error(SEM_CLIENTE);
+  return usado;
+}
+
+function fotoDaLinha(linha: LinhaFoto): FotoDoSite {
+  return {
+    id: linha.id,
+    caminho: linha.caminho,
+    focoX: Number(linha.foco_x),
+    focoY: Number(linha.foco_y),
+    zoom: Number(linha.zoom),
+    textoAlternativo: linha.texto_alternativo ?? ""
+  };
+}
+
+export async function carregarSiteDoProduto(idProduto: number, client?: SupabaseClient): Promise<SiteDoProduto> {
+  const banco = exigirCliente(client);
+  const [site, fotos, relacionados] = await Promise.all([
+    banco
+      .from("site_produtos")
+      .select("visivel_site, destaque, ordem, categoria_site, slug, titulo, subtitulo, descricao_curta, descricao, material, preco_site")
+      .eq("id_produto", idProduto)
+      .maybeSingle(),
+    banco.from("site_produtos_fotos").select(COLUNAS_FOTO).eq("id_produto", idProduto).order("ordem").order("created_at").order("id"),
+    banco.from("site_produtos_relacionados").select("id_relacionado").eq("id_produto", idProduto).order("ordem").order("id_relacionado")
+  ]);
+
+  const erro = site.error ?? fotos.error ?? relacionados.error;
+  if (erro) throw new Error(erro.message || "Não foi possível ler os dados do site.");
+
+  const linha = site.data as LinhaSite | null;
+  return {
+    dados: linha
+      ? {
+          visivel: linha.visivel_site,
+          destaque: linha.destaque,
+          ordem: linha.ordem,
+          categoria: linha.categoria_site,
+          slug: linha.slug,
+          titulo: linha.titulo ?? "",
+          subtitulo: linha.subtitulo ?? "",
+          descricaoCurta: linha.descricao_curta ?? "",
+          descricao: linha.descricao ?? "",
+          material: linha.material ?? "",
+          precoSite: linha.preco_site === null ? null : Number(linha.preco_site)
+        }
+      : null,
+    fotos: ((fotos.data ?? []) as LinhaFoto[]).map(fotoDaLinha),
+    relacionados: ((relacionados.data ?? []) as { id_relacionado: number }[]).map((r) => Number(r.id_relacionado))
+  };
+}
+
+export async function listarProdutosParaRelacionar(client?: SupabaseClient): Promise<ProdutoParaRelacionar[]> {
+  const { data, error } = await exigirCliente(client).from("produtos").select("id_produto, nomeReal, ativo").order("id_produto");
+  if (error) throw new Error(error.message || "Não foi possível ler os produtos.");
+  return ((data ?? []) as { id_produto: number; nomeReal: string | null; ativo: boolean | null }[]).map((p) => ({
+    idProduto: Number(p.id_produto),
+    nome: (p.nomeReal ?? "").trim() || `Produto ${p.id_produto}`,
+    ativo: Boolean(p.ativo)
+  }));
+}
+
+const textoOuNulo = (texto: string) => texto.trim() || null;
+
+/** Grava os campos, a ordem e o enquadramento das fotos e os relacionados. */
+export async function salvarSiteDoProduto(
+  idProduto: number,
+  { dados, fotos, relacionados }: { dados: DadosDoSite; fotos: FotoDoSite[]; relacionados: number[] },
+  client?: SupabaseClient
+): Promise<Gravacao> {
+  const banco = client ?? getSupabaseClient();
+  if (!banco) return { ok: false, mensagem: SEM_CLIENTE };
+
+  const site = await banco
+    .from("site_produtos")
+    .upsert(
+      {
+        id_produto: idProduto,
+        visivel_site: dados.visivel,
+        destaque: dados.destaque,
+        ordem: dados.ordem,
+        categoria_site: dados.categoria,
+        slug: dados.slug,
+        titulo: textoOuNulo(dados.titulo),
+        subtitulo: textoOuNulo(dados.subtitulo),
+        descricao_curta: textoOuNulo(dados.descricaoCurta),
+        descricao: textoOuNulo(dados.descricao),
+        material: textoOuNulo(dados.material),
+        preco_site: dados.precoSite,
+        updated_at: new Date().toISOString()
+      },
+      { onConflict: "id_produto" }
+    )
+    .select("id_produto");
+  if (site.error) {
+    return {
+      ok: false,
+      mensagem: site.error.code === "23505" ? "Este endereço (slug) já é de outro produto." : site.error.message || NAO_GRAVOU
+    };
+  }
+  if (!site.data?.length) return { ok: false, mensagem: NAO_GRAVOU };
+
+  for (const [ordem, foto] of fotos.entries()) {
+    const { data, error } = await banco
+      .from("site_produtos_fotos")
+      .update({ ordem, foco_x: foto.focoX, foco_y: foto.focoY, zoom: foto.zoom, texto_alternativo: textoOuNulo(foto.textoAlternativo) })
+      .eq("id", foto.id)
+      .eq("id_produto", idProduto)
+      .select("id");
+    if (error || !data?.length) {
+      return { ok: false, mensagem: `Os dados foram salvos, mas a foto ${ordem + 1} não: ${error?.message ?? NAO_GRAVOU}` };
+    }
+  }
+
+  // Grava os escolhidos antes de tirar os outros: se falhar no meio, nada some.
+  if (relacionados.length) {
+    const { error } = await banco
+      .from("site_produtos_relacionados")
+      .upsert(relacionados.map((id, ordem) => ({ id_produto: idProduto, id_relacionado: id, ordem })), { onConflict: "id_produto,id_relacionado" });
+    if (error) return { ok: false, mensagem: `Os dados foram salvos, mas os relacionados não: ${error.message}` };
+  }
+  let retirada = banco.from("site_produtos_relacionados").delete().eq("id_produto", idProduto);
+  if (relacionados.length) retirada = retirada.not("id_relacionado", "in", `(${relacionados.join(",")})`);
+  const { error: erroRetirada } = await retirada;
+  if (erroRetirada) return { ok: false, mensagem: `Os dados foram salvos, mas um relacionado não foi retirado: ${erroRetirada.message}` };
+
+  return { ok: true };
+}
+
+/** Envia o arquivo e registra a foto no fim da lista. Sem registro, o arquivo volta atras. */
+export async function enviarFotoDoSite(
+  idProduto: number,
+  arquivo: File,
+  ordem: number,
+  client?: SupabaseClient
+): Promise<{ ok: true; foto: FotoDoSite } | { ok: false; mensagem: string }> {
+  const banco = client ?? getSupabaseClient();
+  if (!banco) return { ok: false, mensagem: SEM_CLIENTE };
+  if (!TIPOS_DE_IMAGEM.includes(arquivo.type)) return { ok: false, mensagem: `${arquivo.name}: use JPG, PNG ou WEBP.` };
+  if (arquivo.size > TAMANHO_MAXIMO_FOTO_MB * 1024 * 1024) {
+    return { ok: false, mensagem: `${arquivo.name}: passa de ${TAMANHO_MAXIMO_FOTO_MB} MB.` };
+  }
+
+  const caminho = caminhoDaFotoDoSite(idProduto, arquivo.name, Date.now());
+  const envio = await banco.storage.from(BUCKET).upload(caminho, arquivo, { cacheControl: "3600", contentType: arquivo.type });
+  if (envio.error) return { ok: false, mensagem: `${arquivo.name}: ${envio.error.message}` };
+
+  const { data, error } = await banco
+    .from("site_produtos_fotos")
+    .insert({ id_produto: idProduto, caminho, ordem })
+    .select(COLUNAS_FOTO)
+    .single();
+  if (error || !data) {
+    await banco.storage.from(BUCKET).remove([caminho]);
+    return { ok: false, mensagem: `${arquivo.name}: ${error?.message ?? NAO_GRAVOU}` };
+  }
+  return { ok: true, foto: fotoDaLinha(data as LinhaFoto) };
+}
+
+/**
+ * Exclui a foto do site e o arquivo dela. O arquivo so serve a esta aba (pasta
+ * `site/`), entao sai junto; se so ele falhar, a foto ja saiu do site.
+ */
+export async function excluirFotoDoSite(
+  idProduto: number,
+  foto: Pick<FotoDoSite, "id" | "caminho">,
+  client?: SupabaseClient
+): Promise<Gravacao & { aviso?: string }> {
+  const banco = client ?? getSupabaseClient();
+  if (!banco) return { ok: false, mensagem: SEM_CLIENTE };
+  const { data, error } = await banco.from("site_produtos_fotos").delete().eq("id", foto.id).eq("id_produto", idProduto).select("id");
+  if (error || !data?.length) return { ok: false, mensagem: error?.message ?? NAO_GRAVOU };
+  const arquivo = await banco.storage.from(BUCKET).remove([foto.caminho]);
+  return arquivo.error ? { ok: true, aviso: "A foto saiu do site, mas o arquivo continua guardado." } : { ok: true };
+}
+
+export function urlDaFotoDoSite(caminho: string): string {
+  return getSupabaseClient()?.storage.from(BUCKET).getPublicUrl(caminho).data.publicUrl ?? "";
+}
