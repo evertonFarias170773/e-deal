@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { lerTodas, type ConsultaPaginavel } from "@/lib/supabase/ler-todas";
 import { gravarCustoDoProduto, lerCustoDoProduto } from "@/features/produtos/services/produtos-custo.service";
 import {
   mapSupabaseProdutoFotoRowToFoto,
@@ -16,8 +17,6 @@ import type { SupabaseProdutoFotoRow, SupabaseProdutoRow, SupabaseProdutoVariaca
 export type { ProdutosReadResult, ProdutosResumo } from "@/features/produtos/mappers";
 
 export type ProdutosListParams = {
-  pageIndex?: number;
-  pageSize?: number;
   search?: string;
   categoria?: string;
   ativo?: boolean;
@@ -100,7 +99,6 @@ export type ProdutoWriteResult = {
   status?: string | number;
 };
 
-const DEFAULT_PAGE_SIZE = 100;
 export const PRODUCT_IMAGES_BUCKET = "e-deal";
 export const PRODUCT_IMAGES_FOLDER = "produtos";
 const PRODUCT_IMAGE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -485,48 +483,48 @@ async function fetchProdutoRelations(clienteDaSessao?: SupabaseClient) {
   };
 }
 
+/**
+ * Lista TODOS os produtos do filtro, em ordem de codigo. Ate 30/11/2026 havia um
+ * teto de 100 aqui dentro, que valia para todas as telas (inclusive o orcamento).
+ */
 export async function listProdutos(params: ProdutosListParams = {}): Promise<Produto[]> {
   const client = getSupabaseClient();
   if (!client) {
     return [];
   }
 
-  const pageSize = Math.min(Math.max(params.pageSize ?? DEFAULT_PAGE_SIZE, 1), DEFAULT_PAGE_SIZE);
-  const pageIndex = Math.max(params.pageIndex ?? 0, 0);
-  const from = pageIndex * pageSize;
-  const to = from + pageSize - 1;
+  const montarConsulta = () => {
+    let request = client
+      .from("produtos")
+      .select(PRODUTOS_SELECT);
 
-  let request = client
-    .from("produtos")
-    .select(PRODUTOS_SELECT);
+    if (typeof params.ativo === "boolean") {
+      request = request.eq("ativo", params.ativo);
+    }
 
-  if (typeof params.ativo === "boolean") {
-    request = request.eq("ativo", params.ativo);
-  }
+    if (typeof params.isEstoque === "boolean") {
+      request = request.eq("is_estoque", params.isEstoque);
+    }
 
-  if (typeof params.isEstoque === "boolean") {
-    request = request.eq("is_estoque", params.isEstoque);
-  }
+    if (typeof params.isVariacao === "boolean") {
+      request = request.eq("is_variacao", params.isVariacao);
+    }
 
-  if (typeof params.isVariacao === "boolean") {
-    request = request.eq("is_variacao", params.isVariacao);
-  }
+    if (params.categoria && params.categoria !== "TODAS") {
+      request = request.eq("categoria", params.categoria);
+    }
 
-  if (params.categoria && params.categoria !== "TODAS") {
-    request = request.eq("categoria", params.categoria);
-  }
+    return request as unknown as ConsultaPaginavel<SupabaseProdutoRow>;
+  };
 
-  const { data, error } = await request
-    .order("id_produto", { ascending: true })
-    .range(from, to)
-    .returns<SupabaseProdutoRow[]>();
+  const { data, error } = await lerTodas<SupabaseProdutoRow>(montarConsulta, { chave: "id_produto" });
   if (error) {
     console.error("[Produtos][List] leitura real falhou.", error);
     throw new Error(error.message || "Erro ao consultar a tabela public.produtos.");
   }
 
   const relationsResult = await fetchProdutoRelations();
-  let produtos = mapSupabaseProdutoRowsToProdutos(data ?? [], relationsResult.relationsByIdProduto);
+  let produtos = mapSupabaseProdutoRowsToProdutos(data, relationsResult.relationsByIdProduto);
 
   if (params.search) {
     produtos = produtos.filter((produto) => produtoMatchesSearch(produto, params.search ?? ""));
@@ -1144,7 +1142,7 @@ export async function getProdutosReadOnlyList(): Promise<ProdutosReadResult> {
 
   try {
     const [produtos, resumo, categorias] = await Promise.all([
-      listProdutos({ pageSize: DEFAULT_PAGE_SIZE }),
+      listProdutos(),
       getProdutosResumo(),
       listCategoriasProdutos()
     ]);

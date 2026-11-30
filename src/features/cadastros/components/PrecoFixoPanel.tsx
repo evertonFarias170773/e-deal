@@ -34,7 +34,7 @@ export function PrecoFixoPanel({ idCliente, usaPrecoFixo }: PrecoFixoPanelProps)
     const loadCatalog = async () => {
       setLoadingProdutos(true);
       try {
-        const list = await listProdutos({ pageSize: 1000, ativo: true });
+        const list = await listProdutos({ ativo: true });
         if (mounted) setProdutos(list);
       } catch (err) {
         console.error("Erro ao carregar catálogo:", err);

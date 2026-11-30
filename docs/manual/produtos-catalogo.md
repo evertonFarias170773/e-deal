@@ -1,6 +1,6 @@
 # Produtos: catálogo e cadastro de produto
 
-> **Última revisão:** 30/11/2026 (campo **Nome na nota fiscal** na seção **Dados fiscais**; vazio, ele mostra em cinza o nome do produto)
+> **Última revisão:** 30/11/2026 (a lista e a busca mostram todos os produtos; campo **Nome na nota fiscal** na seção **Dados fiscais**; vazio, ele mostra em cinza o nome do produto)
 > **Caminho no menu:** Produtos → Catálogo
 > **Endereço:** `/produtos` (lista), `/produtos/<número>` (ficha), `/produtos/<número>/editar` (edição), `/produtos/novo` (novo)
 
@@ -110,7 +110,7 @@
 - **Copiar dados fiscais** não copia o **Nome na nota fiscal**. **Duplicar produto** copia.
 - **Quantidade mínima vendida** aceita só número inteiro a partir de 1.
 - **Prazo em dias uteis** é o que conta o prazo. **Prazo (texto livre)** só aparece escrito.
-- A lista carrega no máximo 100 produtos, em ordem de código. Produto além disso não aparece nela, nem na busca.
+- A lista e a busca mostram todos os produtos, ativos e inativos, em ordem de código.
 - Foto: JPG, PNG ou WEBP.
 - **Campos do boletim** valem para pedidos novos.
 - No site aparece só o produto ativo no cadastro e com **Visível no site: Sim**. O mesmo vale para os relacionados.

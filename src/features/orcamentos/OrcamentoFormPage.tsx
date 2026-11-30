@@ -1950,7 +1950,7 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
     let active = true;
     void (async () => {
       try {
-        const list = await listProdutos({ pageSize: 1000, ativo: true });
+        const list = await listProdutos({ ativo: true });
         if (active) {
           setProdutos(list);
         }

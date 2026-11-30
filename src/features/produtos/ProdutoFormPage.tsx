@@ -236,7 +236,7 @@ export function ProdutoFormPage({ mode, produto, duplicarDe }: ProdutoFormPagePr
 
     void (async () => {
       setIsLoadingFiscalSource(true);
-      const produtos = await listProdutos({ pageSize: 100 });
+      const produtos = await listProdutos();
       if (!active) {
         return;
       }
