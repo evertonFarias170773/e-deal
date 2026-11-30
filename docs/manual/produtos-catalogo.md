@@ -1,6 +1,6 @@
 # Produtos: catálogo e cadastro de produto
 
-> **Última revisão:** 30/11/2026 (campo **Nome na nota fiscal** na seção **Dados fiscais**)
+> **Última revisão:** 30/11/2026 (campo **Nome na nota fiscal** na seção **Dados fiscais**; vazio, ele mostra em cinza o nome do produto)
 > **Caminho no menu:** Produtos → Catálogo
 > **Endereço:** `/produtos` (lista), `/produtos/<número>` (ficha), `/produtos/<número>/editar` (edição), `/produtos/novo` (novo)
 
@@ -106,6 +106,7 @@
 - Se o custo não puder ser lido, a ficha e a edição não abrem. Isso evita gravar zero por cima do custo certo.
 - O orçamento não usa o custo: ele calcula com valor unitário, valor fixo e extras das variações.
 - **Nome na nota fiscal** é opcional, até 120 caracteres, e sai na nota como foi digitado (espaços no começo e no fim são tirados ao salvar). Ele é copiado quando o item entra na proposta: vale para itens incluídos depois de salvar o produto. Item que já está em proposta ou pedido, rascunho de nota e nota emitida não mudam. Trocar o produto de um item troca também o nome. Pedido copiado usa o nome que o cadastro tem no momento da cópia.
+- Com o **Nome na nota fiscal** vazio, o campo mostra em cinza o **Nome real** do produto e, embaixo, "Vazio: a nota sai com o nome do produto." O texto em cinza é só indicação: não é gravado, e some quando se digita.
 - **Copiar dados fiscais** não copia o **Nome na nota fiscal**. **Duplicar produto** copia.
 - **Quantidade mínima vendida** aceita só número inteiro a partir de 1.
 - **Prazo em dias uteis** é o que conta o prazo. **Prazo (texto livre)** só aparece escrito.

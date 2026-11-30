@@ -1231,10 +1231,15 @@ export function ProdutoFormPage({ mode, produto, duplicarDe }: ProdutoFormPagePr
                 maxLength={120}
                 onChange={(event) => updateField("nome_fiscal", event.target.value)}
                 className={inputClass}
-                placeholder="Ex.: IMPRESSOS"
+                placeholder={form.nomeReal}
               />
+              {form.nome_fiscal.trim() ? null : (
+                <span className="block text-[11px] font-normal normal-case tracking-normal text-slate-500">
+                  Vazio: a nota sai com o nome do produto.
+                </span>
+              )}
               <span className="block text-[11px] font-normal normal-case tracking-normal text-slate-500">
-                Sai como descrição do item na NF-e e na NFS-e, como foi digitado. Vazio = nome do produto. Vale para itens incluídos em proposta depois de salvar; os que já estão em proposta não mudam.
+                Sai como descrição do item na NF-e e na NFS-e, como foi digitado. Vale para itens incluídos em proposta depois de salvar; os que já estão em proposta não mudam.
               </span>
             </Field>
           </div>
