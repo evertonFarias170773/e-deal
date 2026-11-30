@@ -314,7 +314,7 @@ export async function lerContextoNfseDoPedido(
       : Promise.resolve({ data: [], error: null }),
     supabase
       .from("produtos_proposta")
-      .select("id, nome_produto, qtd, valor_unt, valor_sub_total, status_item")
+      .select("id, nome_produto, nome_fiscal, qtd, valor_unt, valor_sub_total, status_item")
       .eq("id_int", idInt)
       .order("id"),
     supabase.from("notas_servico").select(COLUNAS_DA_NOTA_DE_SERVICO).eq("id_int", idInt),
@@ -407,6 +407,8 @@ export async function lerContextoNfseDoPedido(
       return {
         id: Number(i.id),
         nome: texto(i.nome_produto) || `Item ${i.id}`,
+        // Sem `texto()`: o nome fiscal sai na nota como foi digitado.
+        nomeFiscal: typeof i.nome_fiscal === "string" ? i.nome_fiscal : null,
         quantidade,
         valorUnitario,
         // O subtotal gravado inclui o valor fixo do item; sem ele, vale quantidade × unitário.

@@ -24,6 +24,7 @@ export type SupabaseProdutoRow = {
   cod_beneficio?: SupabaseValue;
   ncm?: SupabaseValue;
   descri_ncm?: SupabaseValue;
+  nome_fiscal?: SupabaseValue;
   cest?: SupabaseValue;
   origem?: SupabaseValue;
   cod_origem?: SupabaseValue;

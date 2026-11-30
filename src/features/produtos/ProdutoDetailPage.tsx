@@ -207,6 +207,7 @@ export function ProdutoDetailPage({ produto: produtoInicial }: ProdutoDetailPage
       <DetailCard title="Dados fiscais">
         <InfoGrid
           items={[
+            ["Nome na nota fiscal", formatOptional(produto.nome_fiscal)],
             ["NCM", formatOptional(produto.ncm)],
             ["Descrição NCM", formatOptional(produto.descri_ncm)],
             ["CEST", formatOptional(produto.cest)],

@@ -129,6 +129,8 @@ export function enderecoInicial(opcoes: readonly OpcaoDeEndereco[]): string {
 export type ItemDoPedido = {
   id: number;
   nome: string;
+  /** `produtos_proposta.nome_fiscal`: preenchido, é ele que vai na descrição da nota. */
+  nomeFiscal?: string | null;
   quantidade: number;
   valorUnitario: number;
   /** `produtos_proposta.valor_sub_total`: quantidade × unitário MAIS o valor fixo do item, quando há. */

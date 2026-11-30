@@ -705,6 +705,7 @@ export function ProdutoFormPage({ mode, produto, duplicarDe }: ProdutoFormPagePr
       cod_beneficio: form.cod_beneficio,
       ncm: form.ncm,
       descri_ncm: form.descri_ncm,
+      nome_fiscal: form.nome_fiscal,
       cest: form.cest,
       origem: form.origem,
       cod_origem: parseNumericInput(form.cod_origem),
@@ -1222,6 +1223,21 @@ export function ProdutoFormPage({ mode, produto, duplicarDe }: ProdutoFormPagePr
           </div>
         </div>
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="md:col-span-2 xl:col-span-4">
+            <Field label="Nome na nota fiscal">
+              {/* 120 = o limite da descricao do item na NF-e (xProd). */}
+              <input
+                value={form.nome_fiscal}
+                maxLength={120}
+                onChange={(event) => updateField("nome_fiscal", event.target.value)}
+                className={inputClass}
+                placeholder="Ex.: IMPRESSOS"
+              />
+              <span className="block text-[11px] font-normal normal-case tracking-normal text-slate-500">
+                Sai como descrição do item na NF-e e na NFS-e, como foi digitado. Vazio = nome do produto. Vale para itens incluídos em proposta depois de salvar; os que já estão em proposta não mudam.
+              </span>
+            </Field>
+          </div>
           <Field label="NCM">
             <input value={form.ncm} onChange={(event) => updateField("ncm", event.target.value)} className={inputClass} />
           </Field>
@@ -1694,6 +1710,7 @@ function createInitialState(produto?: Produto): ProdutoFormState {
     cod_beneficio: produto?.cod_beneficio ?? "",
     ncm: produto?.ncm ?? "",
     descri_ncm: produto?.descri_ncm ?? "",
+    nome_fiscal: produto?.nome_fiscal ?? "",
     cest: produto?.cest ?? "",
     origem: produto?.origem ?? "",
     cod_origem: produto?.cod_origem?.toString() ?? "",

@@ -69,6 +69,8 @@ export type SupabaseProdutoPropostaRow = {
   ncm?: string | null;
   cfop?: string | null;
   status_item?: string | null;
+  /** Nome na nota fiscal copiado do produto quando o item entrou na proposta. */
+  nome_fiscal?: string | null;
   /** Produto de prateleira congelado no item — dispensa o fluxo de arte. */
   is_estoque?: boolean | null;
 };

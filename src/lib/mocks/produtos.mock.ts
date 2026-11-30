@@ -69,6 +69,7 @@ type ProdutoMockBase = Omit<
   | "cod_beneficio"
   | "ncm"
   | "descri_ncm"
+  | "nome_fiscal"
   | "cest"
   | "origem"
   | "cod_origem"
@@ -238,6 +239,7 @@ export const produtosMock: Produto[] = baseProdutos.map((produto) => ({
   cod_beneficio: "",
   ncm: "",
   descri_ncm: "",
+  nome_fiscal: "",
   cest: "",
   origem: "",
   cod_origem: null,

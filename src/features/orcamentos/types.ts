@@ -106,6 +106,12 @@ export type PropostaItem = {
   produto: Produto;
   nome: string;
   nome_produto?: string;
+  /**
+   * produtos_proposta.nome_fiscal, SÓ LEITURA: quem copia do produto é o gatilho
+   * `trg_produtos_proposta_nome_fiscal`, quando o item entra na proposta. Nulo = a
+   * nota usa o nome do item.
+   */
+  nomeFiscal?: string | null;
   formato: string;
   descricaoModelo: string;
   quantidade: number;

@@ -246,10 +246,12 @@ export const LIMITE_DESCRICAO_NFSE = 1000;
  * que a frase do pagamento ainda caiu nas informações complementares depois do
  * 6e123a7b. Mude o valor quando a composição da nota mudar.
  */
-export const VERSAO_DA_JANELA_NFSE = "2026-11-12.1";
+export const VERSAO_DA_JANELA_NFSE = "2026-11-30.1";
 
 export type ItemDoPedidoParaNfse = {
   nome: string | null;
+  /** Nome na nota fiscal copiado do produto na venda (30/11/2026). */
+  nomeFiscal?: string | null;
   quantidade: number | null;
   valorUnitario: number | null;
   /** Subtotal gravado do item (quantidade × unitário + fixo + acréscimo das variações). */
@@ -299,7 +301,7 @@ export function moedaDoUnitario(valor: number): string {
 
 /** "1.100 x Tirante 120cm - R$ 3,5181818182 un. - Subtotal R$ 3.870,00". */
 function linhaDoItem(item: ItemDoPedidoParaNfse): string {
-  const nome = nomeSemValorUnitDoCadastro(item.nome);
+  const nome = nomeNaDescricao(item);
   if (!nome) return "";
   const quantidade = Number(item.quantidade);
   const qtd = Number.isFinite(quantidade) && quantidade > 0 ? `${quantidade.toLocaleString("pt-BR")} x ` : "";
@@ -337,6 +339,17 @@ export function nomeSemValorUnitDoCadastro(nome: string | null | undefined): str
     .trim();
 }
 
+/**
+ * O nome do item na descrição: o nome fiscal do produto, como foi digitado (sem a
+ * limpeza do nome comercial); sem ele, o nome de sempre. A mesma regra da NF-e
+ * (`nomeDoItemNaNota`, em fiscal/lib/nome-fiscal.ts), repetida aqui porque este
+ * módulo não tem imports.
+ */
+function nomeNaDescricao(item: ItemDoPedidoParaNfse): string {
+  const fiscal = item.nomeFiscal ?? "";
+  return fiscal.trim() ? fiscal : nomeSemValorUnitDoCadastro(item.nome);
+}
+
 function percentualFormatado(valor: number): string {
   const arredondado = Math.round(valor * 100) / 100;
   return Number.isInteger(arredondado) ? String(arredondado) : arredondado.toFixed(2).replace(".", ",");
@@ -371,7 +384,7 @@ function linhasComDesconto(itens: readonly ItemDoPedidoParaNfse[], desconto?: De
   const fator = Number(desconto.fator);
   if (!(fator > 0 && fator < 1)) return null;
 
-  const validos = itens.filter((item) => nomeSemValorUnitDoCadastro(item.nome) !== "");
+  const validos = itens.filter((item) => nomeNaDescricao(item) !== "");
   if (validos.length === 0) return null;
   // Sem subtotal em algum item não dá para derivar o bruto com segurança.
   if (validos.some((item) => !(Number(item.subtotal) > 0))) return null;

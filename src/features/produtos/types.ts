@@ -76,6 +76,8 @@ export type Produto = {
   cod_beneficio: string;
   ncm: string;
   descri_ncm: string;
+  /** Nome na nota fiscal (NF-e e NFS-e). Vazio = a nota usa o nome do produto. */
+  nome_fiscal: string;
   cest: string;
   origem: string;
   cod_origem: number | null;
@@ -113,6 +115,8 @@ export type ProdutoFormState = {
   cod_beneficio: string;
   ncm: string;
   descri_ncm: string;
+  /** Nome na nota fiscal (NF-e e NFS-e). Vazio = a nota usa o nome do produto. */
+  nome_fiscal: string;
   cest: string;
   origem: string;
   cod_origem: string;

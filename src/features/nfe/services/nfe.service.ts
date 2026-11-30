@@ -8,6 +8,7 @@ import { mapSupabaseNfeRowToReadModel } from "../mappers";
 import type { SupabaseNfeRow, NfeReadModel, SupabaseNfeItemRow, SupabaseNfePagamentoRow } from "../types";
 import type { SupabaseBoletoRow } from "@/features/contas-a-receber/types.supabase";
 import { getPropostaDetailById } from "@/features/orcamentos/services/orcamentos.service";
+import { nomeDoItemNaNota } from "@/features/fiscal/lib/nome-fiscal";
 import { PROPOSTA_STATUS_GROUP_NFE_ELIGIBLE } from "@/features/orcamentos/constants";
 import { resolverPesoExpedicao } from "@/features/expedicao/lib/peso";
 import { bonusDaProposta } from "@/features/orcamentos/lib/bonus-da-proposta";
@@ -1390,7 +1391,8 @@ export async function createOrReuseNfeDraft(idInt: number): Promise<SupabaseNfeR
         id_produto: item.id_produto,
         numero_item: idx + 1,
         codigo_produto: String(item.produto?.id_produto || item.id_produto),
-        descricao: item.nome || "Item sem descrição",
+        // Nome na nota fiscal do produto, copiado na venda (30/11/2026); sem ele, o nome de hoje.
+        descricao: nomeDoItemNaNota(item.nomeFiscal, item.nome) || "Item sem descrição",
         ncm: item.produto?.ncm || "49119900",
         cfop: cfopDosItens,
         unidade_comercial: "UN",

@@ -256,6 +256,7 @@ export function mapSupabaseProdutoRowToProduto(
     cod_beneficio: pickText(raw, ["cod_beneficio"]),
     ncm: pickText(raw, ["ncm"]),
     descri_ncm: pickText(raw, ["descri_ncm"]),
+    nome_fiscal: pickText(raw, ["nome_fiscal"]),
     cest: pickText(raw, ["cest"]),
     origem: pickText(raw, ["origem"]),
     cod_origem: pickNumber(raw, ["cod_origem"]),

@@ -1,6 +1,6 @@
 # Produtos: catálogo e cadastro de produto
 
-> **Última revisão:** 30/11/2026
+> **Última revisão:** 30/11/2026 (campo **Nome na nota fiscal** na seção **Dados fiscais**)
 > **Caminho no menu:** Produtos → Catálogo
 > **Endereço:** `/produtos` (lista), `/produtos/<número>` (ficha), `/produtos/<número>/editar` (edição), `/produtos/novo` (novo)
 
@@ -31,6 +31,7 @@
 | **Gerenciar fotos** | Menu **Ações** | Abre a edição na seção de fotos |
 | **Testar no Maestro** | Menu **Ações** | Ainda não disponível |
 | **Inativar produto** | Menu **Ações**, só em produto ativo | Pede confirmação e tira o produto do catálogo ativo |
+| **Nome na nota fiscal** | Edição, seção **Dados fiscais** | Texto que sai como descrição do item na NF-e e na NFS-e; vazio, sai o nome do produto |
 | **Copiar dados fiscais** | Edição, seção **Dados fiscais** | Preenche os campos fiscais com os de outro produto; só grava ao salvar |
 | **Adicionar** | Edição, seção **Fotos** | Envia a imagem escolhida |
 | **Marcar principal** | Edição, **Acoes** da foto | Muda só na tela, não grava |
@@ -104,6 +105,8 @@
 - Na ficha, o custo aparece como **Custo interno**. Produto sem custo informado mostra R$ 0,00.
 - Se o custo não puder ser lido, a ficha e a edição não abrem. Isso evita gravar zero por cima do custo certo.
 - O orçamento não usa o custo: ele calcula com valor unitário, valor fixo e extras das variações.
+- **Nome na nota fiscal** é opcional, até 120 caracteres, e sai na nota como foi digitado (espaços no começo e no fim são tirados ao salvar). Ele é copiado quando o item entra na proposta: vale para itens incluídos depois de salvar o produto. Item que já está em proposta ou pedido, rascunho de nota e nota emitida não mudam. Trocar o produto de um item troca também o nome. Pedido copiado usa o nome que o cadastro tem no momento da cópia.
+- **Copiar dados fiscais** não copia o **Nome na nota fiscal**. **Duplicar produto** copia.
 - **Quantidade mínima vendida** aceita só número inteiro a partir de 1.
 - **Prazo em dias uteis** é o que conta o prazo. **Prazo (texto livre)** só aparece escrito.
 - A lista carrega no máximo 100 produtos, em ordem de código. Produto além disso não aparece nela, nem na busca.
@@ -119,6 +122,7 @@
 
 - **Valor unitario** e **Valor fixo** formam o preço de venda; **Valor custo** é interno e não aparece na proposta.
 - **Formato** é o texto que descreve o produto; **Formato (Produção)** é o formato usado pela produção.
+- **Nome real** é o nome do produto no Vibe, na proposta e na produção; **Nome na nota fiscal** só aparece na NF-e e na NFS-e.
 - **Remover vínculo** tira a variação só deste produto; ela continua no banco de variações.
 - **Salvar site** grava só a aba **Site**; **Salvar alteracoes** grava só a aba **Cadastro**.
 - **Fotos** (aba **Cadastro**) são as do Vibe e do Maestro; **Fotos do site** são outras e só aparecem no site.

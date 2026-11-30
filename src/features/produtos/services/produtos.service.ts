@@ -47,6 +47,7 @@ type ProdutoWriteField =
   | "cod_beneficio"
   | "ncm"
   | "descri_ncm"
+  | "nome_fiscal"
   | "cest"
   | "origem"
   | "cod_origem"
@@ -125,6 +126,7 @@ export const PRODUTOS_INSERT_FIELD_WHITELIST = [
   "cod_beneficio",
   "ncm",
   "descri_ncm",
+  "nome_fiscal",
   "cest",
   "origem",
   "cod_origem",
@@ -165,6 +167,7 @@ export const PRODUTOS_UPDATE_FIELD_WHITELIST = [
   "cod_beneficio",
   "ncm",
   "descri_ncm",
+  "nome_fiscal",
   "cest",
   "origem",
   "cod_origem",
@@ -215,6 +218,7 @@ export const PRODUTOS_SELECT = [
   "cod_beneficio",
   "ncm",
   "descri_ncm",
+  "nome_fiscal",
   "cest",
   "origem",
   "cod_origem",
