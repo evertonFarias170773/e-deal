@@ -12,7 +12,7 @@ O sistema da Lisiton (cliente 8469) cria pedidos direto no Vibe, pela API, e man
 
 - Administrador e Super Administrador.
 - Quem tem a permissão **Configurar Integrações** no perfil.
-- Os demais não veem o cartão em Configurações e, se abrirem o endereço, recebem acesso negado.
+- Os demais não veem o item **Integração Lisiton** no menu Configurações nem o cartão na página e, se abrirem o endereço, recebem acesso negado.
 
 ## Botões e ações da tela
 
@@ -59,6 +59,7 @@ O sistema da Lisiton (cliente 8469) cria pedidos direto no Vibe, pela API, e man
 
 ## O que não confundir
 
+- **Integração Lisiton** é esta tela. **Integrações**, logo abaixo no menu e marcada "em breve", é outra tela, que ainda não existe.
 - **Esta tela** escolhe a empresa dos pedidos novos da API. **A empresa de um pedido já criado** se troca na própria proposta, como em qualquer pedido.
 
 ## Erros comuns
@@ -78,6 +79,7 @@ O sistema da Lisiton (cliente 8469) cria pedidos direto no Vibe, pela API, e man
 
 - `src/app/(erp)/configuracoes/integracao-lisiton/page.tsx`
 - `src/app/(erp)/configuracoes/page.tsx`
+- `src/constants/navigation.ts`
 - `src/features/integracoes/lisiton/`
 - `src/app/api/v1/lisiton/pedidos/route.ts`
 - `supabase/migrations/20261127_lisiton_api_criar_pedido.sql`

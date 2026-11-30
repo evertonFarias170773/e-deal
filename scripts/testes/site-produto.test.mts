@@ -22,6 +22,13 @@ import {
   excluirFotoDoSite,
   salvarSiteDoProduto
 } from "../../src/features/produtos/services/produto-site.service.ts";
+import { caminhoDaCapa, capaSugerida, errosDaCategoria, ordensAlteradas } from "../../src/features/produtos/lib/site-categoria.ts";
+import {
+  carregarCategoriasDoSite,
+  mudarVisibilidadeDaCategoria,
+  salvarCategoriaDoSite,
+  salvarOrdemDasCategorias
+} from "../../src/features/produtos/services/site-categorias.service.ts";
 
 let falhas = 0;
 function checar(nome: string, real: unknown, esperado: unknown) {
@@ -36,7 +43,7 @@ checar("slug gerado e sempre valido", ["Ação/Teste", "A".repeat(200), "x".repe
 checar("slugs invalidos", ["", "A", "a b", "-a", "a--b", "á"].map(slugValido), [false, false, false, false, false, false]);
 
 // Validacao e preco
-const validos = { ...dadosDoSiteVazios(), categoria: "ingressos" as const, slug: "produto-teste" };
+const validos = { ...dadosDoSiteVazios(), categoria: "ingressos", slug: "produto-teste" };
 checar("dados validos", errosDosDadosDoSite(validos), []);
 checar("vazio: categoria e slug", errosDosDadosDoSite(dadosDoSiteVazios()).length, 2);
 checar("preco zero e ordem quebrada", errosDosDadosDoSite({ ...validos, precoSite: 0, ordem: 1.5 }).length, 2);
@@ -106,6 +113,50 @@ const pdf = clienteFalso(() => linhas);
 checar("pdf nao sobe", [(await enviarFotoDoSite(401, new File(["x"], "a.pdf", { type: "application/pdf" }), 0, pdf.client)).ok, pdf.pedidos.length], [false, 0]);
 const exclui = clienteFalso(() => ({ data: [] }));
 checar("exclusao recusada nao apaga o arquivo", [(await excluirFotoDoSite(401, foto, exclui.client)).ok, exclui.pedidos.map((p) => p.acao)], [false, ["delete"]]);
+
+// Categorias do site
+const capaDe = (caminho: string) => ({ caminho, focoX: 50, focoY: 50, zoom: 1 });
+const noAr = { categoria: "fichas", destaque: false, ordem: 0, noAr: true };
+const produtosDaCategoria = [
+  { ...noAr, idProduto: 1, fotos: [capaDe("a")] },
+  { ...noAr, idProduto: 2, destaque: true, noAr: false, fotos: [capaDe("b")] },
+  { ...noAr, idProduto: 3, destaque: true, ordem: 2, fotos: [capaDe("c")] },
+  { ...noAr, idProduto: 4, destaque: true, ordem: 1, fotos: [] },
+  { ...noAr, idProduto: 5, destaque: true, ordem: 2, fotos: [capaDe("e")] }
+];
+checar("capa sugerida: primeiro destaque no ar com foto", capaSugerida("fichas", produtosDaCategoria)?.caminho, "c");
+checar("capa sugerida: sem destaque, o primeiro produto", [capaSugerida("fichas", produtosDaCategoria.slice(0, 2))?.caminho, capaSugerida("outra", produtosDaCategoria)], ["a", null]);
+checar("categoria: erros", [errosDaCategoria({ slug: "copos", nome: "Copos", frase: "Frase" }), errosDaCategoria({ slug: "Á", nome: " ", frase: "" }).length], [[], 3]);
+checar("so grava a ordem de quem mudou", ordensAlteradas([{ slug: "a", ordem: 1 }, { slug: "c", ordem: 3 }, { slug: "b", ordem: 2 }]), [{ slug: "c", ordem: 2 }, { slug: "b", ordem: 3 }]);
+checar("capa so na pasta da categoria", caminhoDaCapa("fichas", "../../Cápa.PNG", 7), "site/categorias/fichas/7-capa.png");
+
+const linhaCategoria = { slug: "fichas", nome: "Fichas", frase: "f", ordem: 1, visivel: true, capa: null, capa_foco_x: "50.00", capa_foco_y: "50.00", capa_zoom: "1.00" };
+const lidasCategorias = await carregarCategoriasDoSite(clienteFalso((p) => (p.tabela === "site_categorias" ? { data: [linhaCategoria] } : { data: [
+  { id_produto: 501, categoria_site: "fichas", destaque: true, ordem: 0, visivel_site: true, produtos: { ativo: true }, site_produtos_fotos: [
+    { id: "2", caminho: "segunda", ordem: 1, created_at: "a", foco_x: 1, foco_y: 2, zoom: 1 }, { id: "1", caminho: "primeira", ordem: 0, created_at: "b", foco_x: "10", foco_y: 2, zoom: 1 }] }
+] })).client);
+checar("leitura das categorias", lidasCategorias, [{ slug: "fichas", nome: "Fichas", frase: "f", ordem: 1, visivel: true, capa: null, capaSugerida: { caminho: "primeira", focoX: 10, focoY: 2, zoom: 1 }, totalDeProdutos: 1 }]);
+let lancouCategorias = false;
+try { await carregarCategoriasDoSite(clienteFalso((p) => (p.tabela === "site_produtos" ? { error: { message: "x" } } : { data: [] })).client); } catch { lancouCategorias = true; }
+checar("leitura das categorias com erro lanca", lancouCategorias, true);
+
+const paraSalvar = { slug: "fichas", nome: " Fichas ", frase: "f", capaGravada: capaDe("site/categorias/fichas/velha.jpg"), arquivo: imagem, retirarCapa: false, enquadramento: { focoX: 10, focoY: 20, zoom: 1.5 }, ordem: 7 };
+const trocaCapa = clienteFalso(() => ({ data: [{ slug: "fichas" }] }));
+checar("troca de capa: sobe, grava e so depois apaga a velha", [await salvarCategoriaDoSite(paraSalvar, false, trocaCapa.client), trocaCapa.pedidos.map((p) => p.acao), trocaCapa.pedidos[2].valor], [{ ok: true }, ["upload", "update", "remove"], ["site/categorias/fichas/velha.jpg"]]);
+const recusaCapa = clienteFalso(() => ({ data: [] }));
+const recusada = await salvarCategoriaDoSite(paraSalvar, false, recusaCapa.client);
+checar("0 linhas (RLS): a capa nova volta atras e a velha fica", [recusada.ok, recusaCapa.pedidos.map((p) => p.acao), JSON.stringify(recusaCapa.pedidos[2].valor) === JSON.stringify([recusaCapa.pedidos[0].valor])], [false, ["upload", "update", "remove"], true]);
+const criaCategoria = clienteFalso(() => ({ data: [{ slug: "copos" }] }));
+await salvarCategoriaDoSite({ ...paraSalvar, slug: "copos", capaGravada: null, arquivo: null }, true, criaCategoria.client);
+checar("nova nasce oculta, no fim e sem capa", criaCategoria.pedidos.map((p) => p.valor), [{ slug: "copos", ordem: 7, visivel: false, nome: "Fichas", frase: "f", capa: null, capa_foco_x: 50, capa_foco_y: 50, capa_zoom: 1 }]);
+const retira = clienteFalso(() => ({ data: [{ slug: "fichas" }] }));
+await salvarCategoriaDoSite({ ...paraSalvar, arquivo: null, retirarCapa: true }, false, retira.client);
+checar("usar foto do produto: capa vazia e arquivo apagado", [(retira.pedidos[0].valor as { capa: unknown }).capa, retira.pedidos.map((p) => p.acao)], [null, ["update", "remove"]]);
+checar("slug de categoria repetido", await salvarCategoriaDoSite({ ...paraSalvar, arquivo: null }, true, clienteFalso(() => ({ error: { message: "dup", code: "23505" } })).client), { ok: false, mensagem: "Este endereço (slug) já é de outra categoria." });
+const ordemGravada = clienteFalso(() => ({ data: [{ slug: "x" }] }));
+await salvarOrdemDasCategorias([{ slug: "b", ordem: 2 }, { slug: "a", ordem: 1 }, { slug: "c", ordem: 3 }], ordemGravada.client);
+checar("ordem: duas gravacoes", ordemGravada.pedidos.length, 2);
+checar("ocultar recusado nao e sucesso", (await mudarVisibilidadeDaCategoria("fichas", false, clienteFalso(() => ({ data: [] })).client)).ok, false);
 
 if (falhas) { console.log(`\n${falhas} falha(s)`); process.exit(1); }
 console.log("\ntodos ok");

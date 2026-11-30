@@ -18,14 +18,13 @@ import {
   salvarSiteDoProduto,
   type ProdutoParaRelacionar
 } from "@/features/produtos/services/produto-site.service";
+import { listarCategoriasDoSite, type OpcaoDeCategoria } from "@/features/produtos/services/site-categorias.service";
 import {
-  CATEGORIAS_SITE,
   dadosDoSiteVazios,
   errosDosDadosDoSite,
   gerarSlug,
   moverItem,
   precoNoSite,
-  type CategoriaSite,
   type DadosDoSite,
   type FotoDoSite
 } from "@/features/produtos/lib/site-produto";
@@ -52,6 +51,7 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
   const [fotos, setFotos] = useState<FotoDoSite[]>([]);
   const [relacionados, setRelacionados] = useState<number[]>([]);
   const [catalogo, setCatalogo] = useState<ProdutoParaRelacionar[]>([]);
+  const [categorias, setCategorias] = useState<OpcaoDeCategoria[]>([]);
   const [busca, setBusca] = useState("");
   const [pendente, setPendente] = useState(false);
   const [salvando, setSalvando] = useState(false);
@@ -67,7 +67,11 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
     let ativo = true;
     void (async () => {
       try {
-        const [site, produtos] = await Promise.all([carregarSiteDoProduto(idProduto), listarProdutosParaRelacionar()]);
+        const [site, produtos, categoriasLidas] = await Promise.all([
+          carregarSiteDoProduto(idProduto),
+          listarProdutosParaRelacionar(),
+          listarCategoriasDoSite()
+        ]);
         if (!ativo) return;
         const lidos = site.dados ?? { ...dadosDoSiteVazios(), slug: gerarSlug(nomeReal) };
         setExiste(Boolean(site.dados));
@@ -78,6 +82,7 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
         setFotos(site.fotos);
         setRelacionados(site.relacionados);
         setCatalogo(produtos.filter((item) => item.idProduto !== idProduto));
+        setCategorias(categoriasLidas);
         setErroCarga(null);
       } catch (erro) {
         if (ativo) setErroCarga(erro instanceof Error ? erro.message : "Não foi possível ler os dados do site.");
@@ -214,11 +219,12 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
           <Alternar rotulo="Visível no site" marcado={dados.visivel} onChange={(visivel) => mudar({ visivel })} />
           <Alternar rotulo="Destaque" marcado={dados.destaque} onChange={(destaque) => mudar({ destaque })} />
           <Campo rotulo="Categoria do site *">
-            <select value={dados.categoria} onChange={(e) => mudar({ categoria: e.target.value as CategoriaSite | "" })} className={campo}>
+            <select value={dados.categoria} onChange={(e) => mudar({ categoria: e.target.value })} className={campo}>
               <option value="">Selecione</option>
-              {CATEGORIAS_SITE.map((categoria) => (
-                <option key={categoria.valor} value={categoria.valor}>
-                  {categoria.rotulo}
+              {categorias.map((categoria) => (
+                <option key={categoria.slug} value={categoria.slug}>
+                  {categoria.nome}
+                  {categoria.visivel ? "" : " (oculta)"}
                 </option>
               ))}
             </select>

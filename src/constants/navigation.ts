@@ -7,6 +7,7 @@ import {
   Building2,
   ClipboardCheck,
   ClipboardList,
+  Cpu,
   CreditCard,
   FileText,
   Gauge,
@@ -234,6 +235,12 @@ export const navigationSections: NavigationSection[] = [
         href: "/produtos/variacoes",
         icon: Layers,
         requiresPermissao: "variacoes.view"
+      },
+      {
+        label: "Categorias do site",
+        href: "/produtos/categorias-site",
+        icon: Blocks,
+        requiresPermissao: "produtos.edit"
       }
     ]
   },
@@ -261,6 +268,8 @@ export const navigationSections: NavigationSection[] = [
       { label: "Usuários e Perfis", href: "/configuracoes/usuarios", icon: UserCog },
       { label: "Perfis e Permissões", href: "/configuracoes/perfis", icon: KeyRound },
       { label: "Empresas", href: "/configuracoes/empresas", icon: Building2, disabled: true },
+      // Mesma permissão da tela (30/11/2026): ADM ou "Configurar Integrações".
+      { label: "Integração Lisiton", href: "/configuracoes/integracao-lisiton", icon: Cpu, requiresPermissao: "config.integracoes" },
       { label: "Integrações", href: "/configuracoes/integracoes", icon: Blocks, disabled: true },
       { label: "Faturamento e Cobranças", href: "/configuracoes/faturamento", icon: Receipt, disabled: true },
       { label: "Parâmetros Fiscais", href: "/configuracoes/fiscal", icon: SlidersHorizontal, disabled: true },

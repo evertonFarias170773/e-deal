@@ -14,20 +14,19 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import {
   caminhoDaFotoDoSite,
-  type CategoriaSite,
   type DadosDoSite,
   type FotoDoSite
 } from "@/features/produtos/lib/site-produto";
 
 const BUCKET = "e-deal";
-const TIPOS_DE_IMAGEM = ["image/jpeg", "image/png", "image/webp"];
+export const TIPOS_DE_IMAGEM = ["image/jpeg", "image/png", "image/webp"];
 export const TAMANHO_MAXIMO_FOTO_MB = 8;
 
 type LinhaSite = {
   visivel_site: boolean;
   destaque: boolean;
   ordem: number;
-  categoria_site: CategoriaSite;
+  categoria_site: string;
   slug: string;
   titulo: string | null;
   subtitulo: string | null;

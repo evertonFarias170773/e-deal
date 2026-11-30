@@ -1,6 +1,6 @@
 # Produtos: catálogo e cadastro de produto
 
-> **Última revisão:** 30/11/2026 (a lista e a busca mostram todos os produtos; campo **Nome na nota fiscal** na seção **Dados fiscais**; vazio, ele mostra em cinza o nome do produto)
+> **Última revisão:** 30/11/2026 (a **Categoria do site** lista as categorias cadastradas; a lista e a busca mostram todos os produtos; campo **Nome na nota fiscal** na seção **Dados fiscais**; vazio, ele mostra em cinza o nome do produto)
 > **Caminho no menu:** Produtos → Catálogo
 > **Endereço:** `/produtos` (lista), `/produtos/<número>` (ficha), `/produtos/<número>/editar` (edição), `/produtos/novo` (novo)
 
@@ -84,7 +84,7 @@
 ### Pôr um produto no site
 
 1. Abra **Ações** → **Editar produto** e clique na aba **Site**.
-2. Escolha a **Categoria do site** e confira o **Endereço (slug)**, que já vem sugerido.
+2. Escolha a **Categoria do site** (a lista vem de **Produtos** → **Categorias do site**; as ocultas aparecem com "(oculta)") e confira o **Endereço (slug)**, que já vem sugerido.
 3. Preencha os textos. Sem **Título**, o site usa o nome do cadastro.
 4. Se o preço do site for diferente do cadastro, preencha **Preço no site**. Vazio usa o **Valor unitario**.
 5. Clique em **Salvar site** e depois em **Enviar fotos**.
@@ -146,6 +146,7 @@
 
 ## Veja também
 
+- [Produtos: categorias do site](produtos-categorias-site.md)
 - [Proposta: aba Orçamento (produtos)](proposta-produtos.md)
 - [Maestro: perguntar ao assistente](maestro.md)
 
@@ -165,5 +166,6 @@ Arquivos de código de onde esta ficha saiu. O `scripts/checar-manual.mjs` lê e
 - `src/features/produtos/services/produtos-custo.service.ts`
 - `src/features/produtos/ProdutoSiteTab.tsx`
 - `src/features/produtos/components/ProdutoSiteFotos.tsx`
+- `src/features/produtos/components/EnquadramentoDaFoto.tsx`
 - `src/features/produtos/lib/site-produto.ts`
 - `src/features/produtos/services/produto-site.service.ts`

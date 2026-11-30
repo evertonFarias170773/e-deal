@@ -11,17 +11,6 @@
  * jeito (`estiloDoEnquadramento`).
  */
 
-export const CATEGORIAS_SITE = [
-  { valor: "ingressos", rotulo: "Ingressos" },
-  { valor: "fichas", rotulo: "Fichas" },
-  { valor: "pulseiras", rotulo: "Pulseiras" },
-  { valor: "cordoes", rotulo: "Cordões" },
-  { valor: "credenciais", rotulo: "Credenciais" },
-  { valor: "impressos", rotulo: "Impressos" }
-] as const;
-
-export type CategoriaSite = (typeof CATEGORIAS_SITE)[number]["valor"];
-
 export const ZOOM_MINIMO = 1;
 export const ZOOM_MAXIMO = 3;
 const SLUG_MAXIMO = 80;
@@ -30,7 +19,8 @@ export type DadosDoSite = {
   visivel: boolean;
   destaque: boolean;
   ordem: number;
-  categoria: CategoriaSite | "";
+  /** Slug de `site_categorias`. Vazio = ainda nao escolhida. */
+  categoria: string;
   slug: string;
   titulo: string;
   subtitulo: string;

@@ -5,19 +5,12 @@
  * primeira) e enquadrar numa previa quadrada. O envio e a exclusao valem na
  * hora; ordem, enquadramento e texto vao com o "Salvar site".
  */
-import { useRef, useState, type MouseEvent } from "react";
+import { useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, GripVertical, ImagePlus, Star, Trash2 } from "lucide-react";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { EnquadramentoDaFoto } from "@/features/produtos/components/EnquadramentoDaFoto";
 import { TAMANHO_MAXIMO_FOTO_MB, urlDaFotoDoSite } from "@/features/produtos/services/produto-site.service";
-import {
-  enquadramentoComZoom,
-  estiloDoEnquadramento,
-  focoDoClique,
-  moverItem,
-  ZOOM_MAXIMO,
-  ZOOM_MINIMO,
-  type FotoDoSite
-} from "@/features/produtos/lib/site-produto";
+import { estiloDoEnquadramento, moverItem, type FotoDoSite } from "@/features/produtos/lib/site-produto";
 
 const botaoIcone =
   "rounded-xl border border-slate-200 bg-white p-2 text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40";
@@ -39,7 +32,6 @@ export function ProdutoSiteFotos({
   onExcluir: (foto: FotoDoSite) => void;
 }) {
   const entrada = useRef<HTMLInputElement>(null);
-  const imagemDaPrevia = useRef<HTMLImageElement>(null);
   const [arrastada, setArrastada] = useState<number | null>(null);
   const [alvo, setAlvo] = useState<number | null>(null);
   const [selecionada, setSelecionada] = useState<string | null>(null);
@@ -47,24 +39,6 @@ export function ProdutoSiteFotos({
 
   function alterar(id: string, mudanca: Partial<FotoDoSite>) {
     onFotos(fotos.map((foto) => (foto.id === id ? { ...foto, ...mudanca } : foto)));
-  }
-
-  function enquadrar(evento: MouseEvent<HTMLButtonElement>) {
-    if (!atual) return;
-    const imagem = evento.currentTarget.querySelector("img");
-    const caixa = evento.currentTarget.getBoundingClientRect();
-    if (!imagem || !caixa.width || !caixa.height) return;
-    // Teclado (Enter/Espaco) dispara clique sem posicao: centraliza.
-    const semPosicao = evento.detail === 0;
-    const clique = semPosicao
-      ? { x: 0.5, y: 0.5 }
-      : { x: (evento.clientX - caixa.left) / caixa.width, y: (evento.clientY - caixa.top) / caixa.height };
-    alterar(
-      atual.id,
-      semPosicao
-        ? { focoX: 50, focoY: 50 }
-        : focoDoClique(clique, { largura: imagem.naturalWidth, altura: imagem.naturalHeight }, atual)
-    );
   }
 
   return (
@@ -182,38 +156,12 @@ export function ProdutoSiteFotos({
           {atual ? (
             <div className="space-y-4 rounded-3xl border border-slate-200 bg-slate-50 p-4">
               <p className="text-sm font-semibold text-slate-950">Enquadramento da foto {fotos.indexOf(atual) + 1}</p>
-              <button
-                type="button"
-                onClick={enquadrar}
-                aria-label="Clique no ponto que deve ficar no centro"
-                data-previa-foco
-                className="relative block aspect-square w-full cursor-crosshair overflow-hidden rounded-2xl bg-slate-200"
-              >
-                <img ref={imagemDaPrevia} src={urlDaFotoDoSite(atual.caminho)} alt="" draggable={false} className="h-full w-full" style={estiloDoEnquadramento(atual)} />
-              </button>
-              <p className="text-xs text-slate-500">Clique no ponto que deve ficar no centro. É assim que a foto aparece no site.</p>
-              <label className="block space-y-2">
-                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Zoom: {atual.zoom.toFixed(2).replace(".", ",")}×</span>
-                <input
-                  type="range"
-                  min={ZOOM_MINIMO}
-                  max={ZOOM_MAXIMO}
-                  step={0.05}
-                  value={atual.zoom}
-                  onChange={(evento) => {
-                    const imagem = { largura: imagemDaPrevia.current?.naturalWidth ?? 0, altura: imagemDaPrevia.current?.naturalHeight ?? 0 };
-                    alterar(atual.id, enquadramentoComZoom(Number(evento.target.value), imagem, atual));
-                  }}
-                  className="w-full accent-[#0f9f9a]"
-                />
-              </label>
-              <button
-                type="button"
-                onClick={() => alterar(atual.id, { focoX: 50, focoY: 50, zoom: 1 })}
-                className="rounded-2xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Restaurar enquadramento
-              </button>
+              <EnquadramentoDaFoto
+                url={urlDaFotoDoSite(atual.caminho)}
+                enquadramento={{ focoX: atual.focoX, focoY: atual.focoY, zoom: atual.zoom }}
+                ajuda="Clique no ponto que deve ficar no centro. É assim que a foto aparece no site."
+                onMudar={(enquadramento) => alterar(atual.id, enquadramento)}
+              />
               <label className="block space-y-2">
                 <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Texto alternativo</span>
                 <input
