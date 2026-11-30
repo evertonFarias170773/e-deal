@@ -2,6 +2,7 @@ import { formatCurrency } from "@/lib/formatters/currency";
 import { formatDataCivil } from "@/lib/formatters/date";
 import { addDays } from "@/lib/period";
 import { OPCOES_EMPRESA } from "../lib/opcoes";
+import { notasServico } from "./notas-servico";
 import type {
   ArquivosDoZip,
   ColunaPdf,
@@ -375,6 +376,13 @@ function montarPdf(
 
 export const notasFiscais: RelatorioDef = {
   slug: "notas-fiscais",
+  // Escolha no topo da tela: este (NF-e) é o padrão; a NFS-e é outra definição.
+  variantes: {
+    chave: "tipo",
+    rotulo: "Tipo de nota",
+    rotuloPadrao: "NF-e",
+    outras: [{ valor: "nfse", rotulo: "NFS-e", relatorio: notasServico }]
+  },
   area: "financeiro",
   titulo: "Notas fiscais (NF-e)",
   descricao:

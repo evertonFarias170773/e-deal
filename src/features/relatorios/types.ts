@@ -155,6 +155,21 @@ export type ConsultaRelatorio = {
 export type RelatorioDef = {
   /** Único em toda a lista; vira parte do endereço e da rota de dados. */
   slug: string;
+  /**
+   * Opcional: escolha no topo da tela entre este relatório e outros no mesmo endereço (ex.: NF-e |
+   * NFS-e). Sem valor na URL, vale este. As variantes têm de ter o mesmo `slug` e a mesma
+   * `permissao`. Resolvida por `lib/variantes.ts`, igual na tela e no servidor.
+   */
+  variantes?: {
+    /** Nome do parâmetro na URL e no pedido à rota. */
+    chave: string;
+    rotulo: string;
+    /** Rótulo deste relatório na escolha. */
+    rotuloPadrao: string;
+    outras: { valor: string; rotulo: string; relatorio: RelatorioDef }[];
+  };
+  /** Opcional: começo do nome do CSV, quando não é o `slug`. */
+  nomeCsv?: string;
   area: AreaRelatorio;
   titulo: string;
   descricao: string;

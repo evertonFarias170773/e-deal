@@ -3,6 +3,7 @@ import { createClient as createSupabaseClient, type SupabaseClient } from "@supa
 import { verificarPermissaoServerSide } from "@/lib/auth/verificar-permissao";
 import { criarClientServiceRole } from "@/features/cadastros/services/cadastro-online.server";
 import { buscarRelatorio } from "./registro";
+import { resolverVariante } from "./lib/variantes";
 import { diasDoPeriodo, ehDataIso } from "./lib/periodo";
 import type { ConsultaRelatorio, RelatorioDef, ResultadoRelatorio } from "./types";
 
@@ -31,8 +32,12 @@ export type RespostaPipeline =
 const falha = (status: number, error: string): RespostaPipeline => ({ ok: false, status, error });
 
 export async function executarRelatorio(request: NextRequest, slug: string): Promise<RespostaPipeline> {
-  const relatorio = buscarRelatorio(slug);
-  if (!relatorio) return falha(404, "Relatório não encontrado.");
+  const base = buscarRelatorio(slug);
+  if (!base) return falha(404, "Relatório não encontrado.");
+  // Relatório com escolha (NF-e | NFS-e): sem valor, é o próprio. Valor fora da lista é recusado.
+  const escolha = base.variantes ? (request.nextUrl.searchParams.get(base.variantes.chave) ?? "").trim() : "";
+  const relatorio = resolverVariante(base, escolha);
+  if (!relatorio) return falha(400, `${base.variantes?.rotulo ?? "Escolha"}: valor inválido.`);
 
   const authHeader = request.headers.get("authorization") ?? "";
   const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";

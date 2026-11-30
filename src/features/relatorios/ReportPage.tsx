@@ -14,6 +14,7 @@ import { tokenDaSessao } from "@/lib/supabase/bearer";
 import { baixarBlob, imprimirPdf } from "./lib/arquivo";
 import { baixarCsv, montarCsv } from "./lib/csv";
 import { resolverPeriodo, ROTULO_PRESET } from "./lib/periodo";
+import { resolverVariante } from "./lib/variantes";
 import { AREAS, buscarRelatorio } from "./registro";
 import { ACOES_DA_LINHA } from "./acoes";
 import type {
@@ -83,23 +84,39 @@ export function ReportPage({ slug }: { slug: string }) {
   if (!relatorio) {
     return <EmptyState title="Relatório não encontrado" description="Este relatório não existe." />;
   }
-  return <ReportPageCorpo relatorio={relatorio} />;
+  return <ReportPageCorpo base={relatorio} />;
 }
 
-function ReportPageCorpo({ relatorio }: { relatorio: RelatorioDef }) {
+function ReportPageCorpo({ base }: { base: RelatorioDef }) {
+  const variantes = base.variantes;
   const schema = useMemo(() => {
     const s: UrlFiltersSchema = {
-      p: { codec: codecs.enumOf(PRESETS_VALORES), default: relatorio.periodo.padrao },
+      p: { codec: codecs.enumOf(PRESETS_VALORES), default: base.periodo.padrao },
       ini: { codec: codecs.dataIso(), default: "" },
       fim: { codec: codecs.dataIso(), default: "" }
     };
-    for (const filtro of relatorio.filtros) {
-      s[filtro.chave] = { codec: codecs.texto(), default: "" };
+    // A escolha (NF-e | NFS-e) e os filtros de todas as variantes ficam no mesmo endereço.
+    for (const def of [base, ...(base.variantes?.outras.map((v) => v.relatorio) ?? [])]) {
+      for (const filtro of def.filtros) s[filtro.chave] = { codec: codecs.texto(), default: "" };
     }
+    if (base.variantes) s[base.variantes.chave] = { codec: codecs.texto(), default: "" };
     return s;
-  }, [relatorio]);
+  }, [base]);
 
-  const { filters, setFilters, clearFilters, hasActiveFilters } = useUrlFilters(schema);
+  const { filters, setFilters, clearFilters, hasActiveFilters: algumFiltroAtivo } = useUrlFilters(schema);
+
+  // Relatório em uso: o próprio, ou a variante escolhida (valor desconhecido na URL vale o próprio).
+  const valorDaVariante = variantes ? String(filters[variantes.chave] ?? "") : "";
+  const relatorio = resolverVariante(base, valorDaVariante) ?? base;
+  const varianteAtiva = relatorio === base ? "" : valorDaVariante;
+  // "Limpar filtros" não troca a escolha.
+  const hasActiveFilters = variantes
+    ? ["p", "ini", "fim", ...relatorio.filtros.map((f) => f.chave)].some((k) => filters[k] !== schema[k].default)
+    : algumFiltroAtivo;
+  const limparFiltros = () => {
+    clearFilters();
+    if (variantes && varianteAtiva) setFilters({ [variantes.chave]: varianteAtiva });
+  };
 
   const preset = (relatorio.periodo.presets.includes(filters.p as PresetPeriodo)
     ? filters.p
@@ -127,7 +144,7 @@ function ReportPageCorpo({ relatorio }: { relatorio: RelatorioDef }) {
 
   // Dados: um pedido por combinação de período + filtros.
   const valoresDosFiltros = relatorio.filtros.map((f) => String(filters[f.chave] ?? ""));
-  const chaveDosFiltros = [relatorio.slug, periodo.inicio, periodo.fim, ...valoresDosFiltros].join("|");
+  const chaveDosFiltros = [relatorio.slug, varianteAtiva, periodo.inicio, periodo.fim, ...valoresDosFiltros].join("|");
 
   // Lista longa (`paginacao`): a página faz parte do pedido e volta à 1 quando período ou filtro mudam.
   const paginado = Boolean(relatorio.paginacao);
@@ -149,6 +166,7 @@ function ReportPageCorpo({ relatorio }: { relatorio: RelatorioDef }) {
       relatorio.filtros.forEach((f, i) => {
         if (valoresDosFiltros[i]) params.set(f.chave, valoresDosFiltros[i]);
       });
+      if (variantes && varianteAtiva) params.set(variantes.chave, varianteAtiva);
       if (paginado) params.set("pagina", String(pagina));
       try {
         const resposta = await fetch(`/api/relatorios/${relatorio.slug}?${params.toString()}`, {
@@ -212,6 +230,7 @@ function ReportPageCorpo({ relatorio }: { relatorio: RelatorioDef }) {
       relatorio.filtros.forEach((f, i) => {
         if (valoresDosFiltros[i]) params.set(f.chave, valoresDosFiltros[i]);
       });
+      if (variantes && varianteAtiva) params.set(variantes.chave, varianteAtiva);
       if (acao === "baixar") params.set("baixar", "1");
       const destino = acao === "zip" ? "xml" : "pdf";
       const resposta = await fetch(`/api/relatorios/${relatorio.slug}/${destino}?${params.toString()}`, {
@@ -255,7 +274,7 @@ function ReportPageCorpo({ relatorio }: { relatorio: RelatorioDef }) {
     if (!resultado) return;
     if (!paginado) {
       baixarCsv(
-        nomeDoArquivo(relatorio.slug, periodo.inicio, periodo.fim),
+        nomeDoArquivo(relatorio.nomeCsv ?? relatorio.slug, periodo.inicio, periodo.fim),
         montarCsv(relatorio.colunas, linhasOrdenadas, resultado.total)
       );
       return;
@@ -270,6 +289,7 @@ function ReportPageCorpo({ relatorio }: { relatorio: RelatorioDef }) {
       relatorio.filtros.forEach((f, i) => {
         if (valoresDosFiltros[i]) params.set(f.chave, valoresDosFiltros[i]);
       });
+      if (variantes && varianteAtiva) params.set(variantes.chave, varianteAtiva);
       const resposta = await fetch(`/api/relatorios/${relatorio.slug}?${params.toString()}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         cache: "no-store"
@@ -282,7 +302,7 @@ function ReportPageCorpo({ relatorio }: { relatorio: RelatorioDef }) {
         return;
       }
       baixarCsv(
-        nomeDoArquivo(relatorio.slug, periodo.inicio, periodo.fim),
+        nomeDoArquivo(relatorio.nomeCsv ?? relatorio.slug, periodo.inicio, periodo.fim),
         montarCsv(relatorio.colunas, corpo.linhas, corpo.total)
       );
     } catch {
@@ -388,6 +408,34 @@ function ReportPageCorpo({ relatorio }: { relatorio: RelatorioDef }) {
         className="space-y-4 rounded-2xl p-4"
         style={{ background: "var(--card)", border: "1px solid var(--border)" }}
       >
+        {variantes ? (
+          <div role="group" aria-label={variantes.rotulo} className="flex flex-wrap items-center gap-2">
+            {[{ valor: "", rotulo: variantes.rotuloPadrao }, ...variantes.outras].map((opcao) => {
+              const selecionada = opcao.valor === varianteAtiva;
+              return (
+                <button
+                  key={opcao.valor}
+                  type="button"
+                  aria-pressed={selecionada}
+                  onClick={() => {
+                    if (selecionada) return;
+                    setFilters({ [variantes.chave]: opcao.valor });
+                    setOrdem((resolverVariante(base, opcao.valor) ?? base).ordenacaoPadrao);
+                    setPdfErro(null);
+                  }}
+                  className="rounded-xl px-5 py-2 text-sm font-semibold transition"
+                  style={
+                    selecionada
+                      ? { background: "var(--primary)", color: "var(--primary-foreground)", border: "1px solid var(--primary)" }
+                      : estiloCampo
+                  }
+                >
+                  {opcao.rotulo}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-center gap-2">
           {relatorio.periodo.presets.map((p) => {
             const selecionado = p === preset;
@@ -452,7 +500,7 @@ function ReportPageCorpo({ relatorio }: { relatorio: RelatorioDef }) {
           {hasActiveFilters ? (
             <button
               type="button"
-              onClick={clearFilters}
+              onClick={limparFiltros}
               className="self-end rounded-xl px-4 py-2 text-sm font-semibold"
               style={{ color: "var(--muted)" }}
             >
