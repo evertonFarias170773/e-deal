@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MENSAGEM_RETIRADA_PRECISA_LIBERAR, podeOferecerRetiradaAdm, retiradaAdmLiberada, tipoEntregaDoDespacho } from "../lib/retirada-adm";
-import { AlertTriangle, X } from "lucide-react";
+import { AlertTriangle, ExternalLink, X } from "lucide-react";
 import { useAppToast } from "@/components/common/AppToast";
 import { getTransportadoras } from "@/features/nfe/services/nfe.service";
 import { formatCurrency } from "@/lib/formatters/currency";
@@ -62,6 +62,7 @@ import type {
 } from "../services/recotacao.client";
 import { LABEL_MODALIDADE, MODALIDADES_OFERECIDAS, TRANSPORTES_POR_MODALIDADE } from "../types";
 import type { ModalidadeFrete, PedidoExpedicao, TipoFreteNormalizado } from "../types";
+import { abrirDocumentos, ROTULO_DOCUMENTOS } from "@/features/integracoes/lisiton/url-documentos";
 import { AvisoInstrucaoEntrega } from "./AvisoInstrucaoEntrega";
 import { mensagemDoSaldo, type SaldoDoDespacho } from "../lib/saldo-despacho";
 import { avisosDoReenvio, envioDoReenvioAberto, tipoDoCiclo, tituloDoFreteDoReenvio, type VereditoRedespacho } from "../lib/reenvio";
@@ -195,6 +196,7 @@ export function DespacharModal({
   podeEditarTelefone = false,
   ehAdmNoCadastro = false,
   instrucaoEntrega,
+  urlDocumentos,
   podeAvisarCliente = false,
   onAviso
 }: {
@@ -205,6 +207,8 @@ export function DespacharModal({
    * ou vazia, a janela e a de sempre.
    */
   instrucaoEntrega?: string;
+  /** Link dos documentos do pedido da Integração Lisiton (30/11/2026). Ausente: sem botão. */
+  urlDocumentos?: string;
   modoEdicao: boolean;
   ator: AtorExpedicao;
   onClose: () => void;
@@ -1749,6 +1753,17 @@ export function DespacharModal({
         <AvisoInstrucaoEntrega texto={instrucaoEntrega} formato="texto" className="mx-5 mt-4" />
         {/* Contatos do pedido escolhidos na aba Geral (ChatGuru), 14/11/2026. */}
         <ContatosDoPedidoNoDespacho idInt={pedido.idInt} className="mx-5 mt-4" />
+        {/* Nota e etiqueta/minuta da Lisiton (30/11/2026): só em pedido dela com link. */}
+        {urlDocumentos ? (
+          <button
+            type="button"
+            onClick={() => abrirDocumentos(urlDocumentos)}
+            title="Nota fiscal e etiqueta/minuta emitidas pela Lisiton (abre em nova aba)"
+            className="mx-5 mt-4 inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            <ExternalLink className="h-4 w-4" /> {ROTULO_DOCUMENTOS}
+          </button>
+        ) : null}
         {/* REENVIO ABERTO (22/10/2026): o pedido voltou devolvido e sai de novo. */}
         {reenvioAberto ? (
           <div className="mx-5 mt-4 space-y-2 rounded-2xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm text-violet-900 dark:border-violet-900 dark:bg-violet-950/40 dark:text-violet-200">

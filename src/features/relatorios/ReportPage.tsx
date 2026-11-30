@@ -313,6 +313,10 @@ function ReportPageCorpo({ base }: { base: RelatorioDef }) {
   };
 
   const area = AREAS.find((a) => a.id === relatorio.area);
+  const dataReferencia =
+    relatorio.dataReferenciaDe?.(
+      Object.fromEntries(relatorio.filtros.map((f) => [f.chave, String(filters[f.chave] ?? "")]))
+    ) ?? relatorio.dataReferencia;
 
   // Menu no fim da linha, só para o relatório que registrou um em `acoes/`.
   const AcoesDaLinha = ACOES_DA_LINHA[relatorio.slug];
@@ -389,8 +393,8 @@ function ReportPageCorpo({ base }: { base: RelatorioDef }) {
       >
         <CalendarDays className="mt-0.5 h-4 w-4 shrink-0" />
         <p>
-          <strong style={{ color: "var(--foreground)" }}>Data usada: {relatorio.dataReferencia.rotulo}.</strong>{" "}
-          {relatorio.dataReferencia.criterio}{" "}
+          <strong style={{ color: "var(--foreground)" }}>Data usada: {dataReferencia.rotulo}.</strong>{" "}
+          {dataReferencia.criterio}{" "}
           {relatorio.notaDosFiltros ? (
             <strong style={{ color: "var(--foreground)" }}>
               {relatorio.notaDosFiltros(

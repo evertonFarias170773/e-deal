@@ -15,6 +15,8 @@ export type ModeloRecibo = {
   vendedor: string;
   periodo: string;
   base: string;
+  /** Data que pôs cada venda no período: "Fechamento do pedido" ou "Emissão da nota fiscal". */
+  dataUsada: string;
   qtdPedidos: string;
   totalVendas: string;
   percentual: string;
@@ -124,6 +126,7 @@ function ReciboComissaoDocument({ m }: { m: ModeloRecibo }) {
         <Text style={s.secao}>Dados do pagamento</Text>
         <Linha rotulo="Vendedor" valor={m.vendedor} forte />
         <Linha rotulo="Período" valor={m.periodo} />
+        <Linha rotulo="Data usada" valor={m.dataUsada} />
         <Linha rotulo="Pedidos no período" valor={m.qtdPedidos} />
         <Linha rotulo={`Total das vendas (${m.base.toLowerCase()})`} valor={m.totalVendas} />
         <Linha rotulo="Percentual aplicado" valor={m.percentual} />

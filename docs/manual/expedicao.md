@@ -81,6 +81,7 @@ Os itens aparecem nesta ordem, cada um só quando se aplica.
 | **Marcar prepostagem como cancelada** | Menu de ações; só administrador da Expedição, com prepostagem ainda não marcada | Registra que a prepostagem foi cancelada no portal dos Correios |
 | **Editar dados de expedição** | Menu de ações; pedido com etiqueta gerada ou já despachado | Abre a mesma janela do despacho em modo de edição |
 | **Declaração de conteúdo** | Menu de ações; pedido que já chegou à Expedição e não tem nota autorizada | Abre o PDF da declaração |
+| **Documentos** | Menu de ações do card; só em pedido da Integração Lisiton que veio com o link | Abre em nova aba a página da Lisiton com a nota e a etiqueta/minuta do pedido |
 | **Boletim da produção** | Menu de ações; sempre | Abre o boletim do pedido |
 | **Avisar cliente** | Menu de ações; pedido Na Expedição, A Retirar ou Em Trânsito | Abre a janela **Avisar cliente**, com o último aviso de pedido pronto e os botões **Avisar cliente: pedido pronto**, **Reenviar**, **Ver conversas do cliente** e, para o Administrador, **Liberar número**. É o caminho do reenvio e do aviso que não saiu no despacho |
 | **Liberar aplicação da recotação** | Menu de ações; só administrador da Expedição, pedido Na Expedição | Autoriza uma aplicação de recotação na proposta |

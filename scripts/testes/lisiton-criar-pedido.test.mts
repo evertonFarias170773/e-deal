@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { CORES_TRIBAND, PRODUTOS_LISITON, resolverCor, produtoLisiton } from "../../src/features/integracoes/lisiton/catalogo.ts";
 import { hashDoPedido, validarCorpo } from "../../src/features/integracoes/lisiton/montar-pedido.server.ts";
+import { dominiosDoTexto, itemDocumentos, validarUrlDocumentos } from "../../src/features/integracoes/lisiton/url-documentos.ts";
 import { selecaoDoAvisoPronto } from "../../src/features/expedicao/lib/aviso-pronto-lisiton.ts";
 import { idDestinatarioEtiquetaVigente, nomeDestinatarioVigente, telefoneComReserva } from "../../src/features/expedicao/lib/destinatario-etiqueta.ts";
 
@@ -146,6 +147,58 @@ checar("migration d: cadastro existente só completa telefone e e-mail vazios",
     corpo4.includes("GRANT EXECUTE ON FUNCTION public.lisiton_criar_pedido(jsonb) TO service_role;")
   ],
   [true, true, false, true, false, true]);
+// Link dos documentos (30/11/2026)
+{
+  const doms = ["docs.lisiton.com.br"];
+  const r = (v: unknown, d = doms) => validarUrlDocumentos(v, d);
+  const recusados: unknown[] = [
+    "http://docs.lisiton.com.br/p",
+    "https://outro.com.br/p",
+    "https://lisiton.com.br/p",
+    "https://x.docs.lisiton.com.br/p",
+    "https://docs.lisiton.com.br.evil.com/p",
+    "https://docs.lisiton.com.br@evil.com/p",
+    "https://u:s@docs.lisiton.com.br/p",
+    "https://docs.lisiton.com.br:8443/p",
+    "https://docs.lisiton.com.br./p",
+    "https:\\\\docs.lisiton.com.br/p",
+    "javascript:alert(1)",
+    "//docs.lisiton.com.br/p",
+    "https://docs.lisiton.com.br/a b",
+    "docs.lisiton.com.br/p",
+    123,
+    {},
+    "https://docs.lisiton.com.br/" + "a".repeat(1000)
+  ];
+  const semLink = { ok: true, url: null };
+  checar("url: aceito", r("https://docs.lisiton.com.br/p/abc?x=1"), { ok: true, url: "https://docs.lisiton.com.br/p/abc?x=1" });
+  checar("url: ausente, nulo e vazio = sem link", [r(undefined), r(null), r("  ")], [semLink, semLink, semLink]);
+  checar("url: sem o campo passa com a lista vazia", r(undefined, []), semLink);
+  checar("url: lista vazia recusa com mensagem", (r("https://docs.lisiton.com.br/p", []) as { mensagem?: string }).mensagem?.includes("nenhum domínio foi liberado"), true);
+  checar("url: recusados", recusados.filter((v) => r(v).ok), []);
+  checar("hash: link entra na idempotência", hashDoPedido(base) === hashDoPedido({ ...base, url_documentos: "https://docs.lisiton.com.br/1" }), false);
+  checar("hash: link diferente muda",
+    hashDoPedido({ ...base, url_documentos: "https://docs.lisiton.com.br/1" }) === hashDoPedido({ ...base, url_documentos: "https://docs.lisiton.com.br/2" }), false);
+  checar("menu: sem link, nada entra", itemDocumentos(undefined), []);
+  checar("menu: com link, Documentos", itemDocumentos("https://docs.lisiton.com.br/1").map((i) => i.label), ["Documentos"]);
+  checar("tela: domínios do texto", dominiosDoTexto(" B.com.br\na.com.br, b.com.br "), ["a.com.br", "b.com.br"]);
+  const ler = (f: string) => readFileSync(f, "utf8").replace(/\r\n/g, "\n");
+  const corpoFn = (t: string) => t.split("$function$")[1].split("\n");
+  const antes = corpoFn(ler("supabase/migrations/20261127d_lisiton_completa_contato_cliente_final.sql"));
+  const migUrl = ler("supabase/migrations/20261130i_lisiton_url_documentos.sql");
+  const depois = corpoFn(migUrl);
+  checar("migration i: só uma linha da d muda (o UPDATE final)", antes.filter((l) => !depois.includes(l)).length, 1);
+  checar("migration i: só service_role cria; domínios com permissão",
+    [
+      migUrl.includes("GRANT EXECUTE ON FUNCTION public.lisiton_criar_pedido(jsonb) TO service_role;"),
+      migUrl.includes("cc__assert_permissao(v_uid, 'config.integracoes')"),
+      migUrl.includes("REVOKE ALL ON FUNCTION public.lisiton_config_definir_dominios(text[]) FROM PUBLIC, anon;")
+    ],
+    [true, true, true]);
+  const rotaDocs = ler("src/app/api/expedicao/documentos-lisiton/route.ts");
+  const posPerm = rotaDocs.indexOf('authData.user.id, "expedicao.view"');
+  checar("rota dos links: permissão antes do service role", posPerm > 0 && posPerm < rotaDocs.indexOf("const banco = criarClientServiceRole()"), true);
+}
 checar("link: chave da Lisiton só vê 8469", link.includes("if (soDaLisiton && Number(proposta.id_cliente) !== ID_CLIENTE_LISITON) return naoEncontrado();"), true);
 const rota = readFileSync("src/app/api/v1/lisiton/pedidos/route.ts", "utf8");
 checar("rota: chave própria e PIX pela função da /p",

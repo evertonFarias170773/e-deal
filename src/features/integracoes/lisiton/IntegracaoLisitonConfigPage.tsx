@@ -8,6 +8,9 @@
  * gravação só pela função do banco `lisiton_config_definir_empresa`, que confere
  * a permissão "Configurar Integrações" (config.integracoes) ou ADM. Vale para os
  * pedidos criados DEPOIS da troca; os já criados ficam como estão.
+ *
+ * Desde 30/11/2026, também os domínios aceitos em `url_documentos` (gravação por
+ * `lisiton_config_definir_dominios`, com a mesma permissão).
  */
 import { useCallback, useEffect, useState } from "react";
 import { Cpu } from "lucide-react";
@@ -15,8 +18,16 @@ import { useAppToast } from "@/components/common/AppToast";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { formatDateTime } from "@/lib/formatters/date";
 import { EMPRESAS_RECEBEDORAS_FIXAS } from "@/features/cobrancas/cobrancas-utils";
+import { dominiosDoTexto } from "./url-documentos";
 
-type Config = { id_empresa: number; atualizado_por_nome: string | null; atualizado_em: string | null };
+type Config = {
+  id_empresa: number;
+  atualizado_por_nome: string | null;
+  atualizado_em: string | null;
+  dominios_documentos: string[] | null;
+  dominios_atualizado_por_nome: string | null;
+  dominios_atualizado_em: string | null;
+};
 
 export function IntegracaoLisitonConfigPage() {
   const { showToast } = useAppToast();
@@ -24,13 +35,17 @@ export function IntegracaoLisitonConfigPage() {
   const [escolhida, setEscolhida] = useState<number | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [textoDominios, setTextoDominios] = useState("");
+  const [salvandoDominios, setSalvandoDominios] = useState(false);
 
   const ler = useCallback(async (): Promise<Config | null> => {
     const client = getSupabaseClient();
     if (!client) return null;
     const { data, error } = await client
       .from("integracao_lisiton_config")
-      .select("id_empresa, atualizado_por_nome, atualizado_em")
+      .select(
+        "id_empresa, atualizado_por_nome, atualizado_em, dominios_documentos, dominios_atualizado_por_nome, dominios_atualizado_em"
+      )
       .eq("id", true)
       .maybeSingle<Config>();
     return error || !data ? null : data;
@@ -48,15 +63,21 @@ export function IntegracaoLisitonConfigPage() {
 
   const carregar = useCallback(async () => aplicar(await ler()), [aplicar, ler]);
 
+  const preencherDominios = useCallback((data: Config | null) => {
+    if (data) setTextoDominios((data.dominios_documentos ?? []).join("\n"));
+  }, []);
+
   useEffect(() => {
     let vivo = true;
     void ler().then((data) => {
-      if (vivo) aplicar(data);
+      if (!vivo) return;
+      aplicar(data);
+      preencherDominios(data);
     });
     return () => {
       vivo = false;
     };
-  }, [ler, aplicar]);
+  }, [ler, aplicar, preencherDominios]);
 
   async function salvar() {
     if (escolhida === null || !config || escolhida === Number(config.id_empresa)) return;
@@ -75,6 +96,37 @@ export function IntegracaoLisitonConfigPage() {
     }
     showToast({ type: "success", title: "Empresa da integração trocada", description: "Vale para os próximos pedidos da Lisiton." });
     await carregar();
+  }
+
+  const dominiosSalvos = [...(config?.dominios_documentos ?? [])].sort();
+  const dominiosNovos = dominiosDoTexto(textoDominios);
+  const dominiosMudaram = dominiosNovos.join(",") !== dominiosSalvos.join(",");
+
+  async function salvarDominios() {
+    if (!config || !dominiosMudaram) return;
+    const client = getSupabaseClient();
+    if (!client) return;
+    setSalvandoDominios(true);
+    const { error } = await client.rpc("lisiton_config_definir_dominios", { p_dominios: dominiosNovos });
+    setSalvandoDominios(false);
+    if (error) {
+      const invalido = /LISITON_CONFIG_DOMINIOS:\s*([\s\S]*)$/.exec(error.message);
+      showToast({
+        type: "error",
+        title: "Domínios não salvos",
+        description: invalido
+          ? invalido[1]
+          : /PERM/.test(error.message)
+            ? "Você não tem a permissão Configurar Integrações."
+            : error.message
+      });
+      return;
+    }
+    showToast({ type: "success", title: "Domínios salvos", description: "Vale para os próximos pedidos da Lisiton." });
+    // Só os domínios: uma empresa marcada e ainda não salva continua marcada.
+    const data = await ler();
+    if (data) setConfig(data);
+    preencherDominios(data);
   }
 
   const atual = EMPRESAS_RECEBEDORAS_FIXAS.find((e) => e.id === Number(config?.id_empresa));
@@ -98,6 +150,7 @@ export function IntegracaoLisitonConfigPage() {
       ) : !config ? (
         <p className="text-sm text-muted-foreground">Carregando...</p>
       ) : (
+        <>
         <div className="space-y-4 rounded-3xl border p-6" style={{ borderColor: "var(--border)" }}>
           <p className="text-sm">
             Empresa atual: <strong>{atual?.labelCurta ?? `#${config.id_empresa}`}</strong>
@@ -130,6 +183,45 @@ export function IntegracaoLisitonConfigPage() {
             {salvando ? "Salvando..." : "Salvar empresa"}
           </button>
         </div>
+
+        <div className="space-y-4 rounded-3xl border p-6" style={{ borderColor: "var(--border)" }}>
+          <div>
+            <label htmlFor="dominios-lisiton" className="text-sm font-bold text-foreground">
+              Domínios permitidos para os documentos
+            </label>
+            <p className="mt-1 text-xs text-muted-foreground">
+              De onde a Lisiton pode mandar o link com a nota e a etiqueta/minuta do pedido. Um domínio por linha, sem https e sem
+              barra. O subdomínio conta como outro domínio.
+            </p>
+          </div>
+          <textarea
+            id="dominios-lisiton"
+            rows={4}
+            value={textoDominios}
+            disabled={salvandoDominios}
+            onChange={(e) => setTextoDominios(e.target.value)}
+            placeholder="documentos.exemplo.com.br"
+            className="w-full rounded-2xl border bg-transparent px-4 py-2.5 text-sm text-foreground outline-none"
+            style={{ borderColor: "var(--border)" }}
+          />
+          <p className="text-xs text-muted-foreground">
+            {dominiosSalvos.length === 0
+              ? "A lista está vazia: o pedido com link de documentos é recusado."
+              : `${dominiosSalvos.length} domínio(s) na lista.`}
+            {config.dominios_atualizado_em
+              ? ` Alterada em ${formatDateTime(config.dominios_atualizado_em)}${config.dominios_atualizado_por_nome ? ` por ${config.dominios_atualizado_por_nome}` : ""}.`
+              : ""}
+          </p>
+          <button
+            type="button"
+            onClick={() => void salvarDominios()}
+            disabled={salvandoDominios || !dominiosMudaram}
+            className="rounded-2xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50"
+          >
+            {salvandoDominios ? "Salvando..." : "Salvar domínios"}
+          </button>
+        </div>
+        </>
       )}
     </div>
   );

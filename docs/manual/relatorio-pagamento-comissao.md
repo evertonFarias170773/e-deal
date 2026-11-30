@@ -1,6 +1,6 @@
 # Relatório: Pagamento de comissão
 
-> **Última revisão:** 05/11/2026
+> **Última revisão:** 30/11/2026
 > **Caminho no menu:** Relatórios → Vendas → Pagamento de comissão
 > **Endereço:** `/relatorios/vendas/pagamento-comissao`
 
@@ -25,6 +25,7 @@ Nomes exatamente como aparecem na tela.
 | **Mês anterior** | Filtros, período | O mês anterior inteiro. É o período ao abrir a tela. |
 | **Personalizado** | Filtros, período | Abre os campos de data inicial e final. O período máximo é de 366 dias. |
 | **Base da comissão** | Filtros | **Com frete** ou **Sem frete**. Começa em **Escolha a base**: enquanto não escolhida, **% da comissão**, **Ticket médio** e **Valor da comissão** aparecem como "—". Os dois totais (com e sem frete) aparecem sempre. |
+| **Data usada** | Filtros | **Fechamento do pedido** (padrão) ou **Emissão da nota fiscal**. Muda só o mês em que cada venda cai. |
 | **Ações** → **Imprimir recibo** | Fim de cada linha | Abre o diálogo do recibo do vendedor. |
 | **Baixar PDF** / **Imprimir** | Topo da tela | PDF da lista de vendedores com a base escolhida. |
 | **Exportar CSV** | Topo da tela | Planilha da lista, com a linha de total. |
@@ -52,8 +53,22 @@ Nomes exatamente como aparecem na tela.
 6. Escolha a **Empresa**, confira a base e marque **Confirmo a base**. Se quiser, preencha forma e data do pagamento.
 7. Clique em **Imprimir** (ou **Baixar PDF**) e colha a assinatura do vendedor.
 
+### Pagar a comissão pela data da nota fiscal
+
+1. Escolha o período e a **Base da comissão**.
+2. Em **Data usada**, escolha **Emissão da nota fiscal**.
+3. Leia os avisos: eles dizem quantos pedidos entraram pela nota, quantos pela data de fechamento, quantos ficaram de fora esperando nota e quantos mudaram de período.
+4. Imprima o recibo. Ele traz a linha **Data usada**.
+
 ## Regras e bloqueios
 
+- **Data usada: Fechamento do pedido** é o padrão. A venda entra pelo dia do fechamento, como no relatório Vendas.
+- **Data usada: Emissão da nota fiscal**: o pedido inteiro entra no dia da emissão (São Paulo) da **primeira nota autorizada**, NF-e ou NFS-e. Nota cancelada não conta. O que conta como venda, o valor, o vendedor e as faixas são os mesmos.
+- **Pedido sem nota, pela nota:**
+  - **Ainda vai ter nota:** fica fora da lista até a nota sair e conta só no mês da primeira nota autorizada. A tela avisa quantos são e o valor somado.
+  - **Nunca terá nota no Vibe:** entra pela data de fechamento. São o cliente marcado para não receber nota (por exemplo, a Lisiton), o pedido marcado **Nota emitida no sistema antigo** e o pedido avulso.
+- Pela nota, **o total não bate com o relatório Vendas**, e a tela avisa.
+- **Cuidado ao trocar a Data usada de um mês para o outro:** um pedido pode ser pago duas vezes ou ficar sem pagar. Use a mesma opção em meses seguidos ou confira os pedidos que mudaram.
 - **O que conta como venda é o mesmo do relatório [Vendas](relatorio-vendas-pagas.md)**: propostas com pagamento fechado no período, pagas ou faturadas a vencer, pela data de fechamento do pedido (dia de São Paulo). Ficam de fora vendas de teste, amostra e retrabalho.
 - **O total de cada vendedor é o do relatório Vendas filtrado pelo mesmo vendedor e período**, com frete e sem frete, e a **Qtd de pedidos** é o número de vendas que ele mostra.
 - **A venda é sempre do vendedor dono da proposta**, qualquer que seja quem lançou o pagamento (o vendedor, a Edina, o financeiro ou o cliente pela área do cliente). Vale para o total, a faixa de %, a comissão e o recibo. Cada pedido fica em um vendedor só: a soma das linhas é igual ao total do período, em pedidos e em valor.
@@ -72,12 +87,13 @@ Nomes exatamente como aparecem na tela.
 
   Comissão = total × %, arredondada em centavos. Exemplo: R$ 161.257,99 cai em 5,30% e dá R$ 8.546,67.
 - **Ticket médio** = total na base escolhida ÷ quantidade de pedidos.
-- **O recibo refaz a conta no servidor** com a mesma permissão e o mesmo período da tela: o valor impresso é o da linha. Traz título, logo e dados da empresa, vendedor, período, total das vendas na base, % aplicado, comissão em destaque, forma e data do pagamento, o texto de quitação e a linha de assinatura com o nome do vendedor.
+- **O recibo refaz a conta no servidor** com a mesma permissão, o mesmo período e a mesma **Data usada** da tela: o valor impresso é o da linha. Traz título, logo e dados da empresa, vendedor, período, a linha **Data usada**, total das vendas na base, % aplicado, comissão em destaque, forma e data do pagamento, o texto de quitação e a linha de assinatura com o nome do vendedor.
 - Nada é gravado: imprimir o recibo de novo gera outro igual.
 
 ## O que não confundir
 
-- **Vendas com frete / sem frete** nos cartões é o total do período inteiro, igual ao relatório Vendas sem filtro de vendedor. A linha **Total** da tabela é a soma das linhas.
+- **Vendas com frete / sem frete** nos cartões é o total do período inteiro, igual ao relatório Vendas sem filtro de vendedor (em **Fechamento do pedido**).
+- **Data usada** muda o mês da venda; **Data do pagamento**, no recibo, é só o dia em que a comissão foi paga. A linha **Total** da tabela é a soma das linhas.
 - A logo da **Ideal Gráfica** no recibo é a mesma do PDF da OS.
 
 ## Erros comuns
@@ -89,6 +105,8 @@ Nomes exatamente como aparecem na tela.
 | Vendedor sem venda neste período. | O vendedor não tem venda no período do recibo | Conferir o período da tela. |
 | Não foi possível ler os dados da empresa. | Falha ao ler o cadastro da empresa | Tentar de novo. |
 | Período máximo de 366 dias. | Período personalizado acima de um ano | Escolher um período menor. |
+
+> **Mudança desta revisão:** 30/11/2026 — novo filtro **Data usada**: **Fechamento do pedido** (padrão, mesmos números) ou **Emissão da nota fiscal**. O recibo passou a mostrar a data usada.
 
 > **Mudança desta revisão:** 05/11/2026 — a venda passou a contar sempre para o vendedor dono da proposta, também quando o pagamento foi lançado por outra pessoa. Antes, o pagamento lançado por um vendedor ficava com quem lançou. Em outubro/2026 o Alexandre passou de 341 para 342 pedidos (o 24076, lançado pela Edina) e a Lisiane mudou de faixa, de 5,00% para 5,15%.
 
@@ -104,6 +122,7 @@ Arquivos de código de onde esta ficha saiu. O `scripts/checar-manual.mjs` lê e
 
 - `src/features/relatorios/definicoes/pagamento-comissao.ts`
 - `src/features/relatorios/lib/comissao.ts`
+- `src/features/relatorios/lib/comissao-data.ts`
 - `src/features/relatorios/acoes/`
 - `src/features/relatorios/pdf/ReciboComissaoPdf.tsx`
 - `src/features/relatorios/ReportPage.tsx`

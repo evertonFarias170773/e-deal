@@ -76,7 +76,8 @@ x-api-key: <sua-chave-de-criacao>
     },
     { "produto": 201, "cores": [{ "cor": "Branca", "quantidade": 1 }] }
   ],
-  "observacao": "Evento de 10/12"
+  "observacao": "Evento de 10/12",
+  "url_documentos": "https://documentos.exemplo.com.br/pedido/LST-2026-000123"
 }
 ```
 
@@ -98,6 +99,7 @@ x-api-key: <sua-chave-de-criacao>
 | `itens[].cores[].cor` | sim | Uma cor da lista do produto (abaixo). Maiúscula, minúscula e acento não importam. |
 | `itens[].cores[].quantidade` | sim | Inteiro maior que zero, na unidade de venda do produto (a mesma do orçamento do Vibe). |
 | `observacao` | não | Texto livre, até 1.000 caracteres. Fica registrado no pedido. |
+| `url_documentos` | não | Link fixo da página com a nota fiscal e a etiqueta/minuta deste pedido. Só https e só de domínio permitido. Veja "Link dos documentos". |
 
 Quando o cliente final já tem cadastro no Vibe, a API só **completa o que está vazio**: o telefone, se o cadastro não tiver nenhum, e o e-mail, se não tiver e-mail. Um telefone ou e-mail já preenchido nunca é trocado. O nome, o documento, os endereços já cadastrados e os demais dados ficam como estão.
 
@@ -112,6 +114,33 @@ Envie **exatamente um** dos dois campos da transportadora. Os dois juntos, ou ne
 | Retirada no balcão | `"transportadora": { "codigo": "RETIRA" }` | Retirada, frete zero, sem transportadora (o mesmo que a opção RETIRA da tela do Vibe) |
 
 Na retirada, o endereço do cliente final continua obrigatório e fica registrado no pedido.
+
+### Link dos documentos
+
+`url_documentos` é o endereço da página do seu sistema com a nota fiscal e a etiqueta/minuta do pedido. A expedição da Ideal abre esse link na hora de despachar.
+
+- É **um link fixo por pedido**, que abre sem login. Os arquivos podem ficar prontos depois: até lá a página mostra "aguardando".
+- Precisa começar com `https://` e ser de um **domínio permitido**. A lista fica no Vibe: peça à Ideal para incluir o seu antes de usar o campo. Enquanto a lista estiver vazia, o pedido com o campo é recusado.
+- O domínio é comparado **por inteiro**: com `documentos.exemplo.com.br` liberado, `exemplo.com.br` e `outro.exemplo.com.br` não valem.
+- O link não pode ter usuário, senha, porta nem espaços, e vai até 1.000 caracteres.
+- Fora dessas regras, a resposta é `422 dados_invalidos`, a `mensagem` diz o motivo e nada é gravado.
+- Sem o campo (ou com ele vazio ou `null`), o pedido é criado normalmente, sem link.
+- O link faz parte do conteúdo do pedido: repetir a `chave_idempotencia` com outro link, ou com um link que antes não foi enviado, é recusado com `409 chave_reusada`. O link não pode ser trocado depois.
+
+| `url_documentos` (com `documentos.exemplo.com.br` liberado) | Resultado |
+|---|---|
+| `https://documentos.exemplo.com.br/pedido/LST-2026-000123` | aceito |
+| `http://documentos.exemplo.com.br/pedido/LST-2026-000123` | `422`: precisa ser https |
+| `https://outro.com.br/pedido/LST-2026-000123` | `422`: domínio não permitido |
+
+Exemplo da recusa:
+
+```json
+{
+  "erro": "dados_invalidos",
+  "mensagem": "url_documentos: o domínio outro.com.br não está entre os permitidos (documentos.exemplo.com.br)."
+}
+```
 
 ### Produtos e cores aceitos
 

@@ -183,6 +183,8 @@ export type RelatorioDef = {
     /** O que entra e o que fica de fora, em uma ou duas frases. */
     criterio: string;
   };
+  /** Opcional: a data usada quando ela depende do filtro. Sem ele, vale `dataReferencia`. */
+  dataReferenciaDe?: (filtros: Record<string, string>) => { rotulo: string; criterio: string };
 
   periodo: {
     presets: PresetPeriodo[];

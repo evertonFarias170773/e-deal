@@ -5,6 +5,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { executarRelatorio } from "@/features/relatorios/relatorio.server";
 import { SLUG_PAGAMENTO_COMISSAO } from "@/features/relatorios/definicoes/pagamento-comissao";
 import { ehBaseComissao, ROTULO_BASE } from "@/features/relatorios/lib/comissao";
+import { rotuloDataUsada, usaNotaFiscal } from "@/features/relatorios/lib/comissao-data";
 import { ehDataIso } from "@/features/relatorios/lib/periodo";
 import { criarReciboComissaoElement } from "@/features/relatorios/pdf/ReciboComissaoPdf";
 import { EMPRESA_LOGO_FILES, type EmpresaId } from "@/features/pedidos/pdf/os-pdf-assets";
@@ -12,7 +13,7 @@ import { formatCurrency } from "@/lib/formatters/currency";
 import { formatDataCivil } from "@/lib/formatters/date";
 
 /**
- * GET /api/relatorios/pagamento-comissao/recibo?ini&fim&base&vendedor&empresa[&forma][&data]
+ * GET /api/relatorios/pagamento-comissao/recibo?ini&fim&base&vendedor&empresa[&data_usada][&forma][&data]
  *
  * Recibo de comissão de um vendedor, em PDF A4 (03/11/2026). Passa pelo mesmo caminho da tela
  * (`executarRelatorio`): mesma sessão, mesma permissão (`relatorios.vendas_pagas`), mesmo período
@@ -133,6 +134,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       vendedor,
       periodo: `${formatDataCivil(consulta.inicio)} a ${formatDataCivil(consulta.fim)}`,
       base: ROTULO_BASE[base],
+      dataUsada: rotuloDataUsada(usaNotaFiscal(consulta.filtros)),
       qtdPedidos: `${qtd} ${qtd === 1 ? "pedido" : "pedidos"}`,
       totalVendas: formatCurrency(total),
       percentual: percentual(Number(linha.percentual)),
@@ -145,7 +147,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     })
   );
 
-  const nomeArquivo = `recibo-comissao_${consulta.inicio}_a_${consulta.fim}.pdf`;
+  const nomeArquivo = `recibo-comissao${usaNotaFiscal(consulta.filtros) ? "_emissao-nota" : ""}_${consulta.inicio}_a_${consulta.fim}.pdf`;
   return new NextResponse(new Uint8Array(pdf), {
     status: 200,
     headers: {

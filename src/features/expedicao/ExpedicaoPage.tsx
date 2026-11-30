@@ -39,6 +39,8 @@ import { encerrarTeste } from "@/features/pedidos/services/encerrar-teste.client
 import { marcarPronto, marcarEntregue, confirmarColeta } from "./services/expedicao-acoes.service";
 import { marcarPrepostagemCancelada } from "./services/correios.client";
 import { liberarRecotacao, revogarRecotacao } from "./services/recotacao.client";
+import { itemDocumentos } from "@/features/integracoes/lisiton/url-documentos";
+import { useDocumentosLisiton } from "./hooks/useDocumentosLisiton";
 import { abrirDeclaracaoConteudo } from "./services/etiqueta.client";
 import { ConfirmarAcaoModal } from "./components/ConfirmarAcaoModal";
 import {
@@ -200,6 +202,8 @@ export function ExpedicaoPage() {
   // Instrucoes de entrega (`propostas.obs_entrega`): leitura a parte, so dos
   // pedidos carregados. Falhou ou nao ha texto: mapa vazio e nada aparece.
   const instrucoesPorPedido = useInstrucoesDeEntrega(pedidos);
+  // Link dos documentos dos pedidos da Integração Lisiton (30/11/2026): leitura à parte.
+  const documentosPorPedido = useDocumentosLisiton(pedidos);
   // "Soltar do grupo" (Acompanhar): so expedicao.admin.
   const [soltarAlvo, setSoltarAlvo] = useState<{ idInt: number; grupo: GrupoVinculado } | null>(null);
   const podeSoltarDoGrupo = Boolean(user?.isSuperAdmin || user?.isAdmin || hasPermissao(user, "expedicao.admin"));
@@ -557,6 +561,8 @@ export function ExpedicaoPage() {
             }
           }]
         : []),
+      // Nota e etiqueta/minuta que a Lisiton emite: só em pedido dela com link.
+      ...itemDocumentos(documentosPorPedido.get(p.idInt)),
       // Boletim no lugar dos detalhes da proposta: na bancada o que se consulta é
       // o que foi produzido, não a negociação. Sempre `modo=edicao` — pedido que
       // chegou à expedição já tem OS aberta.
@@ -1585,6 +1591,7 @@ export function ExpedicaoPage() {
         <DespacharModal
           pedido={pedidoDespacho.pedido}
           instrucaoEntrega={instrucoesPorPedido.get(pedidoDespacho.pedido.idInt)}
+          urlDocumentos={documentosPorPedido.get(pedidoDespacho.pedido.idInt)}
           modoEdicao={pedidoDespacho.modo === "EDICAO"}
           ator={atorAtual()}
           podeLiberarDespacho={canAdminExpedicao}

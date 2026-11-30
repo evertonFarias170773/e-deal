@@ -13,6 +13,7 @@ import { categoriaDerivadaDaEscolha } from "@/features/orcamentos/lib/transporte
 import { mesmoTelefone } from "@/features/orcamentos/lib/conversa-whatsapp";
 import { conversasDoCliente } from "@/features/orcamentos/services/contatos-do-pedido.server";
 import type { PropostaItem } from "@/features/orcamentos/types";
+import { validarUrlDocumentos } from "./url-documentos";
 import { ID_CLIENTE_LISITON, produtoLisiton, resolverCor, type ProdutoLisiton } from "./catalogo";
 
 /**
@@ -56,6 +57,8 @@ export type CorpoPedidoLisiton = {
   transportadora?: { cnpj?: unknown; codigo?: unknown };
   itens?: Array<{ produto?: unknown; cores?: Array<{ cor?: unknown; quantidade?: unknown }> }>;
   observacao?: unknown;
+  /** Opcional (30/11/2026): link https, de domínio permitido, com a nota e a etiqueta/minuta do pedido. */
+  url_documentos?: unknown;
 };
 
 export type Recusa = { ok: false; status: number; erro: string; mensagem: string };
@@ -150,7 +153,7 @@ export async function montarPedidoLisiton(service: SupabaseClient, corpo: CorpoP
   const ids = validado.itens.map((i) => i.produto.id);
 
   const [cfgRes, lisitonRes, vendedoraRes, produtosRes, camposRes, transpRes, contatosRes] = await Promise.all([
-    service.from("integracao_lisiton_config").select("id_empresa, chat_id_principal").eq("id", true).maybeSingle(),
+    service.from("integracao_lisiton_config").select("id_empresa, chat_id_principal, dominios_documentos").eq("id", true).maybeSingle(),
     service.from("clientes").select("id_cliente, nome").eq("id_cliente", ID_CLIENTE_LISITON).maybeSingle(),
     service.from("usuarios").select("user_id, nome_usuario, meu_vendedor, id_vendedor").eq("user_id", UID_VENDEDORA_LISITON).maybeSingle(),
     service.from("produtos").select("*").in("id_produto", ids),
@@ -169,9 +172,11 @@ export async function montarPedidoLisiton(service: SupabaseClient, corpo: CorpoP
   for (const r of [cfgRes, lisitonRes, vendedoraRes, produtosRes, camposRes, transpRes, contatosRes]) {
     if (r.error) return recusa(`Falha ao ler o cadastro: ${r.error.message}`, "erro_interno", 500);
   }
-  const cfg = cfgRes.data as { id_empresa: number; chat_id_principal: string } | null;
+  const cfg = cfgRes.data as { id_empresa: number; chat_id_principal: string; dominios_documentos: string[] | null } | null;
   const empresa = EMPRESAS_RECEBEDORAS_FIXAS.find((e) => e.id === Number(cfg?.id_empresa));
   if (!cfg || !empresa) return recusa("Configuração da integração ausente.", "erro_interno", 500);
+  const documentos = validarUrlDocumentos(corpo.url_documentos, cfg.dominios_documentos ?? []);
+  if (!documentos.ok) return recusa(documentos.mensagem);
   const vendedora = vendedoraRes.data as { user_id: string; nome_usuario: string | null; meu_vendedor: string | null; id_vendedor: string | null } | null;
   if (!vendedora) return recusa("Vendedora da integração não encontrada.", "erro_interno", 500);
   const nomeVendedora = txt(vendedora.meu_vendedor) || txt(vendedora.nome_usuario);
@@ -274,6 +279,7 @@ export async function montarPedidoLisiton(service: SupabaseClient, corpo: CorpoP
     payload: {
       chave: validado.chave,
       hash: hashDoPedido(corpo),
+      ...(documentos.url ? { url_documentos: documentos.url } : {}),
       vendedora: { uid: vendedora.user_id, nome: nomeVendedora, id_vendedor: vendedora.id_vendedor || vendedora.user_id },
       // Cliente final: só para o endereço de entrega (o pagador é a 8469).
       cliente_final: {

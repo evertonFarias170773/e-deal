@@ -107,6 +107,7 @@ export async function POST(request: Request) {
   if (error) {
     const { codigo, texto } = erroDoBanco(error.message || "");
     if (codigo === "LISITON_CHAVE_REUSADA") return resposta(409, { erro: "chave_reusada", mensagem: texto });
+    if (codigo === "LISITON_URL_DOCUMENTOS") return resposta(422, { erro: "dados_invalidos", mensagem: texto });
     if (codigo) return resposta(422, { erro: codigo.toLowerCase(), mensagem: texto });
     console.error(`[API][Lisiton][criar-pedido] Falha ao gravar (chave ${montado.chave}): ${error.message}`);
     return resposta(500, { erro: "erro_interno", mensagem: "Não foi possível criar o pedido agora. Nada foi gravado; tente de novo com a mesma chave." });

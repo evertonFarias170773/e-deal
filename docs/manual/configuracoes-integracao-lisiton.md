@@ -1,12 +1,12 @@
 # Integração Lisiton
 
-> **Última revisão:** 27/11/2026
+> **Última revisão:** 30/11/2026
 > **Caminho no menu:** Configurações → Integração Lisiton
 > **Endereço:** `/configuracoes/integracao-lisiton`
 
 ## Para que serve
 
-O sistema da Lisiton (cliente 8469) cria pedidos direto no Vibe, pela API, e manda ao cliente final o link de pagamento PIX. Esta tela define em qual empresa esses pedidos nascem: Ideal Gráfica, Ideal Birô ou E3 Brindes. Hoje é a E3 Brindes.
+O sistema da Lisiton (cliente 8469) cria pedidos direto no Vibe, pela API, e manda ao cliente final o link de pagamento PIX. Esta tela define em qual empresa esses pedidos nascem: Ideal Gráfica, Ideal Birô ou E3 Brindes. Hoje é a E3 Brindes. Ela também guarda os domínios de onde a Lisiton pode mandar o link dos documentos do pedido.
 
 ## Quem acessa
 
@@ -20,6 +20,8 @@ O sistema da Lisiton (cliente 8469) cria pedidos direto no Vibe, pela API, e man
 |---|---|---|
 | **Empresa dos próximos pedidos** | Centro da tela | Lista as três empresas; marque uma. |
 | **Salvar empresa** | Abaixo da lista | Grava a empresa escolhida. Só fica ativo quando a escolha é diferente da atual. |
+| **Domínios permitidos para os documentos** | Segundo quadro | Lista dos domínios aceitos no link com a nota e a etiqueta/minuta do pedido. Um por linha, sem https e sem barra. |
+| **Salvar domínios** | Abaixo da lista de domínios | Grava a lista. Só fica ativo quando ela mudou. |
 
 ## Passo a passo
 
@@ -30,8 +32,16 @@ O sistema da Lisiton (cliente 8469) cria pedidos direto no Vibe, pela API, e man
 3. Em **Empresa dos próximos pedidos**, marque a empresa nova.
 4. Clique em **Salvar empresa**. Aparece "Empresa da integração trocada".
 
+### Liberar um domínio para os documentos
+
+1. Em **Domínios permitidos para os documentos**, escreva o domínio numa linha (exemplo: `documentos.exemplo.com.br`).
+2. Clique em **Salvar domínios**. Aparece "Domínios salvos".
+3. Para tirar um domínio, apague a linha e clique em **Salvar domínios**. Os pedidos já criados continuam com o link.
+
 ## Regras e bloqueios
 
+- Link dos documentos: só https e só de domínio da lista, comparado por inteiro (o subdomínio conta como outro domínio). Com a lista vazia, o pedido que traz o link é recusado; o pedido sem link é criado normalmente.
+- O link aceito vira o botão **Documentos** na [Expedição](expedicao-despacho.md). Ele não se troca depois de criado o pedido.
 - A troca vale para os pedidos criados **depois** dela. Os pedidos já criados continuam na empresa em que nasceram.
 - O pedido criado pela API é sempre:
   - do cliente Lisiton, que também é a pagadora: a cobrança PIX sai para ela;
@@ -56,6 +66,7 @@ O sistema da Lisiton (cliente 8469) cria pedidos direto no Vibe, pela API, e man
 | O que aparece | Por que acontece | O que fazer |
 |---|---|---|
 | "Você não tem a permissão Configurar Integrações." | O perfil não tem a permissão. | Peça a um administrador. |
+| "Domínios não salvos" | Um dos domínios foi escrito com https, barra ou outro caractere inválido, ou a lista passa de 20. | Deixe só o domínio em cada linha. |
 | "Não foi possível ler a configuração da integração." | Falha de leitura no banco. | Recarregue a página. |
 
 ## Veja também
@@ -72,4 +83,6 @@ O sistema da Lisiton (cliente 8469) cria pedidos direto no Vibe, pela API, e man
 - `supabase/migrations/20261127_lisiton_api_criar_pedido.sql`
 - `supabase/migrations/20261127c_lisiton_sem_vinculo_cliente_final.sql`
 - `supabase/migrations/20261127d_lisiton_completa_contato_cliente_final.sql`
+- `supabase/migrations/20261130i_lisiton_url_documentos.sql`
 - `src/features/expedicao/lib/cliente-final-integracao.server.ts`
+- `src/app/api/expedicao/documentos-lisiton/route.ts`

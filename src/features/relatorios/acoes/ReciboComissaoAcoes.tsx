@@ -8,6 +8,7 @@ import { formatDataCivil } from "@/lib/formatters/date";
 import { tokenDaSessao } from "@/lib/supabase/bearer";
 import { baixarBlob, imprimirPdf } from "../lib/arquivo";
 import { ehBaseComissao, percentualDaComissao, ROTULO_BASE, valorDaComissao, type BaseComissao } from "../lib/comissao";
+import { CHAVE_DATA_USADA, DATA_NOTA_FISCAL, rotuloDataUsada, usaNotaFiscal } from "../lib/comissao-data";
 import { OPCOES_EMPRESA } from "../lib/opcoes";
 import { SLUG_PAGAMENTO_COMISSAO } from "../definicoes/pagamento-comissao";
 import type { AcoesDaLinhaProps } from "./index";
@@ -40,6 +41,7 @@ export function ReciboComissaoAcoes({ linha, consulta }: AcoesDaLinhaProps) {
 
 function DialogoRecibo({ linha, consulta, onFechar }: AcoesDaLinhaProps & { onFechar: () => void }) {
   const vendedor = String(linha.vendedor ?? "");
+  const porNota = usaNotaFiscal(consulta.filtros);
   const baseDoTopo = ehBaseComissao(consulta.filtros.base) ? consulta.filtros.base : null;
   const [empresa, setEmpresa] = useState("");
   const [base, setBase] = useState<BaseComissao | null>(baseDoTopo);
@@ -71,6 +73,7 @@ function DialogoRecibo({ linha, consulta, onFechar }: AcoesDaLinhaProps & { onFe
         vendedor,
         empresa
       });
+      if (porNota) params.set(CHAVE_DATA_USADA, DATA_NOTA_FISCAL);
       if (forma.trim()) params.set("forma", forma.trim());
       if (data) params.set("data", data);
       const resposta = await fetch(`/api/relatorios/${SLUG_PAGAMENTO_COMISSAO}/recibo?${params.toString()}`, {
@@ -84,7 +87,7 @@ function DialogoRecibo({ linha, consulta, onFechar }: AcoesDaLinhaProps & { onFe
       }
       const arquivo = await resposta.blob();
       if (acao === "imprimir") imprimirPdf(arquivo);
-      else baixarBlob(nomeDoRecibo(vendedor, consulta.inicio, consulta.fim), arquivo);
+      else baixarBlob(nomeDoRecibo(vendedor, consulta.inicio, consulta.fim, porNota), arquivo);
     } catch {
       setErro("Não foi possível gerar o recibo.");
     } finally {
@@ -110,6 +113,9 @@ function DialogoRecibo({ linha, consulta, onFechar }: AcoesDaLinhaProps & { onFe
             </h3>
             <p className="text-sm" style={{ color: "var(--muted)" }}>
               {vendedor} · {formatDataCivil(consulta.inicio)} a {formatDataCivil(consulta.fim)}
+            </p>
+            <p className="text-sm" style={{ color: "var(--muted)" }}>
+              Data usada: {rotuloDataUsada(porNota)}
             </p>
           </div>
           <button type="button" onClick={onFechar} aria-label="Fechar" style={{ color: "var(--muted)" }}>
@@ -220,12 +226,12 @@ function DialogoRecibo({ linha, consulta, onFechar }: AcoesDaLinhaProps & { onFe
 }
 
 /** Nome do arquivo do recibo: vendedor sem acento e o período. */
-export function nomeDoRecibo(vendedor: string, inicio: string, fim: string) {
+export function nomeDoRecibo(vendedor: string, inicio: string, fim: string, porNota = false) {
   const nome = vendedor
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .replace(/[^A-Za-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
     .toLowerCase();
-  return `recibo-comissao_${nome || "vendedor"}_${inicio}_a_${fim}.pdf`;
+  return `recibo-comissao_${nome || "vendedor"}${porNota ? "_emissao-nota" : ""}_${inicio}_a_${fim}.pdf`;
 }
