@@ -22,7 +22,7 @@ export function ProdutoDetailRouteClient({ idProduto }: ProdutoDetailRouteClient
       setIsLoading(true);
       setHasError(false);
 
-      const loadedProduto = await getProdutoByIdProduto(idProduto);
+      const loadedProduto = await getProdutoByIdProduto(idProduto, { comCusto: true });
       if (!active) {
         return;
       }

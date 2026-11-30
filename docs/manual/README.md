@@ -40,6 +40,10 @@ Cada ficha cobre uma tela ou um fluxo e segue sempre o mesmo formato ([_MODELO.m
 - [Clientes: lista de cadastros](cadastros-lista-de-clientes.md)
 - [Cadastros: Recebidos pelo link](cadastros-recebidos-pelo-link.md)
 
+### Produtos
+
+- [Produtos: catálogo e cadastro de produto](produtos-catalogo.md)
+
 ### Financeiro
 
 - [Conferência](conferencia.md)

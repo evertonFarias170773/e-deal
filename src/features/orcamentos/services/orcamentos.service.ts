@@ -2088,7 +2088,7 @@ export async function getPropostaDetailById(idInt: number, overrideClient?: Supa
     const mappedItens: PropostaItem[] = [];
 
     for (const item of items) {
-      const product = await getProdutoByIdProduto(item.id_produto);
+      const product = await getProdutoByIdProduto(item.id_produto, { client });
       const fallbackProduct: Produto = {
         id: `prod_${item.id_produto}`,
         created_at: null,

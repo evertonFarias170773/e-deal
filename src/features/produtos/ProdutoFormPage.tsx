@@ -189,7 +189,7 @@ export function ProdutoFormPage({ mode, produto, duplicarDe }: ProdutoFormPagePr
     produto &&
       ((parseDecimalInput(form.valorUnt) ?? 0) !== produto.valorUnt ||
         (parseDecimalInput(form.valorFixo) ?? 0) !== produto.valorFixo ||
-        (parseDecimalInput(form.valor_custo) ?? 0) !== produto.valor_custo ||
+        (parseDecimalInput(form.valor_custo) ?? 0) !== (produto.valor_custo ?? 0) ||
         (parseDecimalInput(form.peso) ?? 0) !== produto.peso ||
         form.prazo !== produto.prazo)
   );
@@ -281,7 +281,7 @@ export function ProdutoFormPage({ mode, produto, duplicarDe }: ProdutoFormPagePr
     void (async () => {
       setCarregandoOrigem(true);
 
-      const origem = await getProdutoByIdProduto(duplicarDe);
+      const origem = await getProdutoByIdProduto(duplicarDe, { comCusto: true });
       if (!active) return;
 
       if (!origem) {
@@ -838,6 +838,10 @@ export function ProdutoFormPage({ mode, produto, duplicarDe }: ProdutoFormPagePr
         title: successTitle,
         description: "Redirecionando para o detalhe do produto..."
       });
+
+      if (result.avisoCusto) {
+        showToast({ type: "warning", title: "Custo não salvo", description: result.avisoCusto });
+      }
 
       // Sincroniza vínculos de variação com o banco
       const targetIdProduto = result.produto?.id_produto ?? produto?.id_produto ?? parsedIdProduto;
@@ -1686,7 +1690,7 @@ function createInitialState(produto?: Produto): ProdutoFormState {
     formato: produto?.formato ?? "",
     valorUnt: produto?.valorUnt.toString() ?? "0",
     valorFixo: produto?.valorFixo.toString() ?? "0",
-    valor_custo: produto?.valor_custo.toString() ?? "0",
+    valor_custo: produto?.valor_custo?.toString() ?? "0",
     cod_beneficio: produto?.cod_beneficio ?? "",
     ncm: produto?.ncm ?? "",
     descri_ncm: produto?.descri_ncm ?? "",

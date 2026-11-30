@@ -156,7 +156,7 @@ export function ProdutoDetailPage({ produto: produtoInicial }: ProdutoDetailPage
                 ["Produto", produto.nomeReal],
                 ["Categoria", produto.categoria],
                 ["Formato", produto.formato],
-                ["Custo interno", formatCurrency(produto.valor_custo)],
+                ["Custo interno", formatCurrency(produto.valor_custo ?? 0)],
                 ["Produto de prateleira", produto.is_estoque ? "Sim" : "Nao"],
                 ["Possui variacoes", produto.is_variacao ? "Sim" : "Nao"],
                 ["Status", produto.ativo ? "Ativo" : "Inativo"]

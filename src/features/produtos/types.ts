@@ -49,7 +49,8 @@ export type Produto = {
   formato: string;
   valorUnt: number;
   valorFixo: number;
-  valor_custo: number;
+  /** `null` = nao carregado (vive em `produtos_custo`). */
+  valor_custo: number | null;
   peso: number;
   prazo: string;
   /**

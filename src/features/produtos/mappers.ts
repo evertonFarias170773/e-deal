@@ -236,7 +236,8 @@ export function mapSupabaseProdutoRowToProduto(
     formato: pickText(raw, ["formato"]),
     valorUnt: pickNumber(raw, ["valorUnt"]) ?? 0,
     valorFixo: pickNumber(raw, ["valorFixo"]) ?? 0,
-    valor_custo: pickNumber(raw, ["valor_custo"]) ?? 0,
+    // O custo nao vem de `produtos`: quem precisa pede `comCusto`.
+    valor_custo: null,
     peso: pickNumber(raw, ["peso"]) ?? 0,
     prazo: pickText(raw, ["prazo"]),
     // Sem `?? 0`, ao contrario de peso e dos valores: aqui a ausencia tem

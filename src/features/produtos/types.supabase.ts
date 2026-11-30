@@ -9,7 +9,6 @@ export type SupabaseProdutoRow = {
   formato?: SupabaseValue;
   valorUnt?: SupabaseValue;
   valorFixo?: SupabaseValue;
-  valor_custo?: SupabaseValue;
   peso?: SupabaseValue;
   prazo?: SupabaseValue;
   prazo_dias_uteis?: SupabaseValue;

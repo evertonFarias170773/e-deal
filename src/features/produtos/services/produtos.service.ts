@@ -1,4 +1,6 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { gravarCustoDoProduto, lerCustoDoProduto } from "@/features/produtos/services/produtos-custo.service";
 import {
   mapSupabaseProdutoFotoRowToFoto,
   mapSupabaseProdutoRowToProduto,
@@ -42,7 +44,6 @@ type ProdutoWriteField =
   | "peso"
   | "valorUnt"
   | "valorFixo"
-  | "valor_custo"
   | "cod_beneficio"
   | "ncm"
   | "descri_ncm"
@@ -69,7 +70,13 @@ type ProdutoWriteField =
   | "setor_pcp"
   | "verso_padrao";
 
-export type ProdutoWriteInput = Partial<Record<ProdutoWriteField, string | number | boolean | string[] | null>>;
+/**
+ * `valor_custo` nao e coluna do payload de `produtos`: vai para
+ * `produtos_custo` (produtos-custo.service.ts). Ausente = nao mexe no custo.
+ */
+export type ProdutoWriteInput = Partial<Record<ProdutoWriteField, string | number | boolean | string[] | null>> & {
+  valor_custo?: number | null;
+};
 
 export type ProdutoWritePayload = Partial<Record<ProdutoWriteField, string | number | boolean | null>>;
 
@@ -82,6 +89,8 @@ export type ProdutoWriteResult = {
   rejectedFields: string[];
   message: string;
   produto?: Produto;
+  /** O produto foi gravado, mas o custo nao. */
+  avisoCusto?: string;
   conflict?: {
     idProduto: number;
     nomeReal: string;
@@ -113,7 +122,6 @@ export const PRODUTOS_INSERT_FIELD_WHITELIST = [
   "peso",
   "valorUnt",
   "valorFixo",
-  "valor_custo",
   "cod_beneficio",
   "ncm",
   "descri_ncm",
@@ -154,7 +162,6 @@ export const PRODUTOS_UPDATE_FIELD_WHITELIST = [
   "peso",
   "valorUnt",
   "valorFixo",
-  "valor_custo",
   "cod_beneficio",
   "ncm",
   "descri_ncm",
@@ -205,7 +212,6 @@ export const PRODUTOS_SELECT = [
   "apelidos",
   "is_estoque",
   "is_variacao",
-  "valor_custo",
   "cod_beneficio",
   "ncm",
   "descri_ncm",
@@ -248,8 +254,7 @@ function normalizeProdutoWriteValue(field: ProdutoWriteField, value: ProdutoWrit
   if (
     field === "peso" ||
     field === "valorUnt" ||
-    field === "valorFixo" ||
-    field === "valor_custo"
+    field === "valorFixo"
   ) {
     if (typeof value === "number") {
       return Number.isFinite(value) ? value : null;
@@ -287,7 +292,7 @@ function normalizeProdutoWriteValue(field: ProdutoWriteField, value: ProdutoWrit
 function prepareProdutoWritePayload(input: ProdutoWriteInput, allowedFields: readonly ProdutoWriteField[]) {
   const allowed = new Set<string>(allowedFields);
   const payload: ProdutoWritePayload = {};
-  const rejectedFields = Object.keys(input).filter((field) => !allowed.has(field));
+  const rejectedFields = Object.keys(input).filter((field) => field !== "valor_custo" && !allowed.has(field));
 
   for (const field of allowedFields) {
     if (!Object.prototype.hasOwnProperty.call(input, field)) {
@@ -401,8 +406,8 @@ function buildResumoFromProdutos(produtos: Produto[]): ProdutosResumo {
   };
 }
 
-async function fetchFotosProdutos() {
-  const client = getSupabaseClient();
+async function fetchFotosProdutos(clienteDaSessao?: SupabaseClient) {
+  const client = clienteDaSessao ?? getSupabaseClient();
   if (!client) {
     return {
       fotos: [] as ProdutoFoto[],
@@ -435,8 +440,8 @@ async function fetchFotosProdutos() {
   };
 }
 
-async function fetchProdutoVariacoes() {
-  const client = getSupabaseClient();
+async function fetchProdutoVariacoes(clienteDaSessao?: SupabaseClient) {
+  const client = clienteDaSessao ?? getSupabaseClient();
   if (!client) {
     return {
       variacoes: [] as ProdutoVariacaoDetalhada[],
@@ -464,10 +469,10 @@ async function fetchProdutoVariacoes() {
   };
 }
 
-async function fetchProdutoRelations() {
+async function fetchProdutoRelations(clienteDaSessao?: SupabaseClient) {
   const [fotosResult, variacoesResult] = await Promise.all([
-    fetchFotosProdutos(),
-    fetchProdutoVariacoes()
+    fetchFotosProdutos(clienteDaSessao),
+    fetchProdutoVariacoes(clienteDaSessao)
   ]);
 
   return {
@@ -530,20 +535,28 @@ export async function listProdutos(params: ProdutosListParams = {}): Promise<Pro
   return produtos;
 }
 
-export async function getProdutoByIdProduto(idProduto: number): Promise<Produto | null> {
-  const client = getSupabaseClient();
+/**
+ * `client`: no servidor, o cliente da SESSAO — sem ele a leitura fala como
+ * `anon`. `comCusto`: so as telas de produto pedem; o orcamento nao usa.
+ */
+export async function getProdutoByIdProduto(
+  idProduto: number,
+  opcoes: { client?: SupabaseClient; comCusto?: boolean } = {}
+): Promise<Produto | null> {
+  const client = opcoes.client ?? getSupabaseClient();
   if (!client || !Number.isFinite(idProduto)) {
     return null;
   }
 
-  const [produtoResult, relationsResult] = await Promise.all([
+  const [produtoResult, relationsResult, custo] = await Promise.all([
     client
       .from("produtos")
       .select(PRODUTOS_SELECT)
       .eq("id_produto", idProduto)
       .limit(1)
       .returns<SupabaseProdutoRow[]>(),
-    fetchProdutoRelations()
+    fetchProdutoRelations(opcoes.client),
+    opcoes.comCusto ? lerCustoDoProduto(client, idProduto) : null
   ]);
 
   if (produtoResult.error) {
@@ -556,7 +569,18 @@ export async function getProdutoByIdProduto(idProduto: number): Promise<Produto 
     return null;
   }
 
-  return mapSupabaseProdutoRowToProduto(row, relationsResult.relationsByIdProduto.get(idProduto));
+  const produto = mapSupabaseProdutoRowToProduto(row, relationsResult.relationsByIdProduto.get(idProduto));
+  if (!produto || !custo) {
+    return produto;
+  }
+
+  // Custo ilegivel nao vira zero: a tela de edicao gravaria o zero.
+  if (!custo.ok) {
+    console.log("[Produtos][Detail] leitura do custo falhou.", { message: custo.message, idProduto });
+    return null;
+  }
+
+  return { ...produto, valor_custo: custo.valor ?? 0 };
 }
 
 export async function getProdutosResumo(): Promise<ProdutosResumo> {
@@ -672,6 +696,13 @@ export async function produtoIdExists(idProduto: number): Promise<{ exists: bool
   };
 }
 
+/** Grava o custo quando a tela o mandou. Devolve o aviso se nao gravou. */
+async function salvarCustoDoInput(client: SupabaseClient, idProduto: number, input: ProdutoWriteInput): Promise<string | undefined> {
+  if (input.valor_custo === undefined) return undefined;
+  const resultado = await gravarCustoDoProduto(client, idProduto, input.valor_custo);
+  return resultado.success ? undefined : resultado.message;
+}
+
 export async function createProdutoReal(input: ProdutoWriteInput): Promise<ProdutoWriteResult> {
   const client = getSupabaseClient();
   const prepared = prepareProdutoInsert(input);
@@ -749,10 +780,12 @@ export async function createProdutoReal(input: ProdutoWriteInput): Promise<Produ
     };
   }
 
+  const avisoCusto = await salvarCustoDoInput(client, idProduto, input);
   return {
     ...prepared,
     success: true,
     produto,
+    avisoCusto,
     message: "Produto criado com sucesso."
   };
 }
@@ -815,10 +848,12 @@ export async function updateProdutoReal(idProduto: number, input: ProdutoWriteIn
     };
   }
 
+  const avisoCusto = await salvarCustoDoInput(client, idProduto, input);
   return {
     ...prepared,
     success: true,
     produto,
+    avisoCusto,
     message: "Produto atualizado com sucesso."
   };
 }

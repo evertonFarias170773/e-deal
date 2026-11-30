@@ -1,0 +1,14 @@
+{
+  "name": "boleto-layout-exemplo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Boleto em PDF desenhado sobre um modelo de fundo. Dados ficticios.",
+  "scripts": {
+    "exemplo": "node gerar-exemplo.mjs"
+  },
+  "dependencies": {
+    "bwip-js": "4.11.4",
+    "pdf-lib": "1.17.1"
+  }
+}
