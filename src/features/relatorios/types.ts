@@ -91,6 +91,13 @@ export type ResultadoRelatorio = {
    * do filtro. A tela usa quando o filtro não tem `opcoes` fixas. Opcional.
    */
   opcoesDosFiltros?: Record<string, Opcao[]>;
+  /** Tabela de resumo opcional, mostrada antes da lista (ex.: totais por categoria). */
+  resumo?: {
+    titulo: string;
+    colunas: ColunaDef[];
+    linhas: LinhaRelatorio[];
+    total: Record<string, string | number | null>;
+  };
   /** Só em relatório com `paginacao`: a página que a rota de dados devolveu. */
   paginacao?: PaginaDoRelatorio;
 };
@@ -116,11 +123,14 @@ export type SecaoPdf = {
   subtotal?: { rotulo: string; valor: string };
   /** Linha final em negrito, uma célula por coluna (ex.: "Total 42 notas" com as somas). */
   linhaTotal?: string[];
+  /** Opcional: a seção não se divide entre páginas, ou começa em página nova. Sem ele, quebra onde der. */
+  quebra?: "inteira" | "nova_pagina";
 };
 
 /** Tudo que o gerador de PDF precisa; o texto já vem pronto da definição. */
 export type ModeloPdf = {
   titulo: string;
+  /** Empresa e período: vazio, a linha não sai. */
   empresa: string;
   periodo: string;
   filtros: string[];
@@ -193,6 +203,9 @@ export type RelatorioDef = {
     maxDias: number;
   };
 
+  /** Opcional: retrato do momento. A tela não mostra período e o CSV leva só o dia. */
+  semPeriodo?: boolean;
+
   filtros: FiltroDef[];
   /**
    * Frase que depende do filtro ativo (ex.: "Valor mostrado: sem frete."), somada ao
@@ -200,6 +213,11 @@ export type RelatorioDef = {
    */
   notaDosFiltros?: (filtros: Record<string, string>) => string;
   colunas: ColunaDef[];
+  /**
+   * Opcional: id da coluna que separa a lista em blocos, na ordem em que `normalizar` entregou.
+   * A ordenação vale dentro do bloco. Não combina com `paginacao` nem com `acoes/`.
+   */
+  agruparPor?: string;
   ordenacaoPadrao: { coluna: string; direcao: "asc" | "desc" };
 
   /**

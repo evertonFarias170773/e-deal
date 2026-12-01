@@ -48,14 +48,18 @@ function RelatorioPdfDocument({ modelo }: { modelo: ModeloPdf }) {
     <Document title={modelo.titulo} author={modelo.geradoPor} creator="Vibe">
       <Page size="A4" style={styles.page} wrap>
         <Text style={styles.titulo}>{modelo.titulo}</Text>
-        <Text style={styles.linhaInfo}>
-          <Text style={styles.rotulo}>Empresa: </Text>
-          {modelo.empresa}
-        </Text>
-        <Text style={styles.linhaInfo}>
-          <Text style={styles.rotulo}>Período: </Text>
-          {modelo.periodo}
-        </Text>
+        {modelo.empresa ? (
+          <Text style={styles.linhaInfo}>
+            <Text style={styles.rotulo}>Empresa: </Text>
+            {modelo.empresa}
+          </Text>
+        ) : null}
+        {modelo.periodo ? (
+          <Text style={styles.linhaInfo}>
+            <Text style={styles.rotulo}>Período: </Text>
+            {modelo.periodo}
+          </Text>
+        ) : null}
         {modelo.filtros.length > 0 ? (
           <Text style={styles.linhaInfo}>
             <Text style={styles.rotulo}>Filtros: </Text>
@@ -65,7 +69,7 @@ function RelatorioPdfDocument({ modelo }: { modelo: ModeloPdf }) {
         <Text style={styles.criterio}>{modelo.criterio}</Text>
 
         {modelo.secoes.map((secao) => (
-          <View key={secao.titulo}>
+          <View key={secao.titulo} wrap={secao.quebra !== "inteira"} break={secao.quebra === "nova_pagina"}>
             <Text style={styles.secaoTitulo} minPresenceAhead={60}>
               {secao.titulo}
             </Text>

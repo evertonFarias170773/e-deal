@@ -33,7 +33,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     .map((f) => {
       const valor = consulta.filtros[f.chave];
       if (!valor) return null;
-      const rotulo = f.opcoes?.find((o) => o.valor === valor)?.rotulo ?? valor;
+      const opcoes = f.opcoes ?? resultado.opcoesDosFiltros?.[f.chave];
+      const rotulo = opcoes?.find((o) => o.valor === valor)?.rotulo ?? valor;
       return `${f.rotulo}: ${rotulo}`;
     })
     .filter((x): x is string => x !== null);

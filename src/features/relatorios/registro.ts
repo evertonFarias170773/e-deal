@@ -6,6 +6,7 @@ import { fretePorTransportadora } from "./definicoes/frete-por-transportadora";
 import { fretesDespachadosLista } from "./definicoes/fretes-despachados-lista";
 import { notasFiscais } from "./definicoes/notas-fiscais";
 import { pagamentoComissao } from "./definicoes/pagamento-comissao";
+import { produtosPorCategoria } from "./definicoes/produtos-por-categoria";
 import { vendasPagas } from "./definicoes/vendas-pagas";
 import { vendasPorCidade } from "./definicoes/vendas-por-cidade";
 import type { AreaDef, AreaRelatorio, RelatorioDef } from "./types";
@@ -24,7 +25,8 @@ export const RELATORIOS: RelatorioDef[] = [
   contasAReceber,
   notasFiscais,
   fretePorTransportadora,
-  fretesDespachadosLista
+  fretesDespachadosLista,
+  produtosPorCategoria
 ];
 
 export const AREAS: AreaDef[] = [
@@ -32,7 +34,7 @@ export const AREAS: AreaDef[] = [
   { id: "financeiro", rotulo: "Financeiro", descricao: "Recebimentos, inadimplência e faturamento." },
   { id: "producao", rotulo: "Produção", descricao: "Pedidos por etapa, prazos e retrabalho." },
   { id: "expedicao", rotulo: "Expedição", descricao: "Despachos, fretes e entregas." },
-  { id: "produtos", rotulo: "Produtos", descricao: "Mais vendidos e receita por produto." },
+  { id: "produtos", rotulo: "Produtos", descricao: "Catálogo de produtos e categorias." },
   { id: "infraestrutura", rotulo: "Infraestrutura", descricao: "Automações, webhooks e auditoria." }
 ];
 

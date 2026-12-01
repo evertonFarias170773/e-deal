@@ -75,8 +75,16 @@ function comparar(a: string | number | null, b: string | number | null, direcao:
   return direcao === "asc" ? base : -base;
 }
 
-function nomeDoArquivo(slug: string, inicio: string, fim: string) {
-  return `${slug}_${inicio}_a_${fim}.csv`;
+function nomeDoArquivo(relatorio: RelatorioDef, inicio: string, fim: string) {
+  const nome = relatorio.nomeCsv ?? relatorio.slug;
+  return relatorio.semPeriodo ? `${nome}_${fim}.csv` : `${nome}_${inicio}_a_${fim}.csv`;
+}
+
+/** Linhas separadas pela coluna do bloco, na ordem em que os blocos vieram do servidor. */
+function separarEmBlocos(originais: LinhaRelatorio[], ordenadas: LinhaRelatorio[], coluna: string) {
+  const blocos = new Map<string, LinhaRelatorio[]>(originais.map((l) => [String(l[coluna] ?? ""), []]));
+  for (const linha of ordenadas) blocos.get(String(linha[coluna] ?? ""))?.push(linha);
+  return [...blocos].map(([titulo, linhas]) => ({ titulo, linhas }));
 }
 
 export function ReportPage({ slug }: { slug: string }) {
@@ -203,11 +211,16 @@ function ReportPageCorpo({ base }: { base: RelatorioDef }) {
   // Ordenação: só reordena as linhas que o banco devolveu. Lista paginada segue a ordem do
   // servidor (reordenar só a página daria uma ordem falsa).
   const [ordem, setOrdem] = useState<Ordenacao>(relatorio.ordenacaoPadrao);
+  const agruparPor = relatorio.agruparPor;
   const linhasOrdenadas = useMemo(() => {
     const linhas = resultado?.linhas ?? [];
     if (paginado) return linhas;
-    return [...linhas].sort((a, b) => comparar(a[ordem.coluna] ?? null, b[ordem.coluna] ?? null, ordem.direcao));
-  }, [resultado, ordem, paginado]);
+    const ordenadas = [...linhas].sort((a, b) =>
+      comparar(a[ordem.coluna] ?? null, b[ordem.coluna] ?? null, ordem.direcao)
+    );
+    // Com blocos, a ordem vale dentro de cada um; o CSV sai na mesma ordem da tela.
+    return agruparPor ? separarEmBlocos(linhas, ordenadas, agruparPor).flatMap((b) => b.linhas) : ordenadas;
+  }, [resultado, ordem, paginado, agruparPor]);
 
   const alternarOrdem = useCallback((coluna: string) => {
     setOrdem((atual) =>
@@ -274,7 +287,7 @@ function ReportPageCorpo({ base }: { base: RelatorioDef }) {
     if (!resultado) return;
     if (!paginado) {
       baixarCsv(
-        nomeDoArquivo(relatorio.nomeCsv ?? relatorio.slug, periodo.inicio, periodo.fim),
+        nomeDoArquivo(relatorio, periodo.inicio, periodo.fim),
         montarCsv(relatorio.colunas, linhasOrdenadas, resultado.total)
       );
       return;
@@ -302,7 +315,7 @@ function ReportPageCorpo({ base }: { base: RelatorioDef }) {
         return;
       }
       baixarCsv(
-        nomeDoArquivo(relatorio.nomeCsv ?? relatorio.slug, periodo.inicio, periodo.fim),
+        nomeDoArquivo(relatorio, periodo.inicio, periodo.fim),
         montarCsv(relatorio.colunas, corpo.linhas, corpo.total)
       );
     } catch {
@@ -402,9 +415,11 @@ function ReportPageCorpo({ base }: { base: RelatorioDef }) {
               )}{" "}
             </strong>
           ) : null}
-          <span style={{ color: "var(--foreground)" }}>
-            Período: {formatDataCivil(periodo.inicio)} a {formatDataCivil(periodo.fim)}.
-          </span>
+          {relatorio.semPeriodo ? null : (
+            <span style={{ color: "var(--foreground)" }}>
+              Período: {formatDataCivil(periodo.inicio)} a {formatDataCivil(periodo.fim)}.
+            </span>
+          )}
         </p>
       </section>
 
@@ -440,50 +455,52 @@ function ReportPageCorpo({ base }: { base: RelatorioDef }) {
             })}
           </div>
         ) : null}
-        <div className="flex flex-wrap items-center gap-2">
-          {relatorio.periodo.presets.map((p) => {
-            const selecionado = p === preset;
-            return (
-              <button
-                key={p}
-                type="button"
-                aria-pressed={selecionado}
-                onClick={() => setFilters({ p, ini: "", fim: "" })}
-                className="rounded-full px-4 py-1.5 text-sm font-semibold transition"
-                style={
-                  selecionado
-                    ? { background: "var(--primary)", color: "var(--primary-foreground)", border: "1px solid var(--primary)" }
-                    : estiloCampo
-                }
-              >
-                {ROTULO_PRESET[p]}
-              </button>
-            );
-          })}
-          {preset === "custom" ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="date"
-                aria-label="Data inicial"
-                value={periodo.inicio}
-                max={periodo.fim}
-                onChange={(e) => e.target.value && setFilters({ ini: e.target.value, fim: periodo.fim })}
-                className="rounded-xl px-3 py-1.5 text-sm"
-                style={estiloCampo}
-              />
-              <span style={{ color: "var(--muted)" }}>até</span>
-              <input
-                type="date"
-                aria-label="Data final"
-                value={periodo.fim}
-                min={periodo.inicio}
-                onChange={(e) => e.target.value && setFilters({ ini: periodo.inicio, fim: e.target.value })}
-                className="rounded-xl px-3 py-1.5 text-sm"
-                style={estiloCampo}
-              />
-            </div>
-          ) : null}
-        </div>
+        {relatorio.semPeriodo ? null : (
+          <div className="flex flex-wrap items-center gap-2">
+            {relatorio.periodo.presets.map((p) => {
+              const selecionado = p === preset;
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={selecionado}
+                  onClick={() => setFilters({ p, ini: "", fim: "" })}
+                  className="rounded-full px-4 py-1.5 text-sm font-semibold transition"
+                  style={
+                    selecionado
+                      ? { background: "var(--primary)", color: "var(--primary-foreground)", border: "1px solid var(--primary)" }
+                      : estiloCampo
+                  }
+                >
+                  {ROTULO_PRESET[p]}
+                </button>
+              );
+            })}
+            {preset === "custom" ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="date"
+                  aria-label="Data inicial"
+                  value={periodo.inicio}
+                  max={periodo.fim}
+                  onChange={(e) => e.target.value && setFilters({ ini: e.target.value, fim: periodo.fim })}
+                  className="rounded-xl px-3 py-1.5 text-sm"
+                  style={estiloCampo}
+                />
+                <span style={{ color: "var(--muted)" }}>até</span>
+                <input
+                  type="date"
+                  aria-label="Data final"
+                  value={periodo.fim}
+                  min={periodo.inicio}
+                  onChange={(e) => e.target.value && setFilters({ ini: periodo.inicio, fim: e.target.value })}
+                  className="rounded-xl px-3 py-1.5 text-sm"
+                  style={estiloCampo}
+                />
+              </div>
+            ) : null}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {relatorio.filtros.map((filtro) => (
@@ -564,31 +581,69 @@ function ReportPageCorpo({ base }: { base: RelatorioDef }) {
         <Subtotais subtotais={resultado.subtotais} />
       ) : null}
 
-      <section
-        className="overflow-hidden rounded-2xl"
-        style={{ background: "var(--card)", border: "1px solid var(--border)" }}
-      >
-        {carregando ? (
-          <div className="flex items-center justify-center gap-2 p-10 text-sm" style={{ color: "var(--muted)" }}>
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Gerando relatório…
-          </div>
-        ) : resultado && resultado.linhas.length === 0 ? (
-          <EmptyState title="Nada neste período" description="Nenhum registro encontrado com estes filtros." />
-        ) : resultado ? (
-          <>
+      {resultado?.resumo && resultado.linhas.length > 0 ? (
+        <section
+          className="overflow-hidden rounded-2xl"
+          style={{ background: "var(--card)", border: "1px solid var(--border)" }}
+        >
+          <h2 className="px-3 pt-3 text-sm font-semibold" style={{ color: "var(--foreground)" }}>
+            {resultado.resumo.titulo}
+          </h2>
+          <TabelaRelatorio
+            colunas={resultado.resumo.colunas}
+            linhas={resultado.resumo.linhas}
+            total={resultado.resumo.total}
+            ordem={ordem}
+          />
+        </section>
+      ) : null}
+
+      {agruparPor && resultado && resultado.linhas.length > 0 ? (
+        separarEmBlocos(resultado.linhas, linhasOrdenadas, agruparPor).map((bloco) => (
+          <section
+            key={bloco.titulo}
+            className="overflow-hidden rounded-2xl"
+            style={{ background: "var(--card)", border: "1px solid var(--border)" }}
+          >
+            <h2 className="px-3 pt-3 text-sm font-semibold" style={{ color: "var(--foreground)" }}>
+              {bloco.titulo} ({bloco.linhas.length})
+            </h2>
             <TabelaRelatorio
-              colunas={relatorio.colunas}
-              linhas={linhasOrdenadas}
-              total={resultado.total}
+              colunas={relatorio.colunas.filter((c) => c.id !== agruparPor)}
+              linhas={bloco.linhas}
+              total={null}
               ordem={ordem}
-              onOrdenar={paginado ? undefined : alternarOrdem}
-              acoes={acoesDaLinha}
+              onOrdenar={alternarOrdem}
             />
-            {resultado.paginacao ? <Paginador paginacao={resultado.paginacao} onIr={irParaPagina} /> : null}
-          </>
-        ) : null}
-      </section>
+          </section>
+        ))
+      ) : (
+        <section
+          className="overflow-hidden rounded-2xl"
+          style={{ background: "var(--card)", border: "1px solid var(--border)" }}
+        >
+          {carregando ? (
+            <div className="flex items-center justify-center gap-2 p-10 text-sm" style={{ color: "var(--muted)" }}>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Gerando relatório…
+            </div>
+          ) : resultado && resultado.linhas.length === 0 ? (
+            <EmptyState title={relatorio.semPeriodo ? "Nada encontrado" : "Nada neste período"} description="Nenhum registro encontrado com estes filtros." />
+          ) : resultado ? (
+            <>
+              <TabelaRelatorio
+                colunas={relatorio.colunas}
+                linhas={linhasOrdenadas}
+                total={resultado.total}
+                ordem={ordem}
+                onOrdenar={paginado ? undefined : alternarOrdem}
+                acoes={acoesDaLinha}
+              />
+              {resultado.paginacao ? <Paginador paginacao={resultado.paginacao} onIr={irParaPagina} /> : null}
+            </>
+          ) : null}
+        </section>
+      )}
     </div>
   );
 }
@@ -721,7 +776,8 @@ function TabelaRelatorio({
 }: {
   colunas: ColunaDef[];
   linhas: LinhaRelatorio[];
-  total: Record<string, string | number | null>;
+  /** null: sem linha de total (bloco). */
+  total: Record<string, string | number | null> | null;
   ordem: Ordenacao;
   /** Sem ele (lista paginada), os títulos não ordenam. */
   onOrdenar?: (coluna: string) => void;
@@ -787,23 +843,25 @@ function TabelaRelatorio({
             </tr>
           ))}
         </tbody>
-        <tfoot>
-          <tr style={{ borderTop: "2px solid var(--border)", color: "var(--foreground)" }}>
-            {colunas.map((coluna, i) => {
-              const valor = total[coluna.id];
-              return (
-                <td
-                  key={coluna.id}
-                  className="whitespace-nowrap px-3 py-3 font-bold"
-                  style={{ textAlign: alinhamentoDe(coluna) }}
-                >
-                  {valor === undefined || valor === null ? (i === 0 ? "Total" : "") : textoDaCelula(coluna, valor)}
-                </td>
-              );
-            })}
-            {acoes ? <td /> : null}
-          </tr>
-        </tfoot>
+        {total ? (
+          <tfoot>
+            <tr style={{ borderTop: "2px solid var(--border)", color: "var(--foreground)" }}>
+              {colunas.map((coluna, i) => {
+                const valor = total[coluna.id];
+                return (
+                  <td
+                    key={coluna.id}
+                    className="whitespace-nowrap px-3 py-3 font-bold"
+                    style={{ textAlign: alinhamentoDe(coluna) }}
+                  >
+                    {valor === undefined || valor === null ? (i === 0 ? "Total" : "") : textoDaCelula(coluna, valor)}
+                  </td>
+                );
+              })}
+              {acoes ? <td /> : null}
+            </tr>
+          </tfoot>
+        ) : null}
       </table>
     </div>
   );
