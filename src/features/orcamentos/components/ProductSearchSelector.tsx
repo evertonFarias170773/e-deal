@@ -16,15 +16,14 @@ type ProductSearchSelectorProps = {
 const allowedCategories = [
   "Ingressos de segurança",
   "Pulseiras",
-  "Cordão Credencial",
+  "Cordões e Tirantes",
   "Cartão PVC",
   "Credencial"
 ];
 
 /**
  * Tag "Dseg" (25/09/2026): primeira da fila, SO para o cliente 8469. Os produtos
- * Dseg nao tem categoria propria (hoje estao em "Pulseiras" e "Pulseiras de
- * Identificacao para eventos"), entao o criterio e o nome, como o da tag
+ * Dseg nao tem categoria propria (estao em "Pulseiras"), entao o criterio e o nome, como o da tag
  * "Credencial": produto ativo cujo nomeReal comeca com "Dseg" — #9000, #9002,
  * #9003 e #9004 em 25/09/2026.
  */
@@ -53,7 +52,7 @@ const TAG_STYLES: Record<string, { active: string; inactive: string }> = {
     inactive: "border-emerald-100 bg-emerald-50/60 text-emerald-700 hover:bg-emerald-100/80 hover:border-emerald-200",
     active: "border-emerald-400 bg-emerald-100 text-emerald-900 shadow-sm ring-2 ring-emerald-200/50"
   },
-  "Cordão Credencial": {
+  "Cordões e Tirantes": {
     inactive: "border-amber-100 bg-amber-50/60 text-amber-700 hover:bg-amber-100/80 hover:border-amber-200",
     active: "border-amber-400 bg-amber-100 text-amber-900 shadow-sm ring-2 ring-amber-200/50"
   },
@@ -74,7 +73,6 @@ function getCorrectedCategoryNormalized(category?: string): string {
   if (cat === "vartao pvc" || cat === "cartao pvc") return "cartao pvc";
   if (cat === "ingressos de seguranca") return "ingressos de seguranca";
   if (cat === "pulseiras") return "pulseiras";
-  if (cat === "cordao credencial") return "cordao credencial";
   if (cat === "credencial") return "credencial";
   return cat;
 }

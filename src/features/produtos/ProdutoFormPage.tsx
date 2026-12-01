@@ -204,9 +204,8 @@ export function ProdutoFormPage({ mode, produto, duplicarDe }: ProdutoFormPagePr
   }, [form.variacoes, variacoesGlobais, variationSearch]);
   /**
    * A categoria ATUAL do produto continua na frente da lista mesmo que nao
-   * conste em `public.categorias`: sem isso, abrir "Editar" num produto de
-   * categoria orfa trocaria silenciosamente o valor gravado pelo primeiro item
-   * do select. Hoje isso vale para o 9001 "TesteBand" ("Pulseiras").
+   * tenha vindo na leitura: sem isso, abrir "Editar" trocaria silenciosamente
+   * o valor gravado pelo primeiro item do select.
    */
   const categoriaOptions = useMemo(
     () => Array.from(new Set([produto?.categoria, ...categoriasReais].filter(Boolean))) as ProdutoCategoria[],
@@ -316,18 +315,8 @@ export function ProdutoFormPage({ mode, produto, duplicarDe }: ProdutoFormPagePr
   }, [mode, duplicarDe]);
 
   /**
-   * Categorias reais de `public.categorias` (21/08/2026).
-   *
-   * Ate aqui este select oferecia quatro valores fixos de
-   * `@/lib/mocks/produtos.mock` — "Pulseiras", "Ingressos", "Cartoes",
-   * "Credenciais" — que nao existem em nenhuma das 14 categorias cadastradas.
-   * O mock nao avisava nada na tela, e ja produziu pelo menos um registro real:
-   * o produto 9001 "TesteBand", com categoria "Pulseiras".
-   *
-   * `listCategoriasProdutos()` ja existia no service e ja era usada pela
-   * listagem — faltava aqui. Ela apara espacos e quebras de linha e deduplica,
-   * o que importa porque "Cordao Credencial" esta gravada com 
- no fim.
+   * Lista unica de categorias (01/12/2026): `site_categorias`, editada em
+   * Produtos > Categorias do site. O banco recusa categoria fora dela.
    */
   useEffect(() => {
     let active = true;
@@ -756,7 +745,8 @@ export function ProdutoFormPage({ mode, produto, duplicarDe }: ProdutoFormPagePr
     
     const missingFields = [
       !form.id_produto ? "id_produto" : null,
-      !form.nomeReal.trim() ? "nomeReal" : null
+      !form.nomeReal.trim() ? "nomeReal" : null,
+      !form.categoria ? "categoria" : null
     ].filter(Boolean) as string[];
     
     const hasInvalidCodOrigem =
@@ -796,7 +786,7 @@ export function ProdutoFormPage({ mode, produto, duplicarDe }: ProdutoFormPagePr
         title: "Não foi possível salvar",
         description: hasInvalidQtdMin
           ? "Quantidade mínima deve ser um número inteiro maior ou igual a 1."
-          : "Revise ID, nome e campos numéricos antes de salvar."
+          : "Revise ID, nome, categoria e campos numéricos antes de salvar."
       });
       showToast({ 
         type: "error", 
@@ -980,6 +970,7 @@ export function ProdutoFormPage({ mode, produto, duplicarDe }: ProdutoFormPagePr
           </Field>
           <Field label="Categoria">
             <select value={form.categoria} onChange={(event) => updateField("categoria", event.target.value as ProdutoCategoria)} className={getInputClass(errorFields.includes("categoria"))}>
+              <option value="">Selecione</option>
               {categoriaOptions.map((categoria) => (
                 <option key={categoria} value={categoria}>{categoria}</option>
               ))}
@@ -1707,7 +1698,7 @@ function createInitialState(produto?: Produto): ProdutoFormState {
   return {
     id_produto: produto?.id_produto.toString() ?? "",
     nomeReal: produto?.nomeReal ?? "",
-    categoria: produto?.categoria ?? "Pulseiras",
+    categoria: produto?.categoria ?? "",
     formato: produto?.formato ?? "",
     valorUnt: produto?.valorUnt.toString() ?? "0",
     valorFixo: produto?.valorFixo.toString() ?? "0",

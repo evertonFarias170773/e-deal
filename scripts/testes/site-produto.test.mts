@@ -45,9 +45,9 @@ checar("slug gerado e sempre valido", ["Ação/Teste", "A".repeat(200), "x".repe
 checar("slugs invalidos", ["", "A", "a b", "-a", "a--b", "á"].map(slugValido), [false, false, false, false, false, false]);
 
 // Validacao e preco
-const validos = { ...dadosDoSiteVazios(), categoria: "ingressos", slug: "produto-teste" };
+const validos = { ...dadosDoSiteVazios(), slug: "produto-teste" };
 checar("dados validos", errosDosDadosDoSite(validos), []);
-checar("vazio: categoria e slug", errosDosDadosDoSite(dadosDoSiteVazios()).length, 2);
+checar("vazio: slug", errosDosDadosDoSite(dadosDoSiteVazios()).length, 1);
 checar("preco zero e ordem quebrada", errosDosDadosDoSite({ ...validos, precoSite: 0, ordem: 1.5 }).length, 2);
 checar("preco do site ou do cadastro", [precoNoSite(null, 0.23), precoNoSite(0.3, 0.23)], [0.23, 0.3]);
 
@@ -77,7 +77,7 @@ function clienteFalso(responder: (pedido: { tabela: string; acao: string }) => R
       const pedido: { tabela: string; acao: string; valor?: unknown } = { tabela, acao: "select" };
       pedidos.push(pedido);
       const q: Record<string, unknown> = {};
-      for (const m of ["select", "eq", "in", "order", "not", "single", "maybeSingle"]) q[m] = () => q;
+      for (const m of ["select", "eq", "neq", "in", "order", "not", "single", "maybeSingle"]) q[m] = () => q;
       for (const m of ["upsert", "update", "insert", "delete"]) q[m] = (valor: unknown) => { pedido.acao = m; pedido.valor = valor; return q; };
       q.then = (ok: (r: Resposta) => unknown) => Promise.resolve({ data: null, error: null, ...responder(pedido) }).then(ok);
       return q;
@@ -103,6 +103,7 @@ checar("leitura com erro lanca", lancou, true);
 const grava = clienteFalso(() => linhas);
 checar("salva tudo", await salvarSiteDoProduto(401, { dados: validos, fotos: [foto], relacionados: [402, 301] }, grava.client), { ok: true });
 checar("so grava nas tabelas do site", [...new Set(grava.pedidos.map((p) => p.tabela))], ["site_produtos", "site_produtos_fotos", "site_produtos_relacionados"]);
+checar("a aba Site nao grava categoria", Object.keys(grava.pedidos[0].valor as object).some((c) => c.startsWith("categoria")), false);
 checar("foto com ordem e enquadramento", grava.pedidos[1].valor, { ordem: 0, foco_x: 10, foco_y: 20, zoom: 1.5, texto_alternativo: null });
 checar("relacionados entram antes de sair outro", grava.pedidos.slice(2).map((p) => p.acao), ["upsert", "delete"]);
 checar("slug repetido tem mensagem propria", await salvarSiteDoProduto(401, { dados: validos, fotos: [], relacionados: [] }, clienteFalso(() => ({ error: { message: "dup", code: "23505" } })).client), { ok: false, mensagem: "Este endereço (slug) já é de outro produto." });
@@ -118,7 +119,7 @@ checar("exclusao recusada nao apaga o arquivo", [(await excluirFotoDoSite(401, f
 
 // Categorias do site
 const capaDe = (caminho: string) => ({ caminho, focoX: 50, focoY: 50, zoom: 1 });
-const noAr = { categoria: "fichas", destaque: false, ordem: 0, noAr: true };
+const noAr = { categoria: "Tickets", destaque: false, ordem: 0, noAr: true };
 const produtosDaCategoria = [
   { ...noAr, idProduto: 1, fotos: [capaDe("a")] },
   { ...noAr, idProduto: 2, destaque: true, noAr: false, fotos: [capaDe("b")] },
@@ -126,18 +127,18 @@ const produtosDaCategoria = [
   { ...noAr, idProduto: 4, destaque: true, ordem: 1, fotos: [] },
   { ...noAr, idProduto: 5, destaque: true, ordem: 2, fotos: [capaDe("e")] }
 ];
-checar("capa sugerida: primeiro destaque no ar com foto", capaSugerida("fichas", produtosDaCategoria)?.caminho, "c");
-checar("capa sugerida: sem destaque, o primeiro produto", [capaSugerida("fichas", produtosDaCategoria.slice(0, 2))?.caminho, capaSugerida("outra", produtosDaCategoria)], ["a", null]);
+checar("capa sugerida: primeiro destaque no ar com foto", capaSugerida("Tickets", produtosDaCategoria)?.caminho, "c");
+checar("capa sugerida: sem destaque, o primeiro produto", [capaSugerida("Tickets", produtosDaCategoria.slice(0, 2))?.caminho, capaSugerida("outra", produtosDaCategoria)], ["a", null]);
 checar("categoria: erros", [errosDaCategoria({ slug: "copos", nome: "Copos", frase: "Frase" }), errosDaCategoria({ slug: "Á", nome: " ", frase: "" }).length], [[], 3]);
 checar("so grava a ordem de quem mudou", ordensAlteradas([{ slug: "a", ordem: 1 }, { slug: "c", ordem: 3 }, { slug: "b", ordem: 2 }]), [{ slug: "c", ordem: 2 }, { slug: "b", ordem: 3 }]);
 checar("capa so na pasta da categoria", caminhoDaCapa("fichas", "../../Cápa.PNG", 7), "site/categorias/fichas/7-capa.png");
 
-const linhaCategoria = { slug: "fichas", nome: "Fichas", frase: "f", ordem: 1, visivel: true, capa: null, capa_foco_x: "50.00", capa_foco_y: "50.00", capa_zoom: "1.00" };
+const linhaCategoria = { slug: "fichas", nome: "Tickets", frase: "f", ordem: 1, visivel: true, capa: null, capa_foco_x: "50.00", capa_foco_y: "50.00", capa_zoom: "1.00" };
 const lidasCategorias = await carregarCategoriasDoSite(clienteFalso((p) => (p.tabela === "site_categorias" ? { data: [linhaCategoria] } : { data: [
-  { id_produto: 501, categoria_site: "fichas", destaque: true, ordem: 0, visivel_site: true, produtos: { ativo: true }, site_produtos_fotos: [
+  { id_produto: 501, destaque: true, ordem: 0, visivel_site: true, produtos: { ativo: true, categoria: "Tickets" }, site_produtos_fotos: [
     { id: "2", caminho: "segunda", ordem: 1, created_at: "a", foco_x: 1, foco_y: 2, zoom: 1 }, { id: "1", caminho: "primeira", ordem: 0, created_at: "b", foco_x: "10", foco_y: 2, zoom: 1 }] }
 ] })).client);
-checar("leitura das categorias", lidasCategorias, [{ slug: "fichas", nome: "Fichas", frase: "f", ordem: 1, visivel: true, capa: null, capaSugerida: { caminho: "primeira", focoX: 10, focoY: 2, zoom: 1 }, totalDeProdutos: 1 }]);
+checar("leitura das categorias", lidasCategorias, [{ slug: "fichas", nome: "Tickets", frase: "f", ordem: 1, visivel: true, capa: null, capaSugerida: { caminho: "primeira", focoX: 10, focoY: 2, zoom: 1 }, totalDeProdutos: 1 }]);
 let lancouCategorias = false;
 try { await carregarCategoriasDoSite(clienteFalso((p) => (p.tabela === "site_produtos" ? { error: { message: "x" } } : { data: [] })).client); } catch { lancouCategorias = true; }
 checar("leitura das categorias com erro lanca", lancouCategorias, true);
@@ -154,6 +155,7 @@ checar("nova nasce oculta, no fim e sem capa", criaCategoria.pedidos.map((p) => 
 const retira = clienteFalso(() => ({ data: [{ slug: "fichas" }] }));
 await salvarCategoriaDoSite({ ...paraSalvar, arquivo: null, retirarCapa: true }, false, retira.client);
 checar("usar foto do produto: capa vazia e arquivo apagado", [(retira.pedidos[0].valor as { capa: unknown }).capa, retira.pedidos.map((p) => p.acao)], [null, ["update", "remove"]]);
+checar("nome de categoria repetido", await salvarCategoriaDoSite({ ...paraSalvar, arquivo: null }, false, clienteFalso(() => ({ error: { message: "duplicate key value violates unique constraint \"site_categorias_nome_key\"", code: "23505" } })).client), { ok: false, mensagem: "Este nome já é de outra categoria." });
 checar("slug de categoria repetido", await salvarCategoriaDoSite({ ...paraSalvar, arquivo: null }, true, clienteFalso(() => ({ error: { message: "dup", code: "23505" } })).client), { ok: false, mensagem: "Este endereço (slug) já é de outra categoria." });
 const ordemGravada = clienteFalso(() => ({ data: [{ slug: "x" }] }));
 await salvarOrdemDasCategorias([{ slug: "b", ordem: 2 }, { slug: "a", ordem: 1 }, { slug: "c", ordem: 3 }], ordemGravada.client);

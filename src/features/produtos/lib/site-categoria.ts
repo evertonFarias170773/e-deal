@@ -1,12 +1,15 @@
 /**
  * REGRAS DA TELA "CATEGORIAS DO SITE" (30/11/2026). Puras, sem banco.
  *
+ * Desde 01/12/2026 e a lista unica: `produtos.categoria` aponta para o NOME.
  * As categorias vivem em `site_categorias`; o site le como anon por
  * `site_categorias()`. O slug e a chave: nao muda depois de criado, porque e o
  * endereco da pagina e a pasta da capa.
  */
 import { gerarSlug, slugValido, type Enquadramento } from "@/features/produtos/lib/site-produto";
 
+/** So no Vibe: fica fora desta tela, e o banco nao deixa renomear nem mostrar. */
+export const CATEGORIA_INTERNA = "adm";
 export const NOME_MAXIMO = 60;
 export const FRASE_MAXIMA = 120;
 /** Quadro da capa na pagina inicial do site (largura / altura). */
@@ -29,7 +32,8 @@ export type CategoriaDoSite = {
 
 export type ProdutoNaCategoria = {
   idProduto: number;
-  categoria: string;
+  /** Nome da categoria, como em `produtos.categoria`. */
+  categoria: string | null;
   destaque: boolean;
   ordem: number;
   /** Visivel no site e ativo no cadastro. */
@@ -39,9 +43,9 @@ export type ProdutoNaCategoria = {
 };
 
 /** Mesma escolha de `site_categorias()`: primeiro destaque no ar com foto; sem destaque, o primeiro produto. */
-export function capaSugerida(slug: string, produtos: readonly ProdutoNaCategoria[]): ImagemDaCapa | null {
+export function capaSugerida(nome: string, produtos: readonly ProdutoNaCategoria[]): ImagemDaCapa | null {
   const candidatos = produtos
-    .filter((produto) => produto.categoria === slug && produto.noAr && produto.fotos.length)
+    .filter((produto) => produto.categoria === nome && produto.noAr && produto.fotos.length)
     .sort((a, b) => Number(b.destaque) - Number(a.destaque) || a.ordem - b.ordem || a.idProduto - b.idProduto);
   return candidatos[0]?.fotos[0] ?? null;
 }

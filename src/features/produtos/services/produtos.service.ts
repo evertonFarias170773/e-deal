@@ -608,6 +608,7 @@ export async function getProdutosResumo(): Promise<ProdutosResumo> {
   };
 }
 
+/** Lista unica de categorias, do Vibe e do site (01/12/2026), inclusive as ocultas. */
 export async function listCategoriasProdutos(): Promise<string[]> {
   const client = getSupabaseClient();
   if (!client) {
@@ -615,17 +616,18 @@ export async function listCategoriasProdutos(): Promise<string[]> {
   }
 
   const { data, error } = await client
-    .from("categorias")
-    .select("categoria")
-    .order("categoria", { ascending: true })
-    .returns<Array<{ categoria: string | null }>>();
+    .from("site_categorias")
+    .select("nome")
+    .order("ordem")
+    .order("slug")
+    .returns<Array<{ nome: string }>>();
 
   if (error) {
-    console.log("[Produtos][Categorias] leitura de public.categorias falhou.", { error });
+    console.log("[Produtos][Categorias] leitura de public.site_categorias falhou.", { error });
     return [];
   }
 
-  return Array.from(new Set((data ?? []).map((row) => row.categoria?.trim()).filter((item): item is string => Boolean(item))));
+  return (data ?? []).map((row) => row.nome);
 }
 
 export function prepareProdutoInsert(input: ProdutoWriteInput): ProdutoWriteResult {

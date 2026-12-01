@@ -19,8 +19,6 @@ export type DadosDoSite = {
   visivel: boolean;
   destaque: boolean;
   ordem: number;
-  /** Slug de `site_categorias`. Vazio = ainda nao escolhida. */
-  categoria: string;
   slug: string;
   titulo: string;
   subtitulo: string;
@@ -44,7 +42,6 @@ export function dadosDoSiteVazios(): DadosDoSite {
     visivel: false,
     destaque: false,
     ordem: 0,
-    categoria: "",
     slug: "",
     titulo: "",
     subtitulo: "",
@@ -73,7 +70,6 @@ export function slugValido(slug: string): boolean {
 /** O que impede de salvar, na lingua da tela. Vazio = pode salvar. */
 export function errosDosDadosDoSite(dados: DadosDoSite): string[] {
   const erros: string[] = [];
-  if (!dados.categoria) erros.push("Escolha a categoria do site.");
   if (!slugValido(dados.slug)) erros.push("O endereço (slug) aceita só letras minúsculas sem acento, números e hífen.");
   if (!Number.isInteger(dados.ordem)) erros.push("A ordem precisa ser um número inteiro.");
   if (dados.precoSite !== null && !(dados.precoSite > 0)) erros.push("O preço do site precisa ser maior que zero, ou ficar vazio.");

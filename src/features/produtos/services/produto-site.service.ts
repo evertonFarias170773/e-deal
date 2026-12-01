@@ -26,7 +26,6 @@ type LinhaSite = {
   visivel_site: boolean;
   destaque: boolean;
   ordem: number;
-  categoria_site: string;
   slug: string;
   titulo: string | null;
   subtitulo: string | null;
@@ -76,7 +75,7 @@ export async function carregarSiteDoProduto(idProduto: number, client?: Supabase
   const [site, fotos, relacionados] = await Promise.all([
     banco
       .from("site_produtos")
-      .select("visivel_site, destaque, ordem, categoria_site, slug, titulo, subtitulo, descricao_curta, descricao, material, preco_site")
+      .select("visivel_site, destaque, ordem, slug, titulo, subtitulo, descricao_curta, descricao, material, preco_site")
       .eq("id_produto", idProduto)
       .maybeSingle(),
     banco.from("site_produtos_fotos").select(COLUNAS_FOTO).eq("id_produto", idProduto).order("ordem").order("created_at").order("id"),
@@ -93,7 +92,6 @@ export async function carregarSiteDoProduto(idProduto: number, client?: Supabase
           visivel: linha.visivel_site,
           destaque: linha.destaque,
           ordem: linha.ordem,
-          categoria: linha.categoria_site,
           slug: linha.slug,
           titulo: linha.titulo ?? "",
           subtitulo: linha.subtitulo ?? "",
@@ -137,7 +135,6 @@ export async function salvarSiteDoProduto(
         visivel_site: dados.visivel,
         destaque: dados.destaque,
         ordem: dados.ordem,
-        categoria_site: dados.categoria,
         slug: dados.slug,
         titulo: textoOuNulo(dados.titulo),
         subtitulo: textoOuNulo(dados.subtitulo),

@@ -69,6 +69,7 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
 
   const idProduto = produto.id_produto;
   const nomeReal = produto.nomeReal;
+  const categoria = categorias.find((item) => item.nome === produto.categoria);
 
   useEffect(() => {
     let ativo = true;
@@ -241,20 +242,17 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
         </div>
       ) : null}
 
-      <Secao titulo="Publicação" descricao="Aparece no site só o produto ativo no cadastro e visível aqui.">
+      <Secao titulo="Publicação" descricao="Aparece no site só o produto ativo no cadastro, de categoria visível e visível aqui.">
         <div className="grid items-end gap-4 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1fr] xl:items-start">
           <Alternar rotulo="Visível no site" marcado={dados.visivel} onChange={(visivel) => mudar({ visivel })} />
           <Alternar rotulo="Destaque" marcado={dados.destaque} onChange={(destaque) => mudar({ destaque })} />
-          <Campo rotulo="Categoria do site *">
-            <select value={dados.categoria} onChange={(e) => mudar({ categoria: e.target.value })} className={campo}>
-              <option value="">Selecione</option>
-              {categorias.map((categoria) => (
-                <option key={categoria.slug} value={categoria.slug}>
-                  {categoria.nome}
-                  {categoria.visivel ? "" : " (oculta)"}
-                </option>
-              ))}
-            </select>
+          <Campo rotulo="Categoria">
+            <p className={`${campo} bg-slate-50`} data-categoria-do-produto>
+              {produto.categoria}
+            </p>
+            <Ajuda>
+              {categoria?.visivel ? "Escolhida na aba Cadastro." : "Esta categoria está oculta: o produto não aparece no site. Escolhida na aba Cadastro."}
+            </Ajuda>
           </Campo>
           <Campo rotulo="Ordem">
             <input

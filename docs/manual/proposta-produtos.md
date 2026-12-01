@@ -1,6 +1,6 @@
 # Proposta: aba Orçamento (produtos)
 
-> **Última revisão:** 15/11/2026 (proposta com desconto da gerência trava itens, quantidades, preços e frete para quem não tem a permissão de desconto). 10/11/2026 (motivo real quando a exclusão é recusada)
+> **Última revisão:** 01/12/2026 (etiqueta **Cordões e Tirantes** no lugar de Cordão Credencial). 15/11/2026 (proposta com desconto da gerência trava itens, quantidades, preços e frete para quem não tem a permissão de desconto). 10/11/2026 (motivo real quando a exclusão é recusada)
 > **Caminho no menu:** Pedidos → abrir um pedido → aba **Orçamento**
 > **Endereço:** `/orcamentos/<número>/editar?tab=produtos` (em proposta nova, `/orcamentos/novo`)
 
@@ -27,7 +27,7 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 | **Proposta avulsa (orçamento sem produtos cadastrados)** | Caixa de marcar no topo do bloco **6. Produtos** | Troca a lista de produtos por um valor digitado à mão. |
 | **Sim, remover os produtos** | Janela **Marcar como proposta avulsa?** | Confirma a avulsa e remove os produtos e os modelos. |
 | **Valor total dos produtos (R$) \*** | Bloco **6. Produtos**, só em proposta avulsa | Campo do valor dos produtos da avulsa. |
-| **Ingressos de segurança**, **Pulseiras**, **Cordão Credencial**, **Cartão PVC**, **Credencial** | Etiquetas acima da pesquisa de produtos | Filtram o catálogo pela categoria. |
+| **Ingressos de segurança**, **Pulseiras**, **Cordões e Tirantes**, **Cartão PVC**, **Credencial** | Etiquetas acima da pesquisa de produtos | Filtram o catálogo pela categoria. |
 | **Dseg** | Primeira etiqueta, só em pedido de um cliente específico | Filtra os produtos cujo nome começa com "Dseg". |
 | **Limpar Filtro** | Ao lado das etiquetas, quando há filtro ou pesquisa | Desfaz o filtro e a pesquisa. |
 | Campo "Pesquisar produto por nome, código ou apelido..." | Abaixo das etiquetas | Procura no catálogo; clicar numa linha do resultado adiciona o produto. |
@@ -52,7 +52,7 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 ### Adicionar um produto
 
 1. Escolha o cliente na aba Geral antes. O preço e a tabela especial dependem dele.
-2. Na aba **Orçamento**, clique numa das etiquetas de categoria (**Ingressos de segurança**, **Pulseiras**, **Cordão Credencial**, **Cartão PVC**, **Credencial**) ou digite em **Pesquisar produto por nome, código ou apelido...**.
+2. Na aba **Orçamento**, clique numa das etiquetas de categoria (**Ingressos de segurança**, **Pulseiras**, **Cordões e Tirantes**, **Cartão PVC**, **Credencial**) ou digite em **Pesquisar produto por nome, código ou apelido...**.
 3. Clique no produto na lista. Cada linha mostra o nome, o código, os apelidos e o **Valor Unit.** Produto que já está na proposta aparece com a marca **Já adicionado**.
 4. O item entra aberto, com a quantidade mínima de venda do produto já preenchida e o cursor no campo **Quantidade**.
 5. Ajuste a quantidade, escolha as variações e clique em **Salvar item**.

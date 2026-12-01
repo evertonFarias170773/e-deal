@@ -141,7 +141,7 @@ export function SiteCategoriasPage() {
     const visivel = !categoria.visivel;
     const resultado = await mudarVisibilidadeDaCategoria(categoria.slug, visivel);
     if (resultado.ok) {
-      showToast({ type: "success", title: visivel ? "Categoria visível" : "Categoria oculta", description: categoria.nome });
+      showToast({ type: "success", title: visivel ? "Categoria visível" : "Categoria oculta", description: visivel ? categoria.nome : `${categoria.nome}: os produtos dela saem do site.` });
       await carregar();
     } else {
       showToast({ type: "error", title: "Não foi possível mudar a categoria", description: resultado.mensagem });
@@ -200,7 +200,7 @@ export function SiteCategoriasPage() {
     <div className="space-y-6 pb-20" data-categorias-site>
       <PageHeader
         title="Categorias do site"
-        subtitle="Nome, frase, ordem e capa das categorias no menu e na Loja do site."
+        subtitle="Categorias dos produtos, no Vibe e no site: nome, frase, ordem e capa."
         context="Produtos / Categorias do site"
         action={
           <button
@@ -342,6 +342,7 @@ export function SiteCategoriasPage() {
                     }}
                     className={campo}
                   />
+                  <Ajuda>É a categoria do cadastro: mudar aqui muda em todos os produtos dela.</Ajuda>
                 </Campo>
                 <Campo rotulo="Frase curta *">
                   <input value={rascunho.frase} maxLength={FRASE_MAXIMA} disabled={gravando} onChange={(evento) => mudar({ frase: evento.target.value })} className={campo} />

@@ -1397,7 +1397,7 @@ export function BoletimFormPage() {
               sector = "TEXTIL";
             } else if (nameUpper.includes("FLEXO") || catUpper.includes("FLEXO") || nameUpper.includes("RÓTULO") || nameUpper.includes("ETIQUETA")) {
               sector = "FLEXO";
-            } else if (nameUpper.includes("PVC") || catUpper.includes("PVC") || nameUpper.includes("PVP") || catUpper.includes("PVP")) {
+            } else if (nameUpper.includes("PVC") || catUpper.includes("PVC") || nameUpper.includes("PVP") || catUpper.includes("PVP") || catUpper === "CREDENCIAIS") {
               sector = "PVC";
             }
           }

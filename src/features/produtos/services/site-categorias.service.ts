@@ -9,6 +9,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import {
+  CATEGORIA_INTERNA,
   caminhoDaCapa,
   capaSugerida,
   ordensAlteradas,
@@ -48,11 +49,10 @@ type LinhaFoto = {
 
 type LinhaProduto = {
   id_produto: number;
-  categoria_site: string;
   destaque: boolean;
   ordem: number;
   visivel_site: boolean;
-  produtos: { ativo: boolean | null } | null;
+  produtos: { ativo: boolean | null; categoria: string | null } | null;
   site_produtos_fotos: LinhaFoto[] | null;
 };
 
@@ -61,7 +61,7 @@ const comparar = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 function produtoDaLinha(linha: LinhaProduto): ProdutoNaCategoria {
   return {
     idProduto: Number(linha.id_produto),
-    categoria: linha.categoria_site,
+    categoria: linha.produtos?.categoria ?? null,
     destaque: linha.destaque,
     ordem: linha.ordem,
     noAr: linha.visivel_site && linha.produtos?.ativo === true,
@@ -80,12 +80,12 @@ function exigirCliente(client?: SupabaseClient | null): SupabaseClient {
 export async function carregarCategoriasDoSite(client?: SupabaseClient): Promise<CategoriaDoSite[]> {
   const banco = exigirCliente(client);
   const [categorias, produtos] = await Promise.all([
-    banco.from("site_categorias").select(COLUNAS).order("ordem").order("slug"),
+    banco.from("site_categorias").select(COLUNAS).neq("slug", CATEGORIA_INTERNA).order("ordem").order("slug"),
     banco
       .from("site_produtos")
       // A chave vai pelo nome: a tabela de relacionados tambem liga as duas.
       .select(
-        "id_produto, categoria_site, destaque, ordem, visivel_site, produtos!site_produtos_id_produto_fkey(ativo), site_produtos_fotos(id, caminho, ordem, created_at, foco_x, foco_y, zoom)"
+        "id_produto, destaque, ordem, visivel_site, produtos!site_produtos_id_produto_fkey(ativo, categoria), site_produtos_fotos(id, caminho, ordem, created_at, foco_x, foco_y, zoom)"
       )
   ]);
   const erro = categorias.error ?? produtos.error;
@@ -101,8 +101,8 @@ export async function carregarCategoriasDoSite(client?: SupabaseClient): Promise
     capa: linha.capa
       ? { caminho: linha.capa, focoX: Number(linha.capa_foco_x), focoY: Number(linha.capa_foco_y), zoom: Number(linha.capa_zoom) }
       : null,
-    capaSugerida: capaSugerida(linha.slug, lidos),
-    totalDeProdutos: lidos.filter((produto) => produto.categoria === linha.slug).length
+    capaSugerida: capaSugerida(linha.nome, lidos),
+    totalDeProdutos: lidos.filter((produto) => produto.categoria === linha.nome).length
   }));
 }
 
@@ -171,7 +171,10 @@ export async function salvarCategoriaDoSite(
 
   if (error || !data?.length) {
     if (enviada) await banco.storage.from(BUCKET).remove([enviada]);
-    if (error?.code === "23505") return { ok: false, mensagem: "Este endereço (slug) já é de outra categoria." };
+    if (error?.code === "23505") {
+      const campo = error.message.includes("site_categorias_nome_key") ? "Este nome" : "Este endereço (slug)";
+      return { ok: false, mensagem: `${campo} já é de outra categoria.` };
+    }
     return { ok: false, mensagem: error?.message ?? NAO_GRAVOU };
   }
 
