@@ -316,7 +316,7 @@ export function ProdutoFormPage({ mode, produto, duplicarDe }: ProdutoFormPagePr
 
   /**
    * Lista unica de categorias (01/12/2026): `site_categorias`, editada em
-   * Produtos > Categorias do site. O banco recusa categoria fora dela.
+   * Produtos > Categorias. O banco recusa categoria fora dela.
    */
   useEffect(() => {
     let active = true;

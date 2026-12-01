@@ -90,6 +90,8 @@ import { podeImprimirOsNaTela } from "@/lib/auth/alcance-impressao-os";
 // aparecia com um dia a menos. É data civil — vale o que foi digitado.
 import { formatDataCivil } from "@/lib/formatters/date";
 import { primeiroContatoAtivo } from "@/features/cadastros/lib/contatos-ativos";
+import { nomeDaCategoria } from "@/features/produtos/lib/site-categoria";
+import { listarCategoriasDoSite } from "@/features/produtos/services/site-categorias.service";
 
 export interface GabaritoItem {
   id: string;
@@ -1383,6 +1385,11 @@ export function BoletimFormPage() {
         setObsImpressao("");
         setObsAcabamento("");
 
+        // Pelo slug: o nome da categoria pode mudar. Sem a lista, vale o nome de reserva.
+        const semSetor = itensAtivos.some((it) => !(it.produto?.setor_pcp || "").trim());
+        const categorias = semSetor ? await listarCategoriasDoSite().catch(() => []) : [];
+        const nomeCredenciais = nomeDaCategoria("credenciais", categorias, "Credenciais");
+
         // Mapear produtos
         const mapped = itensAtivos.map((item, index) => {
           // Setor PCP é cadastro do produto. A adivinhação por nome/categoria
@@ -1397,7 +1404,7 @@ export function BoletimFormPage() {
               sector = "TEXTIL";
             } else if (nameUpper.includes("FLEXO") || catUpper.includes("FLEXO") || nameUpper.includes("RÓTULO") || nameUpper.includes("ETIQUETA")) {
               sector = "FLEXO";
-            } else if (nameUpper.includes("PVC") || catUpper.includes("PVC") || nameUpper.includes("PVP") || catUpper.includes("PVP") || catUpper === "CREDENCIAIS") {
+            } else if (nameUpper.includes("PVC") || catUpper.includes("PVC") || nameUpper.includes("PVP") || catUpper.includes("PVP") || item.produto?.categoria === nomeCredenciais) {
               sector = "PVC";
             }
           }

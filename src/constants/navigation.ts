@@ -237,7 +237,7 @@ export const navigationSections: NavigationSection[] = [
         requiresPermissao: "variacoes.view"
       },
       {
-        label: "Categorias do site",
+        label: "Categorias",
         href: "/produtos/categorias-site",
         icon: Blocks,
         requiresPermissao: "produtos.edit"

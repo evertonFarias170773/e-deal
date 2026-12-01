@@ -1,20 +1,23 @@
 "use client";
 
 /**
- * Categorias do site (30/11/2026): nome, frase, ordem, visibilidade e capa do
- * menu e da Loja. Ordem, Ocultar e Mostrar valem na hora; o resto, no "Salvar
- * categoria". Nao apaga: categoria so e ocultada.
+ * Categorias (30/11/2026): unico lugar para criar e editar categoria, no Vibe e
+ * no site. Ordem, ocultar, mostrar e excluir valem na hora; o resto, no "Salvar
+ * categoria". So exclui categoria sem produto.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, ArrowDown, ArrowUp, Eye, EyeOff, GripVertical, ImagePlus, Plus } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, Eye, EyeOff, GripVertical, ImagePlus, Plus, Trash2 } from "lucide-react";
 import { useAppToast } from "@/components/common/AppToast";
 import { PageHeader } from "@/components/common/PageHeader";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { ConfirmarAcaoModal } from "@/features/expedicao/components/ConfirmarAcaoModal";
 import { EnquadramentoDaFoto } from "@/features/produtos/components/EnquadramentoDaFoto";
 import {
+  CATEGORIA_INTERNA,
   errosDaCategoria,
   FRASE_MAXIMA,
+  limparNome,
+  nomeRepetido,
   NOME_MAXIMO,
   PROPORCAO_DA_CAPA,
   type CategoriaDoSite,
@@ -24,6 +27,7 @@ import { estiloDoEnquadramento, gerarSlug, moverItem, type Enquadramento } from 
 import { TAMANHO_MAXIMO_FOTO_MB, TIPOS_DE_IMAGEM, urlDaFotoDoSite } from "@/features/produtos/services/produto-site.service";
 import {
   carregarCategoriasDoSite,
+  excluirCategoria,
   mudarVisibilidadeDaCategoria,
   salvarCategoriaDoSite,
   salvarOrdemDasCategorias
@@ -61,6 +65,7 @@ function rascunhoDe(categoria: CategoriaDoSite | null): Rascunho {
 }
 
 const contarProdutos = (total: number) => (total === 1 ? "1 produto" : `${total} produtos`);
+const ehInterna = (categoria: { slug: string }) => categoria.slug === CATEGORIA_INTERNA;
 
 export function SiteCategoriasPage() {
   const { showToast } = useAppToast();
@@ -75,6 +80,7 @@ export function SiteCategoriasPage() {
   const [alvo, setAlvo] = useState<number | null>(null);
   /** Quem a pessoa quis abrir com alteracao pendente; `categoria: null` = nova. */
   const [trocaPedida, setTrocaPedida] = useState<{ categoria: CategoriaDoSite | null } | null>(null);
+  const [exclusaoPedida, setExclusaoPedida] = useState<CategoriaDoSite | null>(null);
   const entrada = useRef<HTMLInputElement>(null);
 
   const carregar = useCallback(async () => {
@@ -84,7 +90,7 @@ export function SiteCategoriasPage() {
       setErroCarga(null);
       return lidas;
     } catch (erro) {
-      setErroCarga(erro instanceof Error ? erro.message : "Não foi possível ler as categorias do site.");
+      setErroCarga(erro instanceof Error ? erro.message : "Não foi possível ler as categorias.");
       return null;
     } finally {
       setCarregando(false);
@@ -141,12 +147,49 @@ export function SiteCategoriasPage() {
     const visivel = !categoria.visivel;
     const resultado = await mudarVisibilidadeDaCategoria(categoria.slug, visivel);
     if (resultado.ok) {
-      showToast({ type: "success", title: visivel ? "Categoria visível" : "Categoria oculta", description: visivel ? categoria.nome : `${categoria.nome}: os produtos dela saem do site.` });
+      showToast({ type: "success", title: visivel ? "Categoria visível no site" : "Categoria oculta no site", description: visivel ? categoria.nome : `${categoria.nome}: os produtos dela saem do site. No Vibe nada muda.` });
       await carregar();
     } else {
       showToast({ type: "error", title: "Não foi possível mudar a categoria", description: resultado.mensagem });
     }
     setGravando(false);
+  }
+
+  async function confirmarExclusao() {
+    if (!exclusaoPedida || gravando) return;
+    const categoria = exclusaoPedida;
+    if (categoria.noVibe) {
+      setExclusaoPedida(null);
+      await alternarVisivel(categoria);
+      return;
+    }
+    setGravando(true);
+    const resultado = await excluirCategoria(categoria);
+    setExclusaoPedida(null);
+    if (resultado.ok) {
+      if (rascunho?.slug === categoria.slug && !rascunho.nova) {
+        setRascunho(null);
+        setPendente(false);
+      }
+      showToast({ type: resultado.aviso ? "warning" : "success", title: "Categoria excluída", description: resultado.aviso ?? categoria.nome });
+    } else {
+      showToast({ type: "error", title: "Categoria não excluída", description: resultado.mensagem });
+    }
+    await carregar();
+    setGravando(false);
+  }
+
+  function pedirExclusao(categoria: CategoriaDoSite) {
+    if (gravando) return;
+    if (categoria.noVibe && !categoria.visivel) {
+      showToast({
+        type: "warning",
+        title: "Categoria com produtos não é excluída",
+        description: `${categoria.nome} tem ${contarProdutos(categoria.noVibe)} no Vibe e já está oculta no site.`
+      });
+      return;
+    }
+    setExclusaoPedida(categoria);
   }
 
   function escolherCapa(arquivo: File) {
@@ -159,7 +202,8 @@ export function SiteCategoriasPage() {
 
   async function salvar() {
     if (!rascunho || gravando) return;
-    const encontrados = errosDaCategoria(rascunho);
+    const igual = nomeRepetido(rascunho.nome, rascunho.nova ? null : rascunho.slug, categorias);
+    const encontrados = [...errosDaCategoria(rascunho), ...(igual ? [`Já existe a categoria ${igual.nome}.`] : [])];
     setErros(encontrados);
     if (encontrados.length) {
       showToast({ type: "error", title: "Não foi possível salvar a categoria", description: encontrados[0] });
@@ -169,13 +213,13 @@ export function SiteCategoriasPage() {
     const resultado = await salvarCategoriaDoSite(
       {
         slug: rascunho.slug,
-        nome: rascunho.nome,
+        nome: limparNome(rascunho.nome),
         frase: rascunho.frase,
         capaGravada: atual?.capa ?? null,
         arquivo: rascunho.arquivo,
         retirarCapa: rascunho.retirarCapa,
         enquadramento: rascunho.enquadramento,
-        ordem: Math.max(0, ...categorias.map((categoria) => categoria.ordem)) + 1
+        ordem: Math.max(0, ...categorias.filter((categoria) => !ehInterna(categoria)).map((categoria) => categoria.ordem)) + 1
       },
       rascunho.nova
     );
@@ -192,16 +236,16 @@ export function SiteCategoriasPage() {
     showToast({
       type: resultado.aviso ? "warning" : "success",
       title: "Categoria salva",
-      description: resultado.aviso ?? (rascunho.nova ? "Ela nasce oculta: clique em Mostrar quando estiver pronta." : rascunho.nome)
+      description: resultado.aviso ?? (rascunho.nova ? "Ela já vale no Vibe e nasce oculta no site: clique em Mostrar no site quando estiver pronta." : rascunho.nome)
     });
   }
 
   return (
     <div className="space-y-6 pb-20" data-categorias-site>
       <PageHeader
-        title="Categorias do site"
-        subtitle="Categorias dos produtos, no Vibe e no site: nome, frase, ordem e capa."
-        context="Produtos / Categorias do site"
+        title="Categorias"
+        subtitle="Categorias dos produtos, no Vibe e no site. Ocultar no site não tira a categoria do Vibe."
+        context="Produtos / Categorias"
         action={
           <button
             type="button"
@@ -235,8 +279,8 @@ export function SiteCategoriasPage() {
       ) : (
         <div className="grid items-start gap-6 xl:grid-cols-[1fr_400px]">
           <section className="rounded-3xl border border-[#d7e5e8] bg-white p-5 shadow-sm">
-            <h2 className="text-lg font-semibold text-slate-950">Ordem no site</h2>
-            <p className="mb-5 mt-1 text-sm text-slate-500">Arraste para ordenar e clique para editar. A ordem, Ocultar e Mostrar valem na hora.</p>
+            <h2 className="text-lg font-semibold text-slate-950">Categorias, na ordem</h2>
+            <p className="mb-5 mt-1 text-sm text-slate-500">Arraste para ordenar e clique para editar. Ordem, ocultar, mostrar e excluir valem na hora.</p>
             <ol className="space-y-3" data-lista-categorias>
               {categorias.map((categoria, indice) => (
                 <li
@@ -275,12 +319,17 @@ export function SiteCategoriasPage() {
                   <button type="button" onClick={() => pedirAbertura(categoria)} className="min-w-0 flex-1 text-left">
                     <span className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold text-slate-950">{categoria.nome}</span>
-                      <StatusBadge status={categoria.visivel ? "VISÍVEL" : "OCULTA"} tone={categoria.visivel ? "success" : "neutral"} />
+                      <StatusBadge
+                        status={ehInterna(categoria) ? "SÓ NO VIBE" : categoria.visivel ? "VISÍVEL NO SITE" : "OCULTA NO SITE"}
+                        tone={ehInterna(categoria) ? "info" : categoria.visivel ? "success" : "neutral"}
+                      />
                     </span>
                     <span className="block truncate text-sm text-slate-600">{categoria.frase}</span>
                     <span className="block text-xs text-slate-500">
-                      /{categoria.slug} · {contarProdutos(categoria.totalDeProdutos)} ·{" "}
-                      {categoria.capa ? "capa própria" : categoria.capaSugerida ? "capa do produto" : "sem capa"}
+                      {categoria.noVibe} no Vibe · {categoria.noSite} no site
+                      {ehInterna(categoria)
+                        ? ""
+                        : ` · /${categoria.slug} · ${categoria.capa ? "capa própria" : categoria.capaSugerida ? "capa do produto" : "sem capa"}`}
                     </span>
                   </button>
                   <span className="flex w-full shrink-0 justify-end gap-2 sm:w-auto">
@@ -297,16 +346,23 @@ export function SiteCategoriasPage() {
                     >
                       <ArrowDown className="h-4 w-4" />
                     </button>
-                    <button
-                      type="button"
-                      title={categoria.visivel ? "Ocultar" : "Mostrar"}
-                      aria-label={`${categoria.visivel ? "Ocultar" : "Mostrar"} ${categoria.nome}`}
-                      disabled={gravando}
-                      onClick={() => void alternarVisivel(categoria)}
-                      className={botaoIcone}
-                    >
-                      {categoria.visivel ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
+                    {ehInterna(categoria) ? null : (
+                      <>
+                        <button
+                          type="button"
+                          title={categoria.visivel ? "Ocultar no site" : "Mostrar no site"}
+                          aria-label={`${categoria.visivel ? "Ocultar no site" : "Mostrar no site"}: ${categoria.nome}`}
+                          disabled={gravando}
+                          onClick={() => void alternarVisivel(categoria)}
+                          className={botaoIcone}
+                        >
+                          {categoria.visivel ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                        </button>
+                        <button type="button" title="Excluir" aria-label={`Excluir ${categoria.nome}`} disabled={gravando} onClick={() => pedirExclusao(categoria)} className={botaoIcone}>
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </>
+                    )}
                   </span>
                 </li>
               ))}
@@ -334,7 +390,7 @@ export function SiteCategoriasPage() {
                   <input
                     value={rascunho.nome}
                     maxLength={NOME_MAXIMO}
-                    disabled={gravando}
+                    disabled={gravando || ehInterna(rascunho)}
                     onChange={(evento) => {
                       const nome = evento.target.value;
                       const acompanha = rascunho.nova && rascunho.slug === gerarSlug(rascunho.nome);
@@ -342,11 +398,13 @@ export function SiteCategoriasPage() {
                     }}
                     className={campo}
                   />
-                  <Ajuda>É a categoria do cadastro: mudar aqui muda em todos os produtos dela.</Ajuda>
+                  <Ajuda>
+                    {ehInterna(rascunho) ? "O nome desta categoria não muda: ela é de uso interno." : "É a categoria do cadastro: mudar aqui muda em todos os produtos dela."}
+                  </Ajuda>
                 </Campo>
                 <Campo rotulo="Frase curta *">
                   <input value={rascunho.frase} maxLength={FRASE_MAXIMA} disabled={gravando} onChange={(evento) => mudar({ frase: evento.target.value })} className={campo} />
-                  <Ajuda>Aparece no menu e na Loja.</Ajuda>
+                  <Ajuda>{ehInterna(rascunho) ? "Só no Vibe: não aparece no site." : "Aparece no menu e na Loja do site."}</Ajuda>
                 </Campo>
                 <Campo rotulo="Endereço (slug) *">
                   <input value={rascunho.slug} disabled={!rascunho.nova || gravando} onChange={(evento) => mudar({ slug: evento.target.value })} className={campo} />
@@ -355,6 +413,7 @@ export function SiteCategoriasPage() {
                   </Ajuda>
                 </Campo>
 
+                {ehInterna(rascunho) ? null : (
                 <div className="space-y-4 rounded-3xl border border-slate-200 bg-slate-50 p-4">
                   <p className="text-sm font-semibold text-slate-950">Capa</p>
                   <input
@@ -409,6 +468,7 @@ export function SiteCategoriasPage() {
                   </div>
                   <p className="text-xs text-slate-500">JPG, PNG ou WEBP, até {TAMANHO_MAXIMO_FOTO_MB} MB. A capa só vai para o site ao salvar.</p>
                 </div>
+                )}
 
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="text-sm font-semibold text-slate-700">{pendente ? "Alterações não salvas" : rascunho.nova ? "Ainda não cadastrada" : "Salvo"}</p>
@@ -421,6 +481,21 @@ export function SiteCategoriasPage() {
           </section>
         </div>
       )}
+
+      {exclusaoPedida ? (
+        <ConfirmarAcaoModal
+          titulo={exclusaoPedida.noVibe ? "Categoria com produtos não é excluída" : "Excluir categoria"}
+          descricao={
+            exclusaoPedida.noVibe
+              ? `${exclusaoPedida.nome} tem ${contarProdutos(exclusaoPedida.noVibe)} no Vibe. Você pode ocultá-la no site: no Vibe nada muda.`
+              : `${exclusaoPedida.nome} não tem produtos. Excluir não pode ser desfeito.`
+          }
+          rotuloConfirmar={exclusaoPedida.noVibe ? "Ocultar no site" : "Excluir"}
+          salvando={gravando}
+          onConfirmar={() => void confirmarExclusao()}
+          onClose={() => setExclusaoPedida(null)}
+        />
+      ) : null}
 
       {trocaPedida ? (
         <ConfirmarAcaoModal

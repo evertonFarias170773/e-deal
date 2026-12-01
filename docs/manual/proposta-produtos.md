@@ -1,6 +1,6 @@
 # Proposta: aba Orçamento (produtos)
 
-> **Última revisão:** 01/12/2026 (etiqueta **Cordões e Tirantes** no lugar de Cordão Credencial). 15/11/2026 (proposta com desconto da gerência trava itens, quantidades, preços e frete para quem não tem a permissão de desconto). 10/11/2026 (motivo real quando a exclusão é recusada)
+> **Última revisão:** 01/12/2026 (etiqueta **Cordões e Tirantes** no lugar de Cordão Credencial; ela mostra o nome atual da categoria e traz só os produtos dela). 15/11/2026 (proposta com desconto da gerência trava itens, quantidades, preços e frete para quem não tem a permissão de desconto). 10/11/2026 (motivo real quando a exclusão é recusada)
 > **Caminho no menu:** Pedidos → abrir um pedido → aba **Orçamento**
 > **Endereço:** `/orcamentos/<número>/editar?tab=produtos` (em proposta nova, `/orcamentos/novo`)
 

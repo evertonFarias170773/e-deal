@@ -3,15 +3,15 @@
  * capa em `e-deal/site/categorias/<slug>/`.
  *
  * Leitura com erro LANCA. Gravacao confere as linhas devolvidas, porque o RLS
- * recusa UPDATE sem dar erro (0 linhas). Nao ha exclusao: categoria so e
- * ocultada (o banco tambem recusa apagar).
+ * recusa UPDATE e DELETE sem dar erro (0 linhas). So se exclui categoria sem
+ * produto, e nunca a ADM; o banco recusa o resto.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import {
-  CATEGORIA_INTERNA,
   caminhoDaCapa,
   capaSugerida,
+  limparNome,
   ordensAlteradas,
   type CategoriaDoSite,
   type ImagemDaCapa,
@@ -79,19 +79,21 @@ function exigirCliente(client?: SupabaseClient | null): SupabaseClient {
 
 export async function carregarCategoriasDoSite(client?: SupabaseClient): Promise<CategoriaDoSite[]> {
   const banco = exigirCliente(client);
-  const [categorias, produtos] = await Promise.all([
-    banco.from("site_categorias").select(COLUNAS).neq("slug", CATEGORIA_INTERNA).order("ordem").order("slug"),
+  const [categorias, produtos, cadastro] = await Promise.all([
+    banco.from("site_categorias").select(COLUNAS).order("ordem").order("slug"),
     banco
       .from("site_produtos")
       // A chave vai pelo nome: a tabela de relacionados tambem liga as duas.
       .select(
         "id_produto, destaque, ordem, visivel_site, produtos!site_produtos_id_produto_fkey(ativo, categoria), site_produtos_fotos(id, caminho, ordem, created_at, foco_x, foco_y, zoom)"
-      )
+      ),
+    banco.from("produtos").select("categoria")
   ]);
-  const erro = categorias.error ?? produtos.error;
+  const erro = categorias.error ?? produtos.error ?? cadastro.error;
   if (erro) throw new Error(erro.message || "Não foi possível ler as categorias do site.");
 
   const lidos = ((produtos.data ?? []) as unknown as LinhaProduto[]).map(produtoDaLinha);
+  const doVibe = (cadastro.data ?? []) as { categoria: string | null }[];
   return ((categorias.data ?? []) as LinhaCategoria[]).map((linha) => ({
     slug: linha.slug,
     nome: linha.nome,
@@ -102,7 +104,8 @@ export async function carregarCategoriasDoSite(client?: SupabaseClient): Promise
       ? { caminho: linha.capa, focoX: Number(linha.capa_foco_x), focoY: Number(linha.capa_foco_y), zoom: Number(linha.capa_zoom) }
       : null,
     capaSugerida: capaSugerida(linha.nome, lidos),
-    totalDeProdutos: lidos.filter((produto) => produto.categoria === linha.nome).length
+    noVibe: doVibe.filter((produto) => produto.categoria === linha.nome).length,
+    noSite: linha.visivel ? lidos.filter((produto) => produto.noAr && produto.categoria === linha.nome).length : 0
   }));
 }
 
@@ -158,7 +161,7 @@ export async function salvarCategoriaDoSite(
 
   const quadro = capa ? dados.enquadramento : { focoX: 50, focoY: 50, zoom: 1 };
   const campos = {
-    nome: dados.nome.trim(),
+    nome: limparNome(dados.nome),
     frase: dados.frase.trim(),
     capa,
     capa_foco_x: quadro.focoX,
@@ -172,7 +175,7 @@ export async function salvarCategoriaDoSite(
   if (error || !data?.length) {
     if (enviada) await banco.storage.from(BUCKET).remove([enviada]);
     if (error?.code === "23505") {
-      const campo = error.message.includes("site_categorias_nome_key") ? "Este nome" : "Este endereço (slug)";
+      const campo = error.message.includes("site_categorias_nome") ? "Este nome" : "Este endereço (slug)";
       return { ok: false, mensagem: `${campo} já é de outra categoria.` };
     }
     return { ok: false, mensagem: error?.message ?? NAO_GRAVOU };
@@ -182,6 +185,26 @@ export async function salvarCategoriaDoSite(
   if (antiga && antiga !== capa) {
     const { error: erroArquivo } = await banco.storage.from(BUCKET).remove([antiga]);
     if (erroArquivo) return { ok: true, aviso: "A categoria foi salva, mas o arquivo da capa antiga continua guardado." };
+  }
+  return { ok: true };
+}
+
+/** Exclui a categoria sem produto e a capa dela. O banco recusa com produto ligado. */
+export async function excluirCategoria(
+  categoria: Pick<CategoriaDoSite, "slug" | "capa">,
+  client?: SupabaseClient
+): Promise<Gravacao & { aviso?: string }> {
+  const banco = client ?? getSupabaseClient();
+  if (!banco) return { ok: false, mensagem: SEM_CLIENTE };
+  const { data, error } = await banco.from("site_categorias").delete().eq("slug", categoria.slug).select("slug");
+  if (error) {
+    // 23503: produto ligado, ou dado antigo de anuncio (site_produtos.categoria_site) que ainda aponta para ela.
+    return { ok: false, mensagem: error.code === "23503" ? "Ainda há produto ou anúncio do site ligado a esta categoria." : error.message };
+  }
+  if (!data?.length) return { ok: false, mensagem: "O banco não excluiu: há produto nesta categoria ou o seu perfil não pode editar." };
+  if (categoria.capa) {
+    const arquivo = await banco.storage.from(BUCKET).remove([categoria.capa.caminho]);
+    if (arquivo.error) return { ok: true, aviso: "A categoria foi excluída, mas o arquivo da capa continua guardado." };
   }
   return { ok: true };
 }

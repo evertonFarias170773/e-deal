@@ -1,6 +1,6 @@
 # Produtos: catálogo e cadastro de produto
 
-> **Última revisão:** 01/12/2026 (uma lista só de categorias: a do cadastro é a do site, e a aba **Site** só a mostra; **Variáveis que mudam o preço** usa as opções do produto; a lista e a busca mostram todos os produtos; campo **Nome na nota fiscal** na seção **Dados fiscais**; vazio, ele mostra em cinza o nome do produto)
+> **Última revisão:** 01/12/2026 (a tela **Categorias do site** passou a se chamar **Categorias**; uma lista só de categorias: a do cadastro é a do site, e a aba **Site** só a mostra; **Variáveis que mudam o preço** usa as opções do produto; a lista e a busca mostram todos os produtos; campo **Nome na nota fiscal** na seção **Dados fiscais**; vazio, ele mostra em cinza o nome do produto)
 > **Caminho no menu:** Produtos → Catálogo
 > **Endereço:** `/produtos` (lista), `/produtos/<número>` (ficha), `/produtos/<número>/editar` (edição), `/produtos/novo` (novo)
 
@@ -126,7 +126,7 @@
 - A lista e a busca mostram todos os produtos, ativos e inativos, em ordem de código.
 - Foto: JPG, PNG ou WEBP.
 - **Campos do boletim** valem para pedidos novos.
-- A **Categoria** é escolhida na aba **Cadastro** e é obrigatória. A lista vem de **Produtos** → **Categorias do site**, inclusive as ocultas, mais a ADM, que é só do Vibe.
+- A **Categoria** é escolhida na aba **Cadastro** e é obrigatória. A lista vem de **Produtos** → **Categorias**, inclusive as ocultas no site e a ADM, que é só do Vibe.
 - No site aparece só o produto ativo no cadastro, de categoria visível e com **Visível no site: Sim**. O mesmo vale para os relacionados.
 - A conta do site é a do orçamento: quantidade × (preço + extras das variações) + valor fixo, com a quantidade mínima. O site não mostra custo, dados fiscais nem preço especial de cliente.
 - Variáveis do site são as opções que o orçamento oferece para o produto, com o mesmo nome, preço e peso. Mudou nas variações, muda no site. Se o grupo é obrigatório ou marca mais de um, vale igual no site.
@@ -168,7 +168,7 @@
 
 ## Veja também
 
-- [Produtos: categorias do site](produtos-categorias-site.md)
+- [Produtos: categorias](produtos-categorias-site.md)
 - [Proposta: aba Orçamento (produtos)](proposta-produtos.md)
 - [Maestro: perguntar ao assistente](maestro.md)
 

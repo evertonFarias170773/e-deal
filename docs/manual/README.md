@@ -43,7 +43,7 @@ Cada ficha cobre uma tela ou um fluxo e segue sempre o mesmo formato ([_MODELO.m
 ### Produtos
 
 - [Produtos: catálogo e cadastro de produto](produtos-catalogo.md)
-- [Produtos: categorias do site](produtos-categorias-site.md)
+- [Produtos: categorias](produtos-categorias-site.md)
 
 ### Financeiro
 

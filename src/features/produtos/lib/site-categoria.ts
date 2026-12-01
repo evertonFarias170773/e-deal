@@ -1,14 +1,15 @@
 /**
- * REGRAS DA TELA "CATEGORIAS DO SITE" (30/11/2026). Puras, sem banco.
+ * REGRAS DA TELA "CATEGORIAS" (30/11/2026). Puras, sem banco.
  *
- * Desde 01/12/2026 e a lista unica: `produtos.categoria` aponta para o NOME.
+ * Desde 01/12/2026 e a lista unica: `produtos.categoria` aponta para o NOME, que
+ * pode mudar. Regra no codigo usa o SLUG, nunca o nome.
  * As categorias vivem em `site_categorias`; o site le como anon por
  * `site_categorias()`. O slug e a chave: nao muda depois de criado, porque e o
  * endereco da pagina e a pasta da capa.
  */
 import { gerarSlug, slugValido, type Enquadramento } from "@/features/produtos/lib/site-produto";
 
-/** So no Vibe: fica fora desta tela, e o banco nao deixa renomear nem mostrar. */
+/** So no Vibe: o banco nao deixa renomear, mostrar no site nem excluir. */
 export const CATEGORIA_INTERNA = "adm";
 export const NOME_MAXIMO = 60;
 export const FRASE_MAXIMA = 120;
@@ -27,7 +28,10 @@ export type CategoriaDoSite = {
   capa: ImagemDaCapa | null;
   /** O que o site mostra sem capa propria; `null` = nenhum produto com foto. */
   capaSugerida: ImagemDaCapa | null;
-  totalDeProdutos: number;
+  /** Todos os produtos da categoria, inclusive inativos. */
+  noVibe: number;
+  /** Os que o site mostra hoje: zero com a categoria oculta. */
+  noSite: number;
 };
 
 export type ProdutoNaCategoria = {
@@ -48,6 +52,22 @@ export function capaSugerida(nome: string, produtos: readonly ProdutoNaCategoria
     .filter((produto) => produto.categoria === nome && produto.noAr && produto.fotos.length)
     .sort((a, b) => Number(b.destaque) - Number(a.destaque) || a.ordem - b.ordem || a.idProduto - b.idProduto);
   return candidatos[0]?.fotos[0] ?? null;
+}
+
+/** Nome como vai ser gravado: sem espaco sobrando. */
+export const limparNome = (nome: string) => nome.trim().replace(/\s+/g, " ");
+
+/** Mesma comparacao do indice `site_categorias_nome_unico`. */
+const chaveDoNome = (nome: string) => limparNome(nome).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Outra categoria com o mesmo nome, sem diferenciar maiuscula, acento e espaco. */
+export function nomeRepetido<T extends { slug: string; nome: string }>(nome: string, slug: string | null, categorias: readonly T[]): T | undefined {
+  return categorias.find((categoria) => categoria.slug !== slug && chaveDoNome(categoria.nome) === chaveDoNome(nome));
+}
+
+/** Nome atual da categoria do slug. Sem a lista, o nome de quando a regra foi escrita. */
+export function nomeDaCategoria(slug: string, categorias: readonly { slug: string; nome: string }[], reserva: string): string {
+  return categorias.find((categoria) => categoria.slug === slug)?.nome ?? reserva;
 }
 
 export function errosDaCategoria({ slug, nome, frase }: { slug: string; nome: string; frase: string }): string[] {

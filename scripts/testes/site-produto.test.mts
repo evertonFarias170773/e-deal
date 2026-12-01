@@ -22,11 +22,12 @@ import {
   excluirFotoDoSite,
   salvarSiteDoProduto
 } from "../../src/features/produtos/services/produto-site.service.ts";
-import { caminhoDaCapa, capaSugerida, errosDaCategoria, ordensAlteradas } from "../../src/features/produtos/lib/site-categoria.ts";
+import { caminhoDaCapa, capaSugerida, errosDaCategoria, limparNome, nomeDaCategoria, nomeRepetido, ordensAlteradas } from "../../src/features/produtos/lib/site-categoria.ts";
 import { alternarOpcao, caminhoDaFotoDaVariavel, errosDasVariaveis, moverOpcao } from "../../src/features/produtos/lib/site-variaveis.ts";
 import { carregarVariaveisDoSite, salvarVariaveisDoSite } from "../../src/features/produtos/services/site-variaveis.service.ts";
 import {
   carregarCategoriasDoSite,
+  excluirCategoria,
   mudarVisibilidadeDaCategoria,
   salvarCategoriaDoSite,
   salvarOrdemDasCategorias
@@ -134,11 +135,26 @@ checar("so grava a ordem de quem mudou", ordensAlteradas([{ slug: "a", ordem: 1 
 checar("capa so na pasta da categoria", caminhoDaCapa("fichas", "../../Cápa.PNG", 7), "site/categorias/fichas/7-capa.png");
 
 const linhaCategoria = { slug: "fichas", nome: "Tickets", frase: "f", ordem: 1, visivel: true, capa: null, capa_foco_x: "50.00", capa_foco_y: "50.00", capa_zoom: "1.00" };
-const lidasCategorias = await carregarCategoriasDoSite(clienteFalso((p) => (p.tabela === "site_categorias" ? { data: [linhaCategoria] } : { data: [
+const lidasCategorias = await carregarCategoriasDoSite(clienteFalso((p) => (p.tabela === "site_categorias" ? { data: [linhaCategoria, { ...linhaCategoria, slug: "oculta", visivel: false }] } : p.tabela === "produtos" ? { data: [{ categoria: "Tickets" }, { categoria: "Tickets" }, { categoria: "Outra" }] } : { data: [
   { id_produto: 501, destaque: true, ordem: 0, visivel_site: true, produtos: { ativo: true, categoria: "Tickets" }, site_produtos_fotos: [
     { id: "2", caminho: "segunda", ordem: 1, created_at: "a", foco_x: 1, foco_y: 2, zoom: 1 }, { id: "1", caminho: "primeira", ordem: 0, created_at: "b", foco_x: "10", foco_y: 2, zoom: 1 }] }
 ] })).client);
-checar("leitura das categorias", lidasCategorias, [{ slug: "fichas", nome: "Tickets", frase: "f", ordem: 1, visivel: true, capa: null, capaSugerida: { caminho: "primeira", focoX: 10, focoY: 2, zoom: 1 }, totalDeProdutos: 1 }]);
+checar("leitura das categorias", lidasCategorias.slice(0, 1), [{ slug: "fichas", nome: "Tickets", frase: "f", ordem: 1, visivel: true, capa: null, capaSugerida: { caminho: "primeira", focoX: 10, focoY: 2, zoom: 1 }, noVibe: 2, noSite: 1 }]);
+checar("oculta: conta no Vibe e zero no site", [lidasCategorias[1].noVibe, lidasCategorias[1].noSite], [2, 0]);
+for (const tabela of ["site_categorias", "produtos"]) {
+  let lancouLista = false;
+  try { await carregarCategoriasDoSite(clienteFalso((p) => (p.tabela === tabela ? { error: { message: "x" } } : { data: [] })).client); } catch { lancouLista = true; }
+  checar(`leitura das categorias com erro lanca: ${tabela}`, lancouLista, true);
+}
+const lista = [{ slug: "pulseiras", nome: "Pulseiras" }, { slug: "acessorios", nome: "Acessórios" }];
+checar("nome repetido: maiuscula, acento e espaco", ["pulseiras ", " PULSEIRAS", "acessorios", "Pulseira"].map((n) => nomeRepetido(n, null, lista)?.slug ?? null), ["pulseiras", "pulseiras", "acessorios", null]);
+checar("a propria categoria nao e repetida", nomeRepetido("PULSEIRAS", "pulseiras", lista), undefined);
+checar("nome sem espaco sobrando", limparNome("  Copos   e  Canecas "), "Copos e Canecas");
+checar("regra pelo slug segue o nome novo; sem lista usa a reserva", [nomeDaCategoria("pulseiras", [{ slug: "pulseiras", nome: "Fitas" }], "Pulseiras"), nomeDaCategoria("pulseiras", [], "Pulseiras")], ["Fitas", "Pulseiras"]);
+const apaga = clienteFalso(() => ({ data: [{ slug: "copos" }] }));
+checar("exclui a categoria e so depois a capa", [await excluirCategoria({ slug: "copos", capa: capaDe("site/categorias/copos/a.jpg") }, apaga.client), apaga.pedidos.map((p) => p.acao)], [{ ok: true }, ["delete", "remove"]]);
+const apagaRecusa = clienteFalso(() => ({ data: [] }));
+checar("exclusao recusada: nao apaga a capa", [(await excluirCategoria({ slug: "copos", capa: capaDe("x") }, apagaRecusa.client)).ok, apagaRecusa.pedidos.map((p) => p.acao)], [false, ["delete"]]);
 let lancouCategorias = false;
 try { await carregarCategoriasDoSite(clienteFalso((p) => (p.tabela === "site_produtos" ? { error: { message: "x" } } : { data: [] })).client); } catch { lancouCategorias = true; }
 checar("leitura das categorias com erro lanca", lancouCategorias, true);
@@ -155,7 +171,7 @@ checar("nova nasce oculta, no fim e sem capa", criaCategoria.pedidos.map((p) => 
 const retira = clienteFalso(() => ({ data: [{ slug: "fichas" }] }));
 await salvarCategoriaDoSite({ ...paraSalvar, arquivo: null, retirarCapa: true }, false, retira.client);
 checar("usar foto do produto: capa vazia e arquivo apagado", [(retira.pedidos[0].valor as { capa: unknown }).capa, retira.pedidos.map((p) => p.acao)], [null, ["update", "remove"]]);
-checar("nome de categoria repetido", await salvarCategoriaDoSite({ ...paraSalvar, arquivo: null }, false, clienteFalso(() => ({ error: { message: "duplicate key value violates unique constraint \"site_categorias_nome_key\"", code: "23505" } })).client), { ok: false, mensagem: "Este nome já é de outra categoria." });
+checar("nome de categoria repetido", await salvarCategoriaDoSite({ ...paraSalvar, arquivo: null }, false, clienteFalso(() => ({ error: { message: "duplicate key value violates unique constraint \"site_categorias_nome_unico\"", code: "23505" } })).client), { ok: false, mensagem: "Este nome já é de outra categoria." });
 checar("slug de categoria repetido", await salvarCategoriaDoSite({ ...paraSalvar, arquivo: null }, true, clienteFalso(() => ({ error: { message: "dup", code: "23505" } })).client), { ok: false, mensagem: "Este endereço (slug) já é de outra categoria." });
 const ordemGravada = clienteFalso(() => ({ data: [{ slug: "x" }] }));
 await salvarOrdemDasCategorias([{ slug: "b", ordem: 2 }, { slug: "a", ordem: 1 }, { slug: "c", ordem: 3 }], ordemGravada.client);

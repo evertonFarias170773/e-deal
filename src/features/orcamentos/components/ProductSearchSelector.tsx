@@ -3,6 +3,8 @@ import { Search, X, Package, Loader2 } from "lucide-react";
 import type { Produto } from "@/features/produtos/types";
 import type { PropostaItem } from "@/features/orcamentos/types";
 import { formatCurrency } from "@/lib/formatters/currency";
+import { nomeDaCategoria } from "@/features/produtos/lib/site-categoria";
+import { listarCategoriasDoSite, type OpcaoDeCategoria } from "@/features/produtos/services/site-categorias.service";
 
 type ProductSearchSelectorProps = {
   produtos: Produto[];
@@ -13,10 +15,13 @@ type ProductSearchSelectorProps = {
   idCliente?: number | null;
 };
 
+/** Etiqueta pelo SLUG (01/12/2026): o nome da categoria pode mudar na tela Categorias. */
+const TAG_CORDOES = "cordoes";
+
 const allowedCategories = [
   "Ingressos de segurança",
   "Pulseiras",
-  "Cordões e Tirantes",
+  TAG_CORDOES,
   "Cartão PVC",
   "Credencial"
 ];
@@ -52,7 +57,7 @@ const TAG_STYLES: Record<string, { active: string; inactive: string }> = {
     inactive: "border-emerald-100 bg-emerald-50/60 text-emerald-700 hover:bg-emerald-100/80 hover:border-emerald-200",
     active: "border-emerald-400 bg-emerald-100 text-emerald-900 shadow-sm ring-2 ring-emerald-200/50"
   },
-  "Cordões e Tirantes": {
+  [TAG_CORDOES]: {
     inactive: "border-amber-100 bg-amber-50/60 text-amber-700 hover:bg-amber-100/80 hover:border-amber-200",
     active: "border-amber-400 bg-amber-100 text-amber-900 shadow-sm ring-2 ring-amber-200/50"
   },
@@ -100,6 +105,17 @@ export function ProductSearchSelector({
   // "Credencial" e "Dseg" usam regra exclusiva (PRESETS_POR_NOME); demais presets operam via searchQuery normal.
   const [activePreset, setActivePreset] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(false);
+  const [categorias, setCategorias] = useState<OpcaoDeCategoria[]>([]);
+  const nomeCordoes = nomeDaCategoria(TAG_CORDOES, categorias, "Cordões e Tirantes");
+
+  useEffect(() => {
+    let ativo = true;
+    // Sem a lista, a etiqueta usa o nome de reserva.
+    listarCategoriasDoSite().then((lidas) => { if (ativo) setCategorias(lidas); }, () => undefined);
+    return () => {
+      ativo = false;
+    };
+  }, []);
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -123,6 +139,10 @@ export function ProductSearchSelector({
       });
     }
 
+    if (activePreset === TAG_CORDOES && !searchQuery) {
+      return produtos.filter((p) => p.ativo && p.categoria === nomeCordoes);
+    }
+
     // Busca textual ampla (digitada pelo usuário ou vinda de outro preset)
     const q = normalize(searchQuery).trim();
     if (!q) {
@@ -138,7 +158,7 @@ export function ProductSearchSelector({
       const matchesCategory = correctedCat && (correctedCat.includes(q) || q.includes(correctedCat));
       return matchesName || matchesCode || matchesApelidos || matchesCategory;
     });
-  }, [produtos, searchQuery, activePreset]);
+  }, [produtos, searchQuery, activePreset, nomeCordoes]);
 
   const handleSelectProduct = (product: Produto) => {
     // Produto repetido é permitido: quem decide entre atualizar a linha
@@ -150,7 +170,7 @@ export function ProductSearchSelector({
   };
 
   const handleTagClick = (tagLabel: string) => {
-    if (PRESETS_POR_NOME[tagLabel]) {
+    if (PRESETS_POR_NOME[tagLabel] || tagLabel === TAG_CORDOES) {
       // Preset com critério exclusivo: limpa o texto e ativa apenas o preset
       setSearchQuery("");
       setActivePreset(tagLabel);
@@ -176,7 +196,7 @@ export function ProductSearchSelector({
       <div className="flex flex-wrap gap-2">
         {tags.map((cat) => {
           let isTagActive = false;
-          if (PRESETS_POR_NOME[cat]) {
+          if (PRESETS_POR_NOME[cat] || cat === TAG_CORDOES) {
             // Ativo apenas quando o preset exclusivo está selecionado
             isTagActive = activePreset === cat;
           } else {
@@ -199,7 +219,7 @@ export function ProductSearchSelector({
                 isTagActive ? style.active : style.inactive
               }`}
             >
-              {cat}
+              {cat === TAG_CORDOES ? nomeCordoes : cat}
             </button>
           );
         })}
