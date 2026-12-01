@@ -23,7 +23,7 @@ import {
   salvarSiteDoProduto
 } from "../../src/features/produtos/services/produto-site.service.ts";
 import { caminhoDaCapa, capaSugerida, errosDaCategoria, ordensAlteradas } from "../../src/features/produtos/lib/site-categoria.ts";
-import { caminhoDaFotoDaVariavel, errosDasVariaveis, lerAcrescimo, novaVariavel } from "../../src/features/produtos/lib/site-variaveis.ts";
+import { alternarOpcao, caminhoDaFotoDaVariavel, errosDasVariaveis, moverOpcao } from "../../src/features/produtos/lib/site-variaveis.ts";
 import { carregarVariaveisDoSite, salvarVariaveisDoSite } from "../../src/features/produtos/services/site-variaveis.service.ts";
 import {
   carregarCategoriasDoSite,
@@ -77,15 +77,10 @@ function clienteFalso(responder: (pedido: { tabela: string; acao: string }) => R
       const pedido: { tabela: string; acao: string; valor?: unknown } = { tabela, acao: "select" };
       pedidos.push(pedido);
       const q: Record<string, unknown> = {};
-      for (const m of ["select", "eq", "order", "not", "single", "maybeSingle"]) q[m] = () => q;
+      for (const m of ["select", "eq", "in", "order", "not", "single", "maybeSingle"]) q[m] = () => q;
       for (const m of ["upsert", "update", "insert", "delete"]) q[m] = (valor: unknown) => { pedido.acao = m; pedido.valor = valor; return q; };
       q.then = (ok: (r: Resposta) => unknown) => Promise.resolve({ data: null, error: null, ...responder(pedido) }).then(ok);
       return q;
-    },
-    rpc(nome: string, valor: unknown) {
-      const pedido = { tabela: nome, acao: "rpc", valor };
-      pedidos.push(pedido);
-      return Promise.resolve({ data: null, error: null, ...responder(pedido) });
     },
     storage: {
       from: (bucket: string) => ({
@@ -166,40 +161,51 @@ checar("ordem: duas gravacoes", ordemGravada.pedidos.length, 2);
 checar("ocultar recusado nao e sucesso", (await mudarVisibilidadeDaCategoria("fichas", false, clienteFalso(() => ({ data: [] })).client)).ok, false);
 
 // Variaveis do site
-checar("acrescimo", ["", "0", "1,2", "R$ 0,65", "1.234,5", "-1", "abc", "0,00005"].map(lerAcrescimo), [0, 0, 1.2, 0.65, 1234.5, null, null, 0.0001]);
-const valorDe = (id: string, nome: string, acrescimo = "0", foto: string | null = null, arquivo: File | null = null) => ({ id, nome, acrescimo, foto, arquivo });
-const mosquete = { id: "m", nome: " Mosquete ", valores: [valorDe("p", "Plástico"), valorDe("t", "Metal", "0,60")] };
-checar("variaveis validas", errosDasVariaveis({ tem: true, lista: [mosquete] }), []);
-checar("nao: nada a conferir", errosDasVariaveis({ tem: false, lista: [novaVariavel()] }), []);
-checar("sim sem variavel", errosDasVariaveis({ tem: true, lista: [] }).length, 1);
-checar("nome, valor e acrescimo invalidos", errosDasVariaveis({ tem: true, lista: [{ id: "a", nome: "", valores: [valorDe("1", "", "x")] }, { id: "b", nome: "B", valores: [] }] }).length, 4);
-checar("nomes repetidos", errosDasVariaveis({ tem: true, lista: [{ ...mosquete, valores: [valorDe("1", "Metal"), valorDe("2", "metal ")] }, { ...mosquete, nome: "mosquete" }] }).length, 2);
-checar("foto da variavel na pasta certa", caminhoDaFotoDaVariavel(3011, "9c1e-a", "image/png", 7), "produtos/3011/site/variaveis/9c1e-a-7.png");
+const no = (idOpcao: number, foto: string | null = null, arquivo: File | null = null) => ({ idOpcao, foto, arquivo });
+const op = (id: number, extra = 0) => ({ id, nome: String(id), extra, pesoG: 0 });
+const acab = { idVariacao: 20, nome: "Acabamento", obrigatorio: true, multiplo: false, opcoes: [op(63, 1.2), op(65, 0.6)] };
+const acess = { idVariacao: 19, nome: "Acessórios", obrigatorio: false, multiplo: true, opcoes: [op(56)] };
+checar("variaveis validas", errosDasVariaveis({ tem: true, lista: [no(63)] }, [acess, acab]), []);
+checar("nao: nada a conferir", errosDasVariaveis({ tem: false, lista: [] }, [acab]), []);
+checar("sim sem opcao", errosDasVariaveis({ tem: true, lista: [] }, [acab]).length, 1);
+checar("so opcao fora do orcamento", errosDasVariaveis({ tem: true, lista: [no(999)] }, [acess]).length, 1);
+checar("grupo obrigatorio sem opcao", errosDasVariaveis({ tem: true, lista: [no(56)] }, [acess, acab]), ["Acabamento é obrigatório: marque ao menos uma opção para o site."]);
+checar("marcar e desmarcar", [alternarOpcao([no(63)], 65).map((x) => x.idOpcao), alternarOpcao([no(63), no(65)], 63).map((x) => x.idOpcao)], [[63, 65], [65]]);
+checar("ordem so dentro do grupo", [moverOpcao([no(63), no(56), no(65)], acab, 65, -1), moverOpcao([no(63), no(65)], acab, 63, -1)].map((l) => l.map((x) => x.idOpcao)), [[65, 56, 63], [63, 65]]);
+checar("foto da variavel na pasta certa", caminhoDaFotoDaVariavel(3011, 63, "image/png", 7), "produtos/3011/site/variaveis/63-7.png");
 
 const vazias = { tem: false, lista: [] };
-const salvaVar = clienteFalso(() => ({}));
-const salvas = await salvarVariaveisDoSite(3011, { tem: true, lista: [mosquete] }, vazias, salvaVar.client);
-checar("grava tudo numa chamada", salvaVar.pedidos, [{ tabela: "site_salvar_variaveis", acao: "rpc", valor: { p_id_produto: 3011, p_tem_variaveis: true, p_variaveis: [{ id: "m", nome: "Mosquete", valores: [{ id: "p", nome: "Plástico", acrescimo: 0, foto: null }, { id: "t", nome: "Metal", acrescimo: 0.6, foto: null }] }] } }]);
-checar("devolve o que ficou", salvas.ok && salvas.gravadas.lista[0].valores[1].acrescimo, "0,60");
-const marcaNao = clienteFalso(() => ({}));
-const nao = await salvarVariaveisDoSite(3011, { tem: false, lista: [novaVariavel()] }, { tem: true, lista: [mosquete] }, marcaNao.client);
-checar("nao: so muda o sim/nao e guarda a lista", [marcaNao.pedidos[0].valor, nao.ok && nao.gravadas], [{ p_id_produto: 3011, p_tem_variaveis: false, p_variaveis: null }, { tem: false, lista: [mosquete] }]);
+const marcou = (p: { tabela: string }) => (p.tabela === "site_produtos" ? { data: [{ id_produto: 3011 }] } : {});
+const salvaVar = clienteFalso(marcou);
+const salvas = await salvarVariaveisDoSite(3011, { tem: true, lista: [no(65), no(63)] }, { tem: true, lista: [no(56), no(63)] }, salvaVar.client);
+checar("grava so a referencia, a foto e a ordem; desmarcada sai; depois o Sim", salvaVar.pedidos.map((p) => [p.tabela, p.acao, p.valor ?? null]), [
+  ["site_produtos_variaveis", "upsert", [{ id_produto: 3011, id_tipo_variacao: 65, foto: null, ordem: 1 }, { id_produto: 3011, id_tipo_variacao: 63, foto: null, ordem: 2 }]],
+  ["site_produtos_variaveis", "delete", null],
+  ["site_produtos", "update", { tem_variaveis: true }]
+]);
+checar("devolve o que ficou", salvas, { ok: true, gravadas: { tem: true, lista: [no(65), no(63)] } });
+const marcaNao = clienteFalso(marcou);
+const nao = await salvarVariaveisDoSite(3011, { tem: false, lista: [] }, { tem: true, lista: [no(63)] }, marcaNao.client);
+checar("nao: so muda o sim/nao e guarda a lista", [marcaNao.pedidos.map((p) => [p.tabela, p.valor]), nao.ok && nao.gravadas], [[["site_produtos", { tem_variaveis: false }]], { tem: false, lista: [no(63)] }]);
+checar("sem confirmacao do banco nao e ok", (await salvarVariaveisDoSite(3011, vazias, vazias, clienteFalso(() => ({ data: [] })).client)).ok, false);
 const velha = "produtos/3011/site/variaveis/velha.jpg";
-const comVelha = { tem: true, lista: [{ ...mosquete, valores: [valorDe("p", "Plástico", "0", velha)] }] };
-const comNova = { tem: true, lista: [{ ...mosquete, valores: [valorDe("p", "Plástico", "0", velha, imagem)] }] };
-const trocaFoto = clienteFalso(() => ({}));
+const comVelha = { tem: true, lista: [no(63, velha)] };
+const comNova = { tem: true, lista: [no(63, velha, imagem)] };
+const trocaFoto = clienteFalso(marcou);
 await salvarVariaveisDoSite(3011, comNova, comVelha, trocaFoto.client);
-checar("foto: sobe, grava e so depois apaga a velha", [trocaFoto.pedidos.map((p) => p.acao), trocaFoto.pedidos[2].valor], [["upload", "rpc", "remove"], [velha]]);
-const recusaVar = clienteFalso((p) => (p.acao === "rpc" ? { error: { message: "recusado" } } : {}));
+checar("foto: sobe, grava e so depois apaga a velha", [trocaFoto.pedidos.map((p) => p.acao), trocaFoto.pedidos[3].valor], [["upload", "upsert", "update", "remove"], [velha]]);
+const recusaVar = clienteFalso((p) => (p.acao === "upsert" ? { error: { message: "recusado" } } : {}));
 const negada = await salvarVariaveisDoSite(3011, comNova, comVelha, recusaVar.client);
-checar("recusa: a foto nova volta atras e a velha fica", [negada, recusaVar.pedidos.map((p) => p.acao), JSON.stringify(recusaVar.pedidos[2].valor) === JSON.stringify([recusaVar.pedidos[0].valor])], [{ ok: false, mensagem: "recusado" }, ["upload", "rpc", "remove"], true]);
-checar("leitura das variaveis na ordem", await carregarVariaveisDoSite(3011, clienteFalso((p) => (p.tabela === "site_produtos" ? { data: { tem_variaveis: true } } : { data: [
-  { id: "2", nome: "B", ordem: 2, created_at: "a", site_produtos_variaveis_valores: null },
-  { id: "1", nome: "A", ordem: 1, created_at: "a", site_produtos_variaveis_valores: [{ id: "y", nome: "Y", acrescimo: "1.2000", foto: velha, ordem: 2, created_at: "a" }, { id: "x", nome: "X", acrescimo: 0, foto: null, ordem: 1, created_at: "a" }] }
-] })).client), { tem: true, lista: [{ id: "1", nome: "A", valores: [valorDe("x", "X", "0,00"), valorDe("y", "Y", "1,20", velha)] }, { id: "2", nome: "B", valores: [] }] });
-let lancouVar = false;
-try { await carregarVariaveisDoSite(3011, clienteFalso((p) => (p.tabela === "site_produtos" ? { data: null } : { error: { message: "x" } })).client); } catch { lancouVar = true; }
-checar("leitura das variaveis com erro lanca", lancouVar, true);
+checar("recusa: a foto nova volta atras e a velha fica", [negada, recusaVar.pedidos.map((p) => p.acao), JSON.stringify(recusaVar.pedidos[2].valor) === JSON.stringify([recusaVar.pedidos[0].valor])], [{ ok: false, mensagem: "recusado" }, ["upload", "upsert", "remove"], true]);
+const gruposDoBanco = [
+  { id_variacao: 20, nome: " ", is_obrigatorio: true, is_multiplo: null, variacoes: { nome: "Acabamento", tipos_variacoes: [{ id: 72, variacao: "X", v_extra: 1, peso: 1, is_ativo: false }, { id: 65, variacao: "P", v_extra: 0.6, peso: "2.6", is_ativo: null }, { id: 63, variacao: " M ", v_extra: 1.2, peso: null, is_ativo: true }] } }
+];
+checar("leitura: opcao inativa nao e oferecida e, marcada, fica guardada", await carregarVariaveisDoSite(3011, clienteFalso((p) => ({ data: p.tabela === "site_produtos" ? { tem_variaveis: true } : p.tabela === "site_produtos_variaveis" ? [{ id_tipo_variacao: 72, foto: velha }] : gruposDoBanco })).client), { variaveis: { tem: true, lista: [no(72, velha)] }, grupos: [{ idVariacao: 20, nome: "Acabamento", obrigatorio: true, multiplo: false, opcoes: [{ id: 63, nome: "M", extra: 1.2, pesoG: 0 }, { id: 65, nome: "P", extra: 0.6, pesoG: 2.6 }] }] });
+for (const tabela of ["site_produtos", "site_produtos_variaveis", "produto_variacoes"]) {
+  let lancouVar = false;
+  try { await carregarVariaveisDoSite(3011, clienteFalso((p) => (p.tabela === tabela ? { error: { message: "x" } } : { data: null })).client); } catch { lancouVar = true; }
+  checar(`leitura das variaveis com erro lanca: ${tabela}`, lancouVar, true);
+}
 
 if (falhas) { console.log(`\n${falhas} falha(s)`); process.exit(1); }
 console.log("\ntodos ok");

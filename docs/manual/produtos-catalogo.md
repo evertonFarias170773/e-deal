@@ -1,6 +1,6 @@
 # Produtos: catálogo e cadastro de produto
 
-> **Última revisão:** 01/12/2026 (aba **Site**: **Variáveis que mudam o preço**; a **Categoria do site** lista as categorias cadastradas; a lista e a busca mostram todos os produtos; campo **Nome na nota fiscal** na seção **Dados fiscais**; vazio, ele mostra em cinza o nome do produto)
+> **Última revisão:** 01/12/2026 (aba **Site**: **Variáveis que mudam o preço** usa as opções do produto; a **Categoria do site** lista as categorias cadastradas; a lista e a busca mostram todos os produtos; campo **Nome na nota fiscal** na seção **Dados fiscais**; vazio, ele mostra em cinza o nome do produto)
 > **Caminho no menu:** Produtos → Catálogo
 > **Endereço:** `/produtos` (lista), `/produtos/<número>` (ficha), `/produtos/<número>/editar` (edição), `/produtos/novo` (novo)
 
@@ -45,9 +45,10 @@
 | **Visível no site** | Aba **Site** | Mostra ou esconde o produto no site |
 | **Destaque** | Aba **Site** | Marca o produto como destaque do site |
 | **Sim** / **Não** | Aba **Site**, **Variáveis que mudam o preço** | Diz se o produto tem variáveis no site |
-| **Adicionar variável** / **Excluir variável** | Aba **Site**, **Variáveis que mudam o preço** | Cria ou tira uma variável; grava ao salvar |
-| **Adicionar valor** / **Excluir valor** | Aba **Site**, dentro da variável | Cria ou tira um valor; grava ao salvar |
-| **Subir** / **Descer** (variável ou valor) | Aba **Site**, setas | Muda a ordem no site; grava ao salvar |
+| **Opções do produto** | Aba **Site**, **Variáveis que mudam o preço**, com **Sim** | Abre as opções do produto, por grupo, com preço e peso; marque as que vão para o site |
+| Quadro da foto | Aba **Site**, opção marcada | Envia, troca ou retira a foto da opção; grava ao salvar |
+| **Subir opção** / **Descer opção** | Aba **Site**, setas da opção marcada | Muda a ordem no site, dentro do grupo; grava ao salvar |
+| **Tirar do site** | Aba **Site**, X da opção marcada | Desmarca a opção; a foto dela é apagada ao salvar |
 | **Enviar foto** / **Trocar foto** / **Retirar foto** | Aba **Site**, quadro no começo do valor | Foto opcional do valor; grava ao salvar |
 | **Enviar fotos** | Aba **Site**, **Fotos do site** | Envia uma ou mais fotos na hora |
 | **Tornar principal** | Aba **Site**, estrela na foto | Leva a foto para o primeiro lugar |
@@ -98,13 +99,12 @@
 8. Em **Relacionados**, busque e escolha os produtos.
 9. Ligue **Visível no site** e clique em **Salvar site**.
 
-### Cadastrar variáveis que mudam o preço no site
+### Escolher as variáveis que mudam o preço no site
 
 1. Na aba **Site**, em **Variáveis que mudam o preço**, marque **Sim**.
-2. Dê nome à variável (ex.: Mosquete) e a cada valor (ex.: Plástico, Metal).
-3. Em **+ R$**, ponha o acréscimo por unidade. Vazio vale zero. Embaixo aparece o preço unitário com o acréscimo.
-4. Se quiser, envie a foto do valor no quadro à esquerda.
-5. Ordene com **Subir** e **Descer** e clique em **Salvar site**.
+2. Abra **Opções do produto** e marque as que vão para o site. Nome, preço e peso já vêm das variações do produto.
+3. Se quiser, envie a foto de cada opção no quadro à esquerda.
+4. Ordene com **Subir opção** e **Descer opção** e clique em **Salvar site**.
 
 ### Inativar ou reativar
 
@@ -128,8 +128,10 @@
 - **Campos do boletim** valem para pedidos novos.
 - No site aparece só o produto ativo no cadastro e com **Visível no site: Sim**. O mesmo vale para os relacionados.
 - A conta do site é a do orçamento: quantidade × (preço + extras das variações) + valor fixo, com a quantidade mínima. O site não mostra custo, dados fiscais nem preço especial de cliente.
-- Variáveis do site: o cliente escolhe um valor de cada uma. Preço = quantidade × (preço do site + acréscimos escolhidos) + valor fixo. Com **Não**, o site recebe o produto sem variáveis, e as já salvas ficam guardadas.
-- Com **Sim**, é preciso ao menos uma variável, com nome e ao menos um valor. Não repita nomes. O acréscimo é zero ou maior.
+- Variáveis do site são as opções que o orçamento oferece para o produto, com o mesmo nome, preço e peso. Mudou nas variações, muda no site. Se o grupo é obrigatório ou marca mais de um, vale igual no site.
+- Com **Não**, o site recebe o produto sem variáveis, e as opções já salvas ficam guardadas.
+- Com **Sim**, marque ao menos uma opção, e ao menos uma de cada grupo obrigatório.
+- Opção inativada, ou de grupo tirado do produto, não vai para o site. A marca e a foto ficam guardadas e voltam se ela voltar.
 - Medidas, peso, prazo, valor fixo, quantidade mínima e variações do site vêm do cadastro.
 - Cada produto tem um endereço (slug) só dele, com letras minúsculas sem acento, números e hífen.
 - Fotos do site só podem ser enviadas depois do primeiro **Salvar site**: JPG, PNG ou WEBP, até 8 MB cada. Enviar e excluir valem na hora; ordem, enquadramento e texto alternativo valem ao salvar.
@@ -143,7 +145,7 @@
 - **Salvar site** grava só a aba **Site**; **Salvar alteracoes** grava só a aba **Cadastro**.
 - **Fotos** (aba **Cadastro**) são as do Vibe e do Maestro; **Fotos do site** são outras e só aparecem no site.
 - **Preço no site** não muda o preço do orçamento.
-- **Variáveis que mudam o preço** são só do site; as **Variações do produto** são do orçamento. Uma não muda a outra.
+- **Variações do produto** definem opções e preços; **Variáveis que mudam o preço** só escolhe quais delas vão para o site. Marcar ou desmarcar no site não muda o orçamento.
 - **Inativar produto** não apaga o produto nem mexe em pedidos.
 
 ## Erros comuns
@@ -157,7 +159,7 @@
 | **Variações não sincronizadas** ou **Campos do boletim não sincronizados** | O produto foi gravado, mas essa parte não. | Edite de novo e salve. |
 | **Não foi possível salvar o site** | Falta a categoria, o endereço (slug) ou o preço é inválido, ou o endereço já é de outro produto. | Corrija o que o aviso diz e salve. Se falar em perfil, peça a quem pode editar produtos. |
 | **Variáveis não salvas** | Os dados do site foram gravados, mas as variáveis não. | Leia o motivo no aviso e clique em **Salvar site** de novo. |
-| **Foto não aceita** | A foto do valor é grande demais ou de outro tipo. | Use JPG, PNG ou WEBP de até 8 MB. |
+| **Foto não aceita** | A foto da opção é grande demais ou de outro tipo. | Use JPG, PNG ou WEBP de até 8 MB. |
 | **Foto não enviada** | Arquivo grande demais, de outro tipo, ou falha no envio. | Use JPG, PNG ou WEBP de até 8 MB e tente de novo. |
 | **Dados do site não carregados** | A leitura falhou; a tela não abre para não gravar por cima. | Clique em **Tentar de novo**. |
 | "Esta acao ainda nao esta disponivel." | **Testar no Maestro** ainda não funciona. | Use o Maestro pelo menu. |

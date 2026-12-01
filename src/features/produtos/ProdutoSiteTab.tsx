@@ -29,7 +29,7 @@ import {
   type DadosDoSite,
   type FotoDoSite
 } from "@/features/produtos/lib/site-produto";
-import { errosDasVariaveis, type VariaveisDoSite } from "@/features/produtos/lib/site-variaveis";
+import { errosDasVariaveis, semVariaveis, type GrupoDoVibe, type VariaveisDoSite } from "@/features/produtos/lib/site-variaveis";
 import { carregarVariaveisDoSite, salvarVariaveisDoSite } from "@/features/produtos/services/site-variaveis.service";
 import type { Produto } from "@/features/produtos/types";
 
@@ -54,9 +54,10 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
   const [fotos, setFotos] = useState<FotoDoSite[]>([]);
   const [relacionados, setRelacionados] = useState<number[]>([]);
   const [catalogo, setCatalogo] = useState<ProdutoParaRelacionar[]>([]);
-  const [variaveis, setVariaveis] = useState<VariaveisDoSite>({ tem: false, lista: [] });
+  const [variaveis, setVariaveis] = useState<VariaveisDoSite>(semVariaveis);
   /** O que esta no banco: diz que fotos apagar depois de salvar. */
-  const [variaveisGravadas, setVariaveisGravadas] = useState<VariaveisDoSite>({ tem: false, lista: [] });
+  const [variaveisGravadas, setVariaveisGravadas] = useState<VariaveisDoSite>(semVariaveis);
+  const [grupos, setGrupos] = useState<GrupoDoVibe[]>([]);
   const [categorias, setCategorias] = useState<OpcaoDeCategoria[]>([]);
   const [busca, setBusca] = useState("");
   const [pendente, setPendente] = useState(false);
@@ -90,8 +91,9 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
         setRelacionados(site.relacionados);
         setCatalogo(produtos.filter((item) => item.idProduto !== idProduto));
         setCategorias(categoriasLidas);
-        setVariaveis(variaveisLidas);
-        setVariaveisGravadas(variaveisLidas);
+        setVariaveis(variaveisLidas.variaveis);
+        setVariaveisGravadas(variaveisLidas.variaveis);
+        setGrupos(variaveisLidas.grupos);
         setErroCarga(null);
       } catch (erro) {
         if (ativo) setErroCarga(erro instanceof Error ? erro.message : "Não foi possível ler os dados do site.");
@@ -128,7 +130,7 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
     const paraGravar: DadosDoSite = { ...dados, precoSite: precoDigitado, ordem };
     const encontradosErros = [
       ...errosDosDadosDoSite(paraGravar),
-      ...errosDasVariaveis(variaveis),
+      ...errosDasVariaveis(variaveis, grupos),
       ...(precoInvalido ? ["O preço do site não é um número válido."] : [])
     ];
     setErros(encontradosErros);
@@ -329,9 +331,10 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
         </div>
       </Secao>
 
-      <Secao titulo="Variáveis que mudam o preço" descricao="Só do site: não muda as opções do produto nem o orçamento. Vale ao salvar.">
+      <Secao titulo="Variáveis que mudam o preço" descricao="Nome, preço e peso vêm das variações do produto. Aqui só se escolhe o que vai para o site. Vale ao salvar.">
         <ProdutoSiteVariaveis
           variaveis={variaveis}
+          grupos={grupos}
           preco={preco}
           formatarPreco={dinheiro}
           onMudar={(novas) => {

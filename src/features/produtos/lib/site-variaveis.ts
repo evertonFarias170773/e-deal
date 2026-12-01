@@ -1,78 +1,70 @@
 /**
  * VARIAVEIS DO SITE QUE MUDAM O PRECO (01/12/2026). Regras puras, sem banco.
  *
- * So do site: nao tem relacao com as opcoes do produto (`variacoes`), que sao do
- * orcamento. No site cada variavel e escolha unica e obrigatoria:
- * preco = quantidade x (preco do site + acrescimos escolhidos) + valor fixo.
+ * O site guarda so quais opcoes do produto vao para ele, com foto e ordem. Nome,
+ * grupo, preco, peso e a regra do grupo sao sempre os das Variacoes do Vibe, as
+ * mesmas que o orcamento oferece.
  */
-import { parseDecimalInput } from "@/features/produtos/mappers";
 
-export const NOME_MAXIMO = 60;
+/** Opcao ativa de um grupo ligado ao produto, como o orcamento a oferece. */
+export type OpcaoDoVibe = { id: number; nome: string; extra: number; pesoG: number };
 
-export type ValorDaVariavel = {
-  id: string;
-  nome: string;
-  /** Como digitado. Vazio = 0. */
-  acrescimo: string;
+export type GrupoDoVibe = { idVariacao: number; nome: string; obrigatorio: boolean; multiplo: boolean; opcoes: OpcaoDoVibe[] };
+
+export type OpcaoNoSite = {
+  idOpcao: number;
   /** Caminho gravado no bucket. */
   foto: string | null;
   /** Foto escolhida e ainda nao enviada. */
   arquivo: File | null;
 };
 
-export type VariavelDoSite = { id: string; nome: string; valores: ValorDaVariavel[] };
+/** Pode ter opcao que o orcamento nao oferece mais: fica guardada e nao vai para o site. */
+export type VariaveisDoSite = { tem: boolean; lista: OpcaoNoSite[] };
 
-export type VariaveisDoSite = { tem: boolean; lista: VariavelDoSite[] };
+export const semVariaveis = (): VariaveisDoSite => ({ tem: false, lista: [] });
 
-export function novoValor(): ValorDaVariavel {
-  return { id: crypto.randomUUID(), nome: "", acrescimo: "", foto: null, arquivo: null };
+/** As opcoes do grupo que estao no site, na ordem do site. */
+export function opcoesDoGrupoNoSite(lista: readonly OpcaoNoSite[], grupo: GrupoDoVibe): { opcao: OpcaoDoVibe; noSite: OpcaoNoSite }[] {
+  return lista.flatMap((noSite) => {
+    const opcao = grupo.opcoes.find((item) => item.id === noSite.idOpcao);
+    return opcao ? [{ opcao, noSite }] : [];
+  });
 }
 
-export function novaVariavel(): VariavelDoSite {
-  return { id: crypto.randomUUID(), nome: "", valores: [novoValor(), novoValor()] };
+export function alternarOpcao(lista: readonly OpcaoNoSite[], idOpcao: number): OpcaoNoSite[] {
+  return lista.some((item) => item.idOpcao === idOpcao)
+    ? lista.filter((item) => item.idOpcao !== idOpcao)
+    : [...lista, { idOpcao, foto: null, arquivo: null }];
 }
 
-/** R$ por unidade, ate 4 casas. `null` = texto invalido ou negativo. */
-export function lerAcrescimo(texto: string): number | null {
-  if (!texto.trim()) return 0;
-  const valor = parseDecimalInput(texto);
-  if (valor === null || !Number.isFinite(valor) || valor < 0) return null;
-  return Math.round(valor * 10000) / 10000;
-}
-
-const chave = (texto: string) => texto.trim().toLowerCase();
-
-function repetidos(nomes: string[]): boolean {
-  const usados = nomes.map(chave).filter(Boolean);
-  return new Set(usados).size !== usados.length;
+/** Troca a opcao de lugar com a vizinha do mesmo grupo. */
+export function moverOpcao(lista: readonly OpcaoNoSite[], grupo: GrupoDoVibe, idOpcao: number, passo: 1 | -1): OpcaoNoSite[] {
+  const doGrupo = opcoesDoGrupoNoSite(lista, grupo).map((item) => item.noSite);
+  const atual = doGrupo.find((item) => item.idOpcao === idOpcao);
+  const vizinha = atual && doGrupo[doGrupo.indexOf(atual) + passo];
+  if (!atual || !vizinha) return [...lista];
+  return lista.map((item) => (item === atual ? vizinha : item === vizinha ? atual : item));
 }
 
 /** O que impede de salvar. Com "Não", a lista nao e gravada nem conferida. */
-export function errosDasVariaveis({ tem, lista }: VariaveisDoSite): string[] {
+export function errosDasVariaveis({ tem, lista }: VariaveisDoSite, grupos: readonly GrupoDoVibe[]): string[] {
   if (!tem) return [];
-  if (!lista.length) return ["Cadastre ao menos uma variável, ou marque Não."];
-  const erros: string[] = [];
-  if (lista.some((variavel) => !variavel.nome.trim())) erros.push("Toda variável precisa de nome.");
-  if (repetidos(lista.map((variavel) => variavel.nome))) erros.push("Há duas variáveis com o mesmo nome.");
-  for (const variavel of lista) {
-    const nome = variavel.nome.trim() || "sem nome";
-    if (!variavel.valores.length) erros.push(`Variável ${nome}: cadastre ao menos um valor.`);
-    if (variavel.valores.some((valor) => !valor.nome.trim())) erros.push(`Variável ${nome}: todo valor precisa de nome.`);
-    if (repetidos(variavel.valores.map((valor) => valor.nome))) erros.push(`Variável ${nome}: há dois valores com o mesmo nome.`);
-    if (variavel.valores.some((valor) => lerAcrescimo(valor.acrescimo) === null)) {
-      erros.push(`Variável ${nome}: o acréscimo precisa ser um número, zero ou maior.`);
-    }
+  if (!grupos.some((grupo) => opcoesDoGrupoNoSite(lista, grupo).length)) {
+    return ["Marque ao menos uma opção para o site, ou marque Não."];
   }
-  return erros;
+  return grupos
+    .filter((grupo) => grupo.obrigatorio && !opcoesDoGrupoNoSite(lista, grupo).length)
+    .map((grupo) => `${grupo.nome} é obrigatório: marque ao menos uma opção para o site.`);
 }
 
-export function fotosDasVariaveis(lista: readonly VariavelDoSite[]): string[] {
-  return lista.flatMap((variavel) => variavel.valores.flatMap((valor) => (valor.foto ? [valor.foto] : [])));
+export function fotosDasVariaveis(lista: readonly OpcaoNoSite[]): string[] {
+  return lista.flatMap((item) => (item.foto ? [item.foto] : []));
 }
 
 const EXTENSOES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
-/** `produtos/3011/site/variaveis/<id do valor>-<instante>.jpg` */
-export function caminhoDaFotoDaVariavel(idProduto: number, idValor: string, tipo: string, instante: number): string {
-  return `produtos/${idProduto}/site/variaveis/${idValor}-${instante}.${EXTENSOES[tipo] ?? "jpg"}`;
+/** `produtos/3011/site/variaveis/<id da opcao>-<instante>.jpg` */
+export function caminhoDaFotoDaVariavel(idProduto: number, idOpcao: number, tipo: string, instante: number): string {
+  return `produtos/${idProduto}/site/variaveis/${idOpcao}-${instante}.${EXTENSOES[tipo] ?? "jpg"}`;
 }
