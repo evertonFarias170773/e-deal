@@ -9,6 +9,7 @@ import { AlertTriangle, ArrowDown, ArrowUp, Plus, Search, X } from "lucide-react
 import { useAppToast } from "@/components/common/AppToast";
 import { ConfirmarAcaoModal } from "@/features/expedicao/components/ConfirmarAcaoModal";
 import { ProdutoSiteFotos } from "@/features/produtos/components/ProdutoSiteFotos";
+import { ProdutoSiteVariaveis } from "@/features/produtos/components/ProdutoSiteVariaveis";
 import { parseDecimalInput } from "@/features/produtos/mappers";
 import {
   carregarSiteDoProduto,
@@ -28,6 +29,8 @@ import {
   type DadosDoSite,
   type FotoDoSite
 } from "@/features/produtos/lib/site-produto";
+import { errosDasVariaveis, type VariaveisDoSite } from "@/features/produtos/lib/site-variaveis";
+import { carregarVariaveisDoSite, salvarVariaveisDoSite } from "@/features/produtos/services/site-variaveis.service";
 import type { Produto } from "@/features/produtos/types";
 
 const campo =
@@ -51,6 +54,9 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
   const [fotos, setFotos] = useState<FotoDoSite[]>([]);
   const [relacionados, setRelacionados] = useState<number[]>([]);
   const [catalogo, setCatalogo] = useState<ProdutoParaRelacionar[]>([]);
+  const [variaveis, setVariaveis] = useState<VariaveisDoSite>({ tem: false, lista: [] });
+  /** O que esta no banco: diz que fotos apagar depois de salvar. */
+  const [variaveisGravadas, setVariaveisGravadas] = useState<VariaveisDoSite>({ tem: false, lista: [] });
   const [categorias, setCategorias] = useState<OpcaoDeCategoria[]>([]);
   const [busca, setBusca] = useState("");
   const [pendente, setPendente] = useState(false);
@@ -67,10 +73,11 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
     let ativo = true;
     void (async () => {
       try {
-        const [site, produtos, categoriasLidas] = await Promise.all([
+        const [site, produtos, categoriasLidas, variaveisLidas] = await Promise.all([
           carregarSiteDoProduto(idProduto),
           listarProdutosParaRelacionar(),
-          listarCategoriasDoSite()
+          listarCategoriasDoSite(),
+          carregarVariaveisDoSite(idProduto)
         ]);
         if (!ativo) return;
         const lidos = site.dados ?? { ...dadosDoSiteVazios(), slug: gerarSlug(nomeReal) };
@@ -83,6 +90,8 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
         setRelacionados(site.relacionados);
         setCatalogo(produtos.filter((item) => item.idProduto !== idProduto));
         setCategorias(categoriasLidas);
+        setVariaveis(variaveisLidas);
+        setVariaveisGravadas(variaveisLidas);
         setErroCarga(null);
       } catch (erro) {
         if (ativo) setErroCarga(erro instanceof Error ? erro.message : "Não foi possível ler os dados do site.");
@@ -119,6 +128,7 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
     const paraGravar: DadosDoSite = { ...dados, precoSite: precoDigitado, ordem };
     const encontradosErros = [
       ...errosDosDadosDoSite(paraGravar),
+      ...errosDasVariaveis(variaveis),
       ...(precoInvalido ? ["O preço do site não é um número válido."] : [])
     ];
     setErros(encontradosErros);
@@ -129,8 +139,8 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
 
     setSalvando(true);
     const resultado = await salvarSiteDoProduto(idProduto, { dados: paraGravar, fotos, relacionados });
-    setSalvando(false);
     if (!resultado.ok) {
+      setSalvando(false);
       setErros([resultado.mensagem]);
       showToast({ type: "error", title: "Não foi possível salvar o site", description: resultado.mensagem });
       return;
@@ -138,8 +148,23 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
     setDados(paraGravar);
     setExiste(true);
     setSlugTocado(true);
+
+    const resultadoVariaveis = await salvarVariaveisDoSite(idProduto, variaveis, variaveisGravadas);
+    setSalvando(false);
+    if (!resultadoVariaveis.ok) {
+      const mensagem = `Os dados foram salvos, mas as variáveis não: ${resultadoVariaveis.mensagem}`;
+      setErros([mensagem]);
+      showToast({ type: "error", title: "Variáveis não salvas", description: mensagem });
+      return;
+    }
+    setVariaveis(resultadoVariaveis.gravadas);
+    setVariaveisGravadas(resultadoVariaveis.gravadas);
     setPendente(false);
-    showToast({ type: "success", title: "Site salvo", description: paraGravar.visivel ? "O produto está visível no site." : "O produto está oculto no site." });
+    showToast({
+      type: resultadoVariaveis.aviso ? "warning" : "success",
+      title: "Site salvo",
+      description: resultadoVariaveis.aviso ?? (paraGravar.visivel ? "O produto está visível no site." : "O produto está oculto no site.")
+    });
   }
 
   async function enviar(arquivos: File[]) {
@@ -302,6 +327,20 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
             </Campo>
           </div>
         </div>
+      </Secao>
+
+      <Secao titulo="Variáveis que mudam o preço" descricao="Só do site: não muda as opções do produto nem o orçamento. Vale ao salvar.">
+        <ProdutoSiteVariaveis
+          variaveis={variaveis}
+          preco={preco}
+          formatarPreco={dinheiro}
+          onMudar={(novas) => {
+            setVariaveis(novas);
+            setPendente(true);
+            setErros([]);
+          }}
+          onFotoRecusada={(mensagem) => showToast({ type: "error", title: "Foto não aceita", description: mensagem })}
+        />
       </Secao>
 
       <Secao titulo="Fotos do site" descricao="Enviar e excluir valem na hora. Ordem, enquadramento e texto alternativo valem ao salvar.">
