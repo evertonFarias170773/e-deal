@@ -15,13 +15,20 @@ type ProductSearchSelectorProps = {
   idCliente?: number | null;
 };
 
-/** Etiqueta pelo SLUG (01/12/2026): o nome da categoria pode mudar na tela Categorias. */
-const TAG_CORDOES = "cordoes";
+/**
+ * Etiquetas pelo SLUG da categoria (01/12/2026): o nome pode mudar na tela
+ * Categorias. Slug -> nome de reserva, usado se a lista nao carregar.
+ */
+const TAGS_DE_CATEGORIA: Record<string, string> = {
+  ingressos: "Ingressos",
+  pulseiras: "Pulseiras de Identificação",
+  cordoes: "Cordões e Tirantes"
+};
 
 const allowedCategories = [
-  "Ingressos de segurança",
-  "Pulseiras",
-  TAG_CORDOES,
+  "ingressos",
+  "pulseiras",
+  "cordoes",
   "Cartão PVC",
   "Credencial"
 ];
@@ -49,15 +56,15 @@ const TAG_STYLES: Record<string, { active: string; inactive: string }> = {
     inactive: "border-black bg-black text-white hover:bg-slate-800 hover:border-slate-800",
     active: "border-black bg-black text-white shadow-sm ring-2 ring-slate-400/60"
   },
-  "Ingressos de segurança": {
+  ingressos: {
     inactive: "border-indigo-100 bg-indigo-50/60 text-indigo-700 hover:bg-indigo-100/80 hover:border-indigo-200",
     active: "border-indigo-400 bg-indigo-100 text-indigo-900 shadow-sm ring-2 ring-indigo-200/50"
   },
-  "Pulseiras": {
+  pulseiras: {
     inactive: "border-emerald-100 bg-emerald-50/60 text-emerald-700 hover:bg-emerald-100/80 hover:border-emerald-200",
     active: "border-emerald-400 bg-emerald-100 text-emerald-900 shadow-sm ring-2 ring-emerald-200/50"
   },
-  [TAG_CORDOES]: {
+  cordoes: {
     inactive: "border-amber-100 bg-amber-50/60 text-amber-700 hover:bg-amber-100/80 hover:border-amber-200",
     active: "border-amber-400 bg-amber-100 text-amber-900 shadow-sm ring-2 ring-amber-200/50"
   },
@@ -76,8 +83,6 @@ function getCorrectedCategoryNormalized(category?: string): string {
   const clean = (val: string) => val.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
   const cat = clean(category);
   if (cat === "vartao pvc" || cat === "cartao pvc") return "cartao pvc";
-  if (cat === "ingressos de seguranca") return "ingressos de seguranca";
-  if (cat === "pulseiras") return "pulseiras";
   if (cat === "credencial") return "credencial";
   return cat;
 }
@@ -106,7 +111,6 @@ export function ProductSearchSelector({
   const [activePreset, setActivePreset] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [categorias, setCategorias] = useState<OpcaoDeCategoria[]>([]);
-  const nomeCordoes = nomeDaCategoria(TAG_CORDOES, categorias, "Cordões e Tirantes");
 
   useEffect(() => {
     let ativo = true;
@@ -139,8 +143,9 @@ export function ProductSearchSelector({
       });
     }
 
-    if (activePreset === TAG_CORDOES && !searchQuery) {
-      return produtos.filter((p) => p.ativo && p.categoria === nomeCordoes);
+    if (activePreset && TAGS_DE_CATEGORIA[activePreset] && !searchQuery) {
+      const nome = nomeDaCategoria(activePreset, categorias, TAGS_DE_CATEGORIA[activePreset]);
+      return produtos.filter((p) => p.ativo && p.categoria === nome);
     }
 
     // Busca textual ampla (digitada pelo usuário ou vinda de outro preset)
@@ -158,7 +163,7 @@ export function ProductSearchSelector({
       const matchesCategory = correctedCat && (correctedCat.includes(q) || q.includes(correctedCat));
       return matchesName || matchesCode || matchesApelidos || matchesCategory;
     });
-  }, [produtos, searchQuery, activePreset, nomeCordoes]);
+  }, [produtos, searchQuery, activePreset, categorias]);
 
   const handleSelectProduct = (product: Produto) => {
     // Produto repetido é permitido: quem decide entre atualizar a linha
@@ -170,7 +175,7 @@ export function ProductSearchSelector({
   };
 
   const handleTagClick = (tagLabel: string) => {
-    if (PRESETS_POR_NOME[tagLabel] || tagLabel === TAG_CORDOES) {
+    if (PRESETS_POR_NOME[tagLabel] || TAGS_DE_CATEGORIA[tagLabel]) {
       // Preset com critério exclusivo: limpa o texto e ativa apenas o preset
       setSearchQuery("");
       setActivePreset(tagLabel);
@@ -196,7 +201,7 @@ export function ProductSearchSelector({
       <div className="flex flex-wrap gap-2">
         {tags.map((cat) => {
           let isTagActive = false;
-          if (PRESETS_POR_NOME[cat] || cat === TAG_CORDOES) {
+          if (PRESETS_POR_NOME[cat] || TAGS_DE_CATEGORIA[cat]) {
             // Ativo apenas quando o preset exclusivo está selecionado
             isTagActive = activePreset === cat;
           } else {
@@ -219,7 +224,7 @@ export function ProductSearchSelector({
                 isTagActive ? style.active : style.inactive
               }`}
             >
-              {cat === TAG_CORDOES ? nomeCordoes : cat}
+              {TAGS_DE_CATEGORIA[cat] ? nomeDaCategoria(cat, categorias, TAGS_DE_CATEGORIA[cat]) : cat}
             </button>
           );
         })}
