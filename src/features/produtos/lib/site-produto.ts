@@ -11,6 +11,8 @@
  * jeito (`estiloDoEnquadramento`).
  */
 
+import { fichaVazia, type FichaDoSite } from "@/features/produtos/lib/site-ficha";
+
 export const ZOOM_MINIMO = 1;
 export const ZOOM_MAXIMO = 3;
 const SLUG_MAXIMO = 80;
@@ -26,7 +28,7 @@ export type DadosDoSite = {
   subtitulo: string;
   descricaoCurta: string;
   descricao: string;
-  material: string;
+  ficha: FichaDoSite;
   /** `null` = usa o valor unitario do cadastro. */
   precoSite: number | null;
 };
@@ -50,7 +52,7 @@ export function dadosDoSiteVazios(): DadosDoSite {
     subtitulo: "",
     descricaoCurta: "",
     descricao: "",
-    material: "",
+    ficha: fichaVazia(),
     precoSite: null
   };
 }

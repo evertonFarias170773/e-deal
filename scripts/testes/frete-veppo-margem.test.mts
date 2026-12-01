@@ -168,7 +168,7 @@ confere(
 );
 // Os chamadores repassam o card como veio.
 const maestroFrete = ler("src/features/maestro/core/agent/maestro-agent-frete.server.ts");
-confere("Maestro, recotação, Aplicar e complementar (cotarOpcoesFretePorEndereco) repassam o card da VEPPO, com o número do pedido", maestroFrete.includes("id_int: params.idIntPedido }).then((r) => r.fretes),") && !/valor\s*\*\s*1[.,]2/.test(maestroFrete));
+confere("Maestro, recotação, Aplicar e complementar (cotarOpcoesFretePorEndereco) repassam o card da VEPPO, com o número do pedido", /id_int: params\.idIntPedido \}\)\.then\(\(r\) => \{\s*controle\?\.aoStatusVeppo\?\.\(r\.status\);\s*return r\.fretes;/.test(maestroFrete) && !/valor\s*\*\s*1[.,]2/.test(maestroFrete));
 for (const [arq, marco] of [
   ["src/app/api/expedicao/recotacao/cotar/route.ts", "idIntPedido: idInt }"],
   ["src/app/api/expedicao/recotacao/aplicar/route.ts", "idIntPedido: idInt }"],

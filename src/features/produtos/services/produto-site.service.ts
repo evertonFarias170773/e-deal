@@ -12,6 +12,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { linhasDoBanco, padraoDaFicha, type FichaPadrao } from "@/features/produtos/lib/site-ficha";
 import {
   caminhoDaFotoDoSite,
   type DadosDoSite,
@@ -33,6 +34,11 @@ type LinhaSite = {
   descricao_curta: string | null;
   descricao: string | null;
   material: string | null;
+  unidade_venda: string;
+  ficha_medida: string | null;
+  ficha_producao: string | null;
+  quantidade_minima_site: number | null;
+  ficha_linhas: unknown;
   preco_site: number | string | null;
 };
 
@@ -76,7 +82,7 @@ export async function carregarSiteDoProduto(idProduto: number, client?: Supabase
   const [site, fotos, relacionados] = await Promise.all([
     banco
       .from("site_produtos")
-      .select("visivel_site, destaque, tem_modelo_cor, ordem, slug, titulo, subtitulo, descricao_curta, descricao, material, preco_site")
+      .select("visivel_site, destaque, tem_modelo_cor, ordem, slug, titulo, subtitulo, descricao_curta, descricao, material, unidade_venda, ficha_medida, ficha_producao, quantidade_minima_site, ficha_linhas, preco_site")
       .eq("id_produto", idProduto)
       .maybeSingle(),
     banco.from("site_produtos_fotos").select(COLUNAS_FOTO).eq("id_produto", idProduto).order("ordem").order("created_at").order("id"),
@@ -99,13 +105,32 @@ export async function carregarSiteDoProduto(idProduto: number, client?: Supabase
           subtitulo: linha.subtitulo ?? "",
           descricaoCurta: linha.descricao_curta ?? "",
           descricao: linha.descricao ?? "",
-          material: linha.material ?? "",
+          ficha: {
+            medida: linha.ficha_medida ?? "",
+            material: linha.material ?? "",
+            producao: linha.ficha_producao ?? "",
+            unidadeVenda: linha.unidade_venda,
+            quantidadeMinima: linha.quantidade_minima_site === null ? "" : String(linha.quantidade_minima_site),
+            linhas: linhasDoBanco(linha.ficha_linhas)
+          },
           precoSite: linha.preco_site === null ? null : Number(linha.preco_site)
         }
       : null,
     fotos: ((fotos.data ?? []) as LinhaFoto[]).map(fotoDaLinha),
     relacionados: ((relacionados.data ?? []) as { id_relacionado: number }[]).map((r) => Number(r.id_relacionado))
   };
+}
+
+/** O que a ficha do site mostra com os campos vazios. A medida e formatada pelo banco, como em `site_produto`. */
+export async function carregarPadraoDaFicha(idProduto: number, client?: SupabaseClient): Promise<FichaPadrao> {
+  const banco = exigirCliente(client);
+  const { data, error } = await banco.from("produtos").select("formato, prazo, quantidade_minima_venda").eq("id_produto", idProduto).single();
+  if (error) throw new Error(error.message);
+  const produto = data as { formato: string | null; prazo: string | null; quantidade_minima_venda: number | null };
+  const formato = produto.formato?.trim() || null;
+  const medida = formato ? await banco.rpc("site_formatar_medida", { p_texto: formato }) : { data: null, error: null };
+  if (medida.error) throw new Error(medida.error.message);
+  return padraoDaFicha({ medida: medida.data as string | null, prazo: produto.prazo, quantidadeMinima: produto.quantidade_minima_venda });
 }
 
 export type CorDoFormato = { id: string; nome: string; cor: string | null };
@@ -167,7 +192,12 @@ export async function salvarSiteDoProduto(
         subtitulo: textoOuNulo(dados.subtitulo),
         descricao_curta: textoOuNulo(dados.descricaoCurta),
         descricao: textoOuNulo(dados.descricao),
-        material: textoOuNulo(dados.material),
+        material: textoOuNulo(dados.ficha.material),
+        unidade_venda: dados.ficha.unidadeVenda.trim() || "unidade",
+        ficha_medida: textoOuNulo(dados.ficha.medida),
+        ficha_producao: textoOuNulo(dados.ficha.producao),
+        quantidade_minima_site: dados.ficha.quantidadeMinima.trim() ? Number(dados.ficha.quantidadeMinima) : null,
+        ficha_linhas: dados.ficha.linhas,
         preco_site: dados.precoSite,
         updated_at: new Date().toISOString()
       },

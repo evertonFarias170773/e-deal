@@ -25,6 +25,7 @@ import {
 } from "../../src/features/produtos/services/produto-site.service.ts";
 import { caminhoDaCapa, capaSugerida, errosDaCategoria, limparNome, nomeDaCategoria, nomeRepetido, ordensAlteradas } from "../../src/features/produtos/lib/site-categoria.ts";
 import { alternarOpcao, aplicarRegras, caminhoDaFotoDaVariavel, errosDasVariaveis, moverOpcao, regrasMudadas } from "../../src/features/produtos/lib/site-variaveis.ts";
+import { errosDaFicha, fichaEditada, fichaPreenchida, fichaVazia, linhasDoBanco, padraoDaFicha } from "../../src/features/produtos/lib/site-ficha.ts";
 import { carregarVariaveisDoSite, salvarRegrasDosGrupos, salvarVariaveisDoSite } from "../../src/features/produtos/services/site-variaveis.service.ts";
 import {
   carregarCategoriasDoSite,
@@ -246,6 +247,23 @@ checar("modelo/cor vai no salvar", (grava.pedidos[0].valor as { tem_modelo_cor: 
 const coresLidas = await listarCoresDoFormato(101, clienteFalso((p) => ({ data: p.tabela === "produtos" ? { id_formato: 7 } : p.tabela === "producao_formatos" ? { id: "f" } : [{ id: "a", name: " Branca ", cor_referencia: "#FFF" }, { id: "b", name: " ", cor_referencia: null }] })).client);
 checar("cores do formato, sem nome vazio", coresLidas, [{ id: "a", nome: "Branca", cor: "#FFF" }]);
 checar("produto sem formato nao tem cor", await listarCoresDoFormato(1, clienteFalso(() => ({ data: { id_formato: null } })).client), []);
+
+// Ficha tecnica
+const padraoFicha = padraoDaFicha({ medida: "120 × 3 cm", prazo: "3 dias úteis", quantidadeMinima: 8 });
+const telaFicha = fichaPreenchida(fichaVazia(), padraoFicha);
+checar("ficha ja carregada", telaFicha, { medida: "120 × 3 cm", material: "", producao: "3 dias úteis", unidadeVenda: "unidade", quantidadeMinima: "8", linhas: [] });
+checar("sem editar, nada se guarda", fichaEditada(telaFicha, padraoFicha), fichaVazia());
+checar("sem prazo e sem minima", [padraoDaFicha({ medida: null, prazo: " ", quantidadeMinima: null })].map((p) => [p.medida, p.producao, p.quantidadeMinima]), [["", "Confirmada no fechamento do pedido", "1"]]);
+checar("so o editado se guarda", fichaEditada({ ...telaFicha, medida: " 1,2 m ", quantidadeMinima: "20", producao: "" }, padraoFicha), { ...fichaVazia(), medida: "1,2 m", quantidadeMinima: "20" });
+checar("cadastro subiu: vale a maior", fichaPreenchida({ ...fichaVazia(), quantidadeMinima: "5" }, padraoFicha).quantidadeMinima, "8");
+checar("minima menor que a do cadastro", errosDaFicha({ ...telaFicha, quantidadeMinima: "7" }, padraoFicha), ["A quantidade mínima do site não pode ser menor que a do cadastro (8)."]);
+checar("minima igual, maior ou vazia", ["8", "9", ""].map((q) => errosDaFicha({ ...telaFicha, quantidadeMinima: q }, padraoFicha).length), [0, 0, 0]);
+checar("minima invalida", ["0", "1,5", "-3", "abc"].map((q) => errosDaFicha({ ...telaFicha, quantidadeMinima: q }, padraoFicha).length), [1, 1, 1, 1]);
+const comLinhas = (...linhas: [string, string][]) => errosDaFicha({ ...telaFicha, linhas: linhas.map(([nome, valor]) => ({ nome, valor })) }, padraoFicha).length;
+checar("linhas livres", [comLinhas(["Impressão", "frente e verso"]), comLinhas(["Impressão", " "]), comLinhas(["A", "1"], ["a ", "2"]), comLinhas(["producao", "x"])], [0, 1, 1, 1]);
+checar("linhas do banco", [linhasDoBanco([{ nome: "A", valor: "1" }, 7, null, { nome: "B" }]), linhasDoBanco({})], [[{ nome: "A", valor: "1" }], []]);
+const { material: matGravado, unidade_venda, ficha_medida, quantidade_minima_site, ficha_linhas } = grava.pedidos[0].valor as Record<string, unknown>;
+checar("ficha vazia grava nulo", [matGravado, unidade_venda, ficha_medida, quantidade_minima_site, ficha_linhas], [null, "unidade", null, null, []]);
 
 if (falhas) { console.log(`\n${falhas} falha(s)`); process.exit(1); }
 console.log("\ntodos ok");

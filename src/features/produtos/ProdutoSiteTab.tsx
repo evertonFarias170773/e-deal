@@ -9,10 +9,12 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AlertTriangle, ArrowDown, ArrowUp, Plus, Search, X } from "lucide-react";
 import { useAppToast } from "@/components/common/AppToast";
 import { ConfirmarAcaoModal } from "@/features/expedicao/components/ConfirmarAcaoModal";
+import { ProdutoSiteFicha } from "@/features/produtos/components/ProdutoSiteFicha";
 import { ProdutoSiteFotos } from "@/features/produtos/components/ProdutoSiteFotos";
 import { ProdutoSiteVariaveis } from "@/features/produtos/components/ProdutoSiteVariaveis";
 import { parseDecimalInput } from "@/features/produtos/mappers";
 import {
+  carregarPadraoDaFicha,
   carregarSiteDoProduto,
   enviarFotoDoSite,
   excluirFotoDoSite,
@@ -23,6 +25,7 @@ import {
   type ProdutoParaRelacionar
 } from "@/features/produtos/services/produto-site.service";
 import { listarCategoriasDoSite, type OpcaoDeCategoria } from "@/features/produtos/services/site-categorias.service";
+import { errosDaFicha, fichaEditada, fichaPreenchida, padraoDaFicha, type FichaPadrao } from "@/features/produtos/lib/site-ficha";
 import {
   dadosDoSiteVazios,
   errosDosDadosDoSite,
@@ -51,6 +54,7 @@ export function ProdutoSiteTab({ produto, onRegrasSalvas }: { produto: Produto; 
   const [tentativa, setTentativa] = useState(0);
   const [existe, setExiste] = useState(false);
   const [dados, setDados] = useState<DadosDoSite>(dadosDoSiteVazios);
+  const [padrao, setPadrao] = useState<FichaPadrao>(() => padraoDaFicha({ medida: null, prazo: null, quantidadeMinima: null }));
   const [precoTexto, setPrecoTexto] = useState("");
   const [ordemTexto, setOrdemTexto] = useState("0");
   const [slugTocado, setSlugTocado] = useState(false);
@@ -80,18 +84,20 @@ export function ProdutoSiteTab({ produto, onRegrasSalvas }: { produto: Produto; 
     let ativo = true;
     void (async () => {
       try {
-        const [site, produtos, categoriasLidas, variaveisLidas, coresLidas] = await Promise.all([
+        const [site, produtos, categoriasLidas, variaveisLidas, coresLidas, padraoLido] = await Promise.all([
           carregarSiteDoProduto(idProduto),
           listarProdutosParaRelacionar(),
           listarCategoriasDoSite(),
           carregarVariaveisDoSite(idProduto),
-          listarCoresDoFormato(idProduto)
+          listarCoresDoFormato(idProduto),
+          carregarPadraoDaFicha(idProduto)
         ]);
         if (!ativo) return;
         const lidos = site.dados ?? { ...dadosDoSiteVazios(), slug: gerarSlug(nomeReal) };
         setExiste(Boolean(site.dados));
         setSlugTocado(Boolean(site.dados));
-        setDados(lidos);
+        setDados({ ...lidos, ficha: fichaPreenchida(lidos.ficha, padraoLido) });
+        setPadrao(padraoLido);
         setPrecoTexto(lidos.precoSite === null ? "" : String(lidos.precoSite).replace(".", ","));
         setOrdemTexto(String(lidos.ordem));
         setFotos(site.fotos);
@@ -131,14 +137,15 @@ export function ProdutoSiteTab({ produto, onRegrasSalvas }: { produto: Produto; 
 
   const precoDigitado = precoTexto.trim() ? parseDecimalInput(precoTexto) : null;
   const preco = precoNoSite(precoDigitado, produto.valorUnt);
-  const minimo = produto.quantidade_minima_venda;
+  const minimo = Number(dados.ficha.quantidadeMinima) || Number(padrao.quantidadeMinima);
 
   async function salvar() {
     const precoInvalido = Boolean(precoTexto.trim()) && precoDigitado === null;
     const ordem = ordemTexto.trim() ? Number(ordemTexto) : 0;
-    const paraGravar: DadosDoSite = { ...dados, precoSite: precoDigitado, ordem };
+    const paraGravar: DadosDoSite = { ...dados, precoSite: precoDigitado, ordem, ficha: fichaEditada(dados.ficha, padrao) };
     const encontradosErros = [
       ...errosDosDadosDoSite(paraGravar),
+      ...errosDaFicha(dados.ficha, padrao),
       ...errosDasVariaveis(variaveis, grupos),
       ...(precoInvalido ? ["O preço do site não é um número válido."] : [])
     ];
@@ -156,7 +163,7 @@ export function ProdutoSiteTab({ produto, onRegrasSalvas }: { produto: Produto; 
       showToast({ type: "error", title: "Não foi possível salvar o site", description: resultado.mensagem });
       return;
     }
-    setDados(paraGravar);
+    setDados({ ...paraGravar, ficha: fichaPreenchida(paraGravar.ficha, padrao) });
     setExiste(true);
     setSlugTocado(true);
 
@@ -363,14 +370,14 @@ export function ProdutoSiteTab({ produto, onRegrasSalvas }: { produto: Produto; 
               />
               <Ajuda>
                 {`Unitário no site: ${dinheiro(preco)}${precoDigitado === null ? " (do cadastro)" : ""}. Valor fixo: ${dinheiro(produto.valorFixo)}.`}
-                {minimo ? ` Pedido mínimo de ${minimo}: ${dinheiro(minimo * preco + produto.valorFixo)}, sem variações.` : " Sem quantidade mínima."}
+                {` Pedido mínimo de ${minimo}: ${dinheiro(minimo * preco + produto.valorFixo)}, sem variações.`}
               </Ajuda>
             </Campo>
           </div>
         </div>
       </Secao>
 
-      <Secao titulo="Textos" descricao="Sem título, o site usa o nome do cadastro. Medidas, peso e prazo vêm do cadastro.">
+      <Secao titulo="Textos" descricao="Sem título, o site usa o nome do cadastro.">
         <div className="grid gap-4 md:grid-cols-2">
           <Campo rotulo="Título">
             <input
@@ -383,19 +390,22 @@ export function ProdutoSiteTab({ produto, onRegrasSalvas }: { produto: Produto; 
           <Campo rotulo="Subtítulo">
             <input value={dados.subtitulo} onChange={(e) => mudar({ subtitulo: e.target.value })} className={campo} />
           </Campo>
-          <Campo rotulo="Material">
-            <input value={dados.material} onChange={(e) => mudar({ material: e.target.value })} className={campo} />
-          </Campo>
-          <Campo rotulo="Descrição curta">
-            <input value={dados.descricaoCurta} onChange={(e) => mudar({ descricaoCurta: e.target.value })} className={campo} />
-            <Ajuda>Aparece na lista de produtos.</Ajuda>
-          </Campo>
+          <div className="md:col-span-2">
+            <Campo rotulo="Descrição curta">
+              <input value={dados.descricaoCurta} onChange={(e) => mudar({ descricaoCurta: e.target.value })} className={campo} />
+              <Ajuda>Aparece na lista de produtos.</Ajuda>
+            </Campo>
+          </div>
           <div className="md:col-span-2">
             <Campo rotulo="Descrição">
               <textarea value={dados.descricao} onChange={(e) => mudar({ descricao: e.target.value })} className={`${campo} min-h-32 resize-y`} />
             </Campo>
           </div>
         </div>
+      </Secao>
+
+      <Secao titulo="Ficha técnica" descricao="Vale só para o site: cadastro e orçamento não mudam. A quantidade mínima vale na calculadora do site. Vale ao salvar.">
+        <ProdutoSiteFicha ficha={dados.ficha} padrao={padrao} onMudar={(ficha) => mudar({ ficha })} />
       </Secao>
 
       <Secao titulo="Fotos do site" descricao="Enviar e excluir valem na hora. Ordem, enquadramento e texto alternativo valem ao salvar.">

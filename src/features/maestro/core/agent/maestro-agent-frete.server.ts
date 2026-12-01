@@ -24,6 +24,8 @@ import {
 // Expedição e frete do pedido complementar).
 import { cotarVeppoNoServidor } from '@/features/orcamentos/services/frete-veppo.server';
 import type { PropostaFrete } from '@/features/orcamentos/types';
+import type { FonteDeFrete } from '@/features/orcamentos/lib/cotacao-sem-valor';
+import type { StatusCotacaoVeppo } from '@/features/orcamentos/lib/cidade-veppo';
 import { resolverCepViaCep } from '../simple/maestro-cep-resolver.server';
 
 export interface EnderecoFrete {
@@ -63,6 +65,20 @@ export const OPCAO_RETIRA_BALCAO: OpcaoFrete = {
 };
 
 const GRAMAS_POR_VOLUME = 14_500;
+
+/**
+ * Controle opcional da cotação (01/12/2026), usado só pela rota do site
+ * (features/site). Ausente = a cotação de sempre: o Maestro, a recotação da
+ * Expedição e o frete complementar não passam.
+ */
+export interface ControleCotacaoFrete {
+  /** Decide se, como e por quanto tempo cada fonte é chamada. */
+  porFonte?: (fonte: FonteDeFrete, cotar: () => Promise<PropostaFrete[]>) => Promise<PropostaFrete[]>;
+  /** Peso sem arredondar para grama inteira, como a tela do orçamento manda. */
+  pesoExato?: boolean;
+  aoDescartarSemValor?: (fonte: FonteDeFrete, servicos: string[]) => void;
+  aoStatusVeppo?: (status: StatusCotacaoVeppo) => void;
+}
 
 function normalizarTexto(text: string): string {
   return text
@@ -144,9 +160,14 @@ export async function cotarOpcoesFretePorEndereco(
      * 20% (lib/cotacao-veppo). Ausente = cotação nova (Maestro).
      */
     idIntPedido?: number;
+    /** Só a rota do site. */
+    controle?: ControleCotacaoFrete;
   },
 ): Promise<CotacaoFreteResult> {
-  const pesoGramas = Math.max(0, Math.round(params.pesoGramas));
+  const controle = params.controle;
+  const pesoGramas = Math.max(0, controle?.pesoExato ? params.pesoGramas : Math.round(params.pesoGramas));
+  const porFonte = controle?.porFonte ?? ((_fonte: FonteDeFrete, cotar: () => Promise<PropostaFrete[]>) => cotar());
+  const semValor = (fonte: FonteDeFrete) => (servicos: string[]) => controle?.aoDescartarSemValor?.(fonte, servicos);
   const avisos: string[] = [];
   const opcoes: OpcaoFrete[] = [];
 
@@ -160,31 +181,45 @@ export async function cotarOpcoesFretePorEndereco(
     const temCidadeUf = Boolean(endereco.cidade && endereco.uf);
     const volumes = Math.max(1, Math.ceil(pesoGramas / GRAMAS_POR_VOLUME));
     const cotacoes: Promise<PropostaFrete[]>[] = [
-      solicitarCotacaoSedex({ peso: pesoGramas, vol: volumes, cep: endereco.cep }),
+      porFonte('SEDEX', () =>
+        solicitarCotacaoSedex(
+          { peso: pesoGramas, vol: volumes, cep: endereco.cep },
+          { aoDescartarSemValor: semValor('SEDEX') },
+        ),
+      ),
     ];
     if (endereco.uf !== 'RS') {
       cotacoes.push(
-        solicitarCotacaoAzulCargo(
-          {
-            peso: pesoGramas,
-            cep: endereco.cep,
-            valorTotal: params.valorTotal,
-            destino: { cidade: endereco.cidade, uf: endereco.uf },
-            verificarUnidade: params.verificarUnidadeAzul === true,
-          },
-          { supabase: params.supabase },
+        porFonte('AZUL', () =>
+          solicitarCotacaoAzulCargo(
+            {
+              peso: pesoGramas,
+              cep: endereco.cep,
+              valorTotal: params.valorTotal,
+              destino: { cidade: endereco.cidade, uf: endereco.uf },
+              verificarUnidade: params.verificarUnidadeAzul === true,
+            },
+            { supabase: params.supabase, aoDescartarSemValor: semValor('AZUL') },
+          ),
         ),
       );
     }
     if (temCidadeUf) {
       cotacoes.push(
-        solicitarCotacaoTransportadoras(
-          { peso: pesoGramas, cidade: endereco.cidade, uf: endereco.uf },
-          { supabase: params.supabase },
+        porFonte('TRANSPORTADORAS', () =>
+          solicitarCotacaoTransportadoras(
+            { peso: pesoGramas, cidade: endereco.cidade, uf: endereco.uf },
+            { supabase: params.supabase },
+          ),
         ),
       );
       cotacoes.push(
-        cotarVeppoNoServidor({ peso: pesoGramas, valor: params.valorTotal, cidade: endereco.cidade, uf: endereco.uf, id_int: params.idIntPedido }).then((r) => r.fretes),
+        porFonte('VEPPO', () =>
+          cotarVeppoNoServidor({ peso: pesoGramas, valor: params.valorTotal, cidade: endereco.cidade, uf: endereco.uf, id_int: params.idIntPedido }).then((r) => {
+            controle?.aoStatusVeppo?.(r.status);
+            return r.fretes;
+          }),
+        ),
       );
     } else {
       avisos.push('Cidade/UF do CEP indisponíveis no momento — transportadoras locais não foram cotadas (SEDEX/PAC seguem pelo CEP).');

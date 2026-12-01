@@ -52,6 +52,9 @@
 | **Subir opção** / **Descer opção** | Aba **Site**, setas da opção marcada | Muda a ordem no site, dentro do grupo; grava ao salvar |
 | **Tirar do site** | Aba **Site**, X da opção marcada | Desmarca a opção; a foto dela é apagada ao salvar |
 | **Enviar foto** / **Trocar foto** / **Retirar foto** | Aba **Site**, quadro no começo do valor | Foto opcional do valor; grava ao salvar |
+| Campos da **Ficha técnica** | Aba **Site**, **Ficha técnica** | Mudam a ficha do site; vazio volta ao valor do cadastro |
+| **Acrescentar linha** / **Remover linha** | Aba **Site**, **Ficha técnica** | Acrescenta ou tira uma linha livre (nome e valor); grava ao salvar |
+| **Subir linha** / **Descer linha** | Aba **Site**, **Ficha técnica** | Muda a ordem das linhas acrescentadas |
 | **Enviar fotos** | Aba **Site**, **Fotos do site** | Envia uma ou mais fotos na hora |
 | **Tornar principal** | Aba **Site**, estrela na foto | Leva a foto para o primeiro lugar |
 | **Mover para trás** / **Mover para a frente** | Aba **Site**, setas na foto | Muda a ordem da foto |
@@ -109,6 +112,13 @@
 4. Se quiser, envie a foto de cada opção no quadro à esquerda.
 5. Ordene com **Subir opção** e **Descer opção** e clique em **Salvar site**.
 
+### Mudar a ficha técnica do site
+
+1. Na aba **Site**, vá à seção **Ficha técnica**. Os campos já vêm com o que o site mostra.
+2. Mude o que precisar. Para voltar ao valor do cadastro, apague o campo.
+3. Se quiser, clique em **Acrescentar linha** e preencha nome e valor (ex.: Impressão, frente e verso).
+4. Clique em **Salvar site**.
+
 ### Inativar ou reativar
 
 1. Para inativar, use **Ações** → **Inativar produto** e confirme em **Inativar**.
@@ -138,7 +148,10 @@
 - Na pergunta 3, com **Não**, a lista de acessórios do site vai vazia, as opções já marcadas ficam guardadas e as regras dos grupos não mudam.
 - Com **Sim**, marque ao menos uma opção, e ao menos uma de cada grupo obrigatório.
 - Opção inativada, ou de grupo tirado do produto, não vai para o site. A marca e a foto ficam guardadas e voltam se ela voltar.
-- Medidas, peso, prazo, valor fixo, quantidade mínima e variações do site vêm do cadastro.
+- Peso, valor fixo e variações do site vêm do cadastro. **Medida**, **Produção** e **Quantidade mínima** vêm do cadastro até serem editadas na **Ficha técnica**; **Material** e **Venda por** são só do site.
+- Editar a **Ficha técnica** não muda o cadastro nem o orçamento. Campo igual ao do cadastro não é guardado: segue o cadastro.
+- A **Quantidade mínima** do site vale na calculadora do site e pode ser maior que a do cadastro, nunca menor. Se a do cadastro subir depois, vale a maior.
+- As linhas acrescentadas vêm depois das cinco da ficha, até 30, sem nome repetido.
 - Cada produto tem um endereço (slug) só dele, com letras minúsculas sem acento, números e hífen.
 - Fotos do site só podem ser enviadas depois do primeiro **Salvar site**: JPG, PNG ou WEBP, até 8 MB cada. Enviar e excluir valem na hora; ordem, enquadramento e texto alternativo valem ao salvar.
 
@@ -167,6 +180,7 @@
 | **Não foi possível salvar o site** | O endereço (slug) ou o preço é inválido, ou o endereço já é de outro produto. | Corrija o que o aviso diz e salve. Se falar em perfil, peça a quem pode editar produtos. |
 | **Acessórios não salvos** | Os dados do site foram gravados, mas os acessórios não. | Leia o motivo no aviso e clique em **Salvar site** de novo. |
 | **Regras dos grupos não salvas** | Os dados do site foram gravados, mas **Obrigatório** e **Múltipla escolha** não. | Leia o motivo no aviso. Se um grupo foi tirado do produto, recarregue a página. |
+| "A quantidade mínima do site não pode ser menor que a do cadastro" | O orçamento recusaria o pedido. | Use um número maior ou igual, ou apague o campo. |
 | **Foto não aceita** | A foto da opção é grande demais ou de outro tipo. | Use JPG, PNG ou WEBP de até 8 MB. |
 | **Foto não enviada** | Arquivo grande demais, de outro tipo, ou falha no envio. | Use JPG, PNG ou WEBP de até 8 MB e tente de novo. |
 | **Dados do site não carregados** | A leitura falhou; a tela não abre para não gravar por cima. | Clique em **Tentar de novo**. |
@@ -196,6 +210,8 @@ Arquivos de código de onde esta ficha saiu. O `scripts/checar-manual.mjs` lê e
 - `src/features/produtos/components/ProdutoSiteFotos.tsx`
 - `src/features/produtos/components/EnquadramentoDaFoto.tsx`
 - `src/features/produtos/components/ProdutoSiteVariaveis.tsx`
+- `src/features/produtos/components/ProdutoSiteFicha.tsx`
+- `src/features/produtos/lib/site-ficha.ts`
 - `src/features/produtos/lib/site-produto.ts`
 - `src/features/produtos/lib/site-variaveis.ts`
 - `src/features/produtos/services/site-variaveis.service.ts`
