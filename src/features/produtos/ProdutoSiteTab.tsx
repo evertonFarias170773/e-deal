@@ -2,7 +2,8 @@
 
 /**
  * Aba "Site" do cadastro do produto (30/11/2026): o que o site de vendas mostra.
- * Tem salvar proprio; nao grava nada em `produtos`.
+ * Tem salvar proprio; nao grava nada em `produtos`. Das variacoes do produto, muda so
+ * Obrigatorio e Multipla escolha, que valem tambem para o orcamento.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AlertTriangle, ArrowDown, ArrowUp, Plus, Search, X } from "lucide-react";
@@ -15,8 +16,10 @@ import {
   carregarSiteDoProduto,
   enviarFotoDoSite,
   excluirFotoDoSite,
+  listarCoresDoFormato,
   listarProdutosParaRelacionar,
   salvarSiteDoProduto,
+  type CorDoFormato,
   type ProdutoParaRelacionar
 } from "@/features/produtos/services/produto-site.service";
 import { listarCategoriasDoSite, type OpcaoDeCategoria } from "@/features/produtos/services/site-categorias.service";
@@ -29,8 +32,8 @@ import {
   type DadosDoSite,
   type FotoDoSite
 } from "@/features/produtos/lib/site-produto";
-import { errosDasVariaveis, semVariaveis, type GrupoDoVibe, type VariaveisDoSite } from "@/features/produtos/lib/site-variaveis";
-import { carregarVariaveisDoSite, salvarVariaveisDoSite } from "@/features/produtos/services/site-variaveis.service";
+import { errosDasVariaveis, regrasMudadas, semVariaveis, type GrupoDoVibe, type RegraDoGrupo, type VariaveisDoSite } from "@/features/produtos/lib/site-variaveis";
+import { carregarVariaveisDoSite, salvarRegrasDosGrupos, salvarVariaveisDoSite } from "@/features/produtos/services/site-variaveis.service";
 import type { Produto } from "@/features/produtos/types";
 
 const campo =
@@ -41,7 +44,7 @@ const dinheiro = (valor: number) =>
 
 const semAcento = (texto: string) => texto.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-export function ProdutoSiteTab({ produto }: { produto: Produto }) {
+export function ProdutoSiteTab({ produto, onRegrasSalvas }: { produto: Produto; onRegrasSalvas?: (regras: RegraDoGrupo[]) => void }) {
   const { showToast } = useAppToast();
   const [carregando, setCarregando] = useState(true);
   const [erroCarga, setErroCarga] = useState<string | null>(null);
@@ -58,6 +61,8 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
   /** O que esta no banco: diz que fotos apagar depois de salvar. */
   const [variaveisGravadas, setVariaveisGravadas] = useState<VariaveisDoSite>(semVariaveis);
   const [grupos, setGrupos] = useState<GrupoDoVibe[]>([]);
+  const [gruposGravados, setGruposGravados] = useState<GrupoDoVibe[]>([]);
+  const [cores, setCores] = useState<CorDoFormato[]>([]);
   const [categorias, setCategorias] = useState<OpcaoDeCategoria[]>([]);
   const [busca, setBusca] = useState("");
   const [pendente, setPendente] = useState(false);
@@ -75,11 +80,12 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
     let ativo = true;
     void (async () => {
       try {
-        const [site, produtos, categoriasLidas, variaveisLidas] = await Promise.all([
+        const [site, produtos, categoriasLidas, variaveisLidas, coresLidas] = await Promise.all([
           carregarSiteDoProduto(idProduto),
           listarProdutosParaRelacionar(),
           listarCategoriasDoSite(),
-          carregarVariaveisDoSite(idProduto)
+          carregarVariaveisDoSite(idProduto),
+          listarCoresDoFormato(idProduto)
         ]);
         if (!ativo) return;
         const lidos = site.dados ?? { ...dadosDoSiteVazios(), slug: gerarSlug(nomeReal) };
@@ -95,6 +101,8 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
         setVariaveis(variaveisLidas.variaveis);
         setVariaveisGravadas(variaveisLidas.variaveis);
         setGrupos(variaveisLidas.grupos);
+        setGruposGravados(variaveisLidas.grupos);
+        setCores(coresLidas);
         setErroCarga(null);
       } catch (erro) {
         if (ativo) setErroCarga(erro instanceof Error ? erro.message : "Não foi possível ler os dados do site.");
@@ -152,12 +160,26 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
     setExiste(true);
     setSlugTocado(true);
 
+    // Com "Não" as regras nao aparecem na tela e voltam ao que esta gravado.
+    const regras = variaveis.tem ? regrasMudadas(grupos, gruposGravados) : [];
+    const resultadoRegras = await salvarRegrasDosGrupos(idProduto, regras);
+    if (!resultadoRegras.ok) {
+      setSalvando(false);
+      const mensagem = `Os dados foram salvos, mas Obrigatório e Múltipla escolha não: ${resultadoRegras.mensagem}`;
+      setErros([mensagem]);
+      showToast({ type: "error", title: "Regras dos grupos não salvas", description: mensagem });
+      return;
+    }
+    if (variaveis.tem) setGruposGravados(grupos);
+    else setGrupos(gruposGravados);
+    if (regras.length) onRegrasSalvas?.(regras);
+
     const resultadoVariaveis = await salvarVariaveisDoSite(idProduto, variaveis, variaveisGravadas);
     setSalvando(false);
     if (!resultadoVariaveis.ok) {
-      const mensagem = `Os dados foram salvos, mas as variáveis não: ${resultadoVariaveis.mensagem}`;
+      const mensagem = `Os dados foram salvos, mas os acessórios não: ${resultadoVariaveis.mensagem}`;
       setErros([mensagem]);
-      showToast({ type: "error", title: "Variáveis não salvas", description: mensagem });
+      showToast({ type: "error", title: "Acessórios não salvos", description: mensagem });
       return;
     }
     setVariaveis(resultadoVariaveis.gravadas);
@@ -238,13 +260,60 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
       ) : null}
       {!produto.ativo ? (
         <div className="rounded-3xl border border-orange-200 bg-orange-50 p-5 text-sm text-orange-800">
-          Este produto está inativo no cadastro: não aparece no site, mesmo marcado como visível.
+          Este produto está inativo no cadastro: não aparece no site, mesmo marcado Vibe e site.
         </div>
       ) : null}
 
-      <Secao titulo="Publicação" descricao="Aparece no site só o produto ativo no cadastro, de categoria visível e visível aqui.">
-        <div className="grid items-end gap-4 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1fr] xl:items-start">
-          <Alternar rotulo="Visível no site" marcado={dados.visivel} onChange={(visivel) => mudar({ visivel })} />
+      <Secao titulo="O produto no site" descricao="Vale ao salvar.">
+        <ol className="space-y-6" data-perguntas-do-site>
+          <Pergunta numero={1} texto="Onde o produto aparece?">
+            <Escolha
+              rotulo="Onde o produto aparece?"
+              valor={dados.visivel}
+              opcoes={[
+                [false, "Só no Vibe"],
+                [true, "Vibe e site"]
+              ]}
+              onChange={(visivel) => mudar({ visivel })}
+            />
+          </Pergunta>
+          <Pergunta numero={2} texto="Tem modelo/cor?" ajuda="Não muda o preço. Com Sim, o site pergunta no carrinho.">
+            <Escolha rotulo="Tem modelo/cor?" valor={dados.temModeloCor} onChange={(temModeloCor) => mudar({ temModeloCor })} />
+            {dados.temModeloCor ? <CoresDoFormato cores={cores} /> : null}
+          </Pergunta>
+          <Pergunta numero={3} texto="Tem acessórios que mudam o preço?" ajuda="Nome, preço e peso vêm das variações do produto.">
+            <Escolha
+              rotulo="Tem acessórios que mudam o preço?"
+              valor={variaveis.tem}
+              onChange={(tem) => {
+                setVariaveis({ ...variaveis, tem });
+                setPendente(true);
+                setErros([]);
+              }}
+            />
+            <ProdutoSiteVariaveis
+              variaveis={variaveis}
+              grupos={grupos}
+              preco={preco}
+              formatarPreco={dinheiro}
+              onMudar={(novas) => {
+                setVariaveis(novas);
+                setPendente(true);
+                setErros([]);
+              }}
+              onMudarRegra={(idVariacao, mudanca) => {
+                setGrupos((atual) => atual.map((grupo) => (grupo.idVariacao === idVariacao ? { ...grupo, ...mudanca } : grupo)));
+                setPendente(true);
+                setErros([]);
+              }}
+              onFotoRecusada={(mensagem) => showToast({ type: "error", title: "Foto não aceita", description: mensagem })}
+            />
+          </Pergunta>
+        </ol>
+      </Secao>
+
+      <Secao titulo="Publicação" descricao="Aparece no site só o produto ativo no cadastro, de categoria visível e marcado Vibe e site.">
+        <div className="grid items-end gap-4 md:grid-cols-2 xl:grid-cols-3 xl:items-start">
           <Alternar rotulo="Destaque" marcado={dados.destaque} onChange={(destaque) => mudar({ destaque })} />
           <Campo rotulo="Categoria">
             <p className={`${campo} bg-slate-50`} data-categoria-do-produto>
@@ -267,7 +336,7 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
             />
             <Ajuda>Menor número aparece primeiro.</Ajuda>
           </Campo>
-          <div className="md:col-span-2">
+          <div className="md:col-span-2 xl:col-span-3">
             <Campo rotulo="Endereço (slug) *">
               <input
                 value={dados.slug}
@@ -280,7 +349,7 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
               <Ajuda>Final do endereço da página. Só letras minúsculas sem acento, números e hífen. Mudar quebra links já divulgados.</Ajuda>
             </Campo>
           </div>
-          <div className="md:col-span-2">
+          <div className="md:col-span-2 xl:col-span-3">
             <Campo rotulo="Preço no site">
               <input
                 inputMode="decimal"
@@ -327,21 +396,6 @@ export function ProdutoSiteTab({ produto }: { produto: Produto }) {
             </Campo>
           </div>
         </div>
-      </Secao>
-
-      <Secao titulo="Variáveis que mudam o preço" descricao="Nome, preço e peso vêm das variações do produto. Aqui só se escolhe o que vai para o site. Vale ao salvar.">
-        <ProdutoSiteVariaveis
-          variaveis={variaveis}
-          grupos={grupos}
-          preco={preco}
-          formatarPreco={dinheiro}
-          onMudar={(novas) => {
-            setVariaveis(novas);
-            setPendente(true);
-            setErros([]);
-          }}
-          onFotoRecusada={(mensagem) => showToast({ type: "error", title: "Foto não aceita", description: mensagem })}
-        />
       </Secao>
 
       <Secao titulo="Fotos do site" descricao="Enviar e excluir valem na hora. Ordem, enquadramento e texto alternativo valem ao salvar.">
@@ -469,6 +523,68 @@ function Campo({ rotulo, children }: { rotulo: string; children: ReactNode }) {
       <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">{rotulo}</span>
       {children}
     </label>
+  );
+}
+
+function Pergunta({ numero, texto, ajuda, children }: { numero: number; texto: string; ajuda?: string; children: ReactNode }) {
+  return (
+    <li className="space-y-3 border-t border-slate-200 pt-6 first:border-t-0 first:pt-0" data-pergunta={numero}>
+      <div>
+        <p className="text-sm font-semibold text-slate-950">{`${numero}. ${texto}`}</p>
+        {ajuda ? <p className="mt-1 text-xs text-slate-500">{ajuda}</p> : null}
+      </div>
+      {children}
+    </li>
+  );
+}
+
+function Escolha({
+  rotulo,
+  valor,
+  opcoes = [
+    [true, "Sim"],
+    [false, "Não"]
+  ],
+  onChange
+}: {
+  rotulo: string;
+  valor: boolean;
+  opcoes?: [boolean, string][];
+  onChange: (valor: boolean) => void;
+}) {
+  return (
+    <div role="group" aria-label={rotulo} className="inline-flex gap-1 rounded-2xl border border-[#d7e5e8] bg-white p-1">
+      {opcoes.map(([opcao, texto]) => (
+        <button
+          key={texto}
+          type="button"
+          aria-pressed={valor === opcao}
+          onClick={() => onChange(opcao)}
+          className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${valor === opcao ? "bg-[#0b2f4a] text-white" : "text-slate-600 hover:bg-slate-50"}`}
+        >
+          {texto}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function CoresDoFormato({ cores }: { cores: CorDoFormato[] }) {
+  if (!cores.length) {
+    return <p className="text-sm text-orange-800">O formato deste produto não tem modelo/cor cadastrado: o site não terá o que perguntar.</p>;
+  }
+  return (
+    <div>
+      <p className="text-xs text-slate-500">{`${cores.length} do formato de produção do produto:`}</p>
+      <ul className="mt-2 flex flex-wrap gap-2" data-cores-do-formato>
+        {cores.map((item) => (
+          <li key={item.id} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700">
+            {item.cor ? <span aria-hidden className="h-3 w-3 rounded-full border border-slate-300" style={{ backgroundColor: item.cor }} /> : null}
+            {item.nome}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

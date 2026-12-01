@@ -41,6 +41,7 @@ import {
   listProdutoBoletimCampos,
   saveProdutoBoletimCampos
 } from "@/features/produtos/services/produto-boletim-campos.service";
+import { aplicarRegras, type RegraDoGrupo } from "@/features/produtos/lib/site-variaveis";
 import type {
   Produto,
   ProdutoCategoria,
@@ -60,6 +61,8 @@ type ProdutoFormPageProps = {
    * formulario e deixa o ID em branco para alguem digitar.
    */
   duplicarDe?: number;
+  /** Regras de grupo que a aba Site gravou nesta visita. */
+  regrasDoSite?: RegraDoGrupo[];
 };
 
 /** Sufixo do nome do duplicado, para os dois nao ficarem indistinguiveis. */
@@ -137,7 +140,7 @@ function parseNumericInput(value: string) {
   return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 
-export function ProdutoFormPage({ mode, produto, duplicarDe }: ProdutoFormPageProps) {
+export function ProdutoFormPage({ mode, produto, duplicarDe, regrasDoSite }: ProdutoFormPageProps) {
   const router = useRouter();
   const { showToast } = useAppToast();
   const [form, setForm] = useState<ProdutoFormState>(() => createInitialState(produto));
@@ -347,6 +350,13 @@ export function ProdutoFormPage({ mode, produto, duplicarDe }: ProdutoFormPagePr
       };
     }
   }, [mode, produto?.id_produto]);
+
+  // Obrigatorio e Multipla escolha que a aba Site acabou de gravar.
+  const [regrasAplicadas, setRegrasAplicadas] = useState(regrasDoSite);
+  if (regrasDoSite && regrasDoSite !== regrasAplicadas) {
+    setRegrasAplicadas(regrasDoSite);
+    setForm((atual) => ({ ...atual, variacoes: aplicarRegras(atual.variacoes, regrasDoSite) }));
+  }
 
   /**
    * Checklist do boletim: em EDICAO o que vale e o que esta gravado, entao a

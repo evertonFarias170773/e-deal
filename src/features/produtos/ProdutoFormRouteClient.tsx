@@ -7,6 +7,7 @@ import { codecs } from "@/lib/url-state";
 import { ProdutoFormPage } from "@/features/produtos/ProdutoFormPage";
 import { ProdutoSiteTab } from "@/features/produtos/ProdutoSiteTab";
 import { getProdutoByIdProduto } from "@/features/produtos/services/produtos.service";
+import type { RegraDoGrupo } from "@/features/produtos/lib/site-variaveis";
 import type { Produto } from "@/features/produtos/types";
 
 type ProdutoFormRouteClientProps = {
@@ -87,6 +88,8 @@ const ABAS = ["CADASTRO", "SITE"] as const;
 function AbasDoProduto({ produto }: { produto: Produto }) {
   const schema = useMemo(() => ({ aba: { codec: codecs.enumOf(ABAS), default: "CADASTRO" as (typeof ABAS)[number] } }), []);
   const { filters, setFilter } = useUrlFilters(schema);
+  /** Regras gravadas na aba Site: o Cadastro tem copia propria e gravaria a antiga por cima. */
+  const [regrasDoSite, setRegrasDoSite] = useState<RegraDoGrupo[]>([]);
   const [siteAberto, setSiteAberto] = useState(filters.aba === "SITE");
 
   return (
@@ -118,11 +121,11 @@ function AbasDoProduto({ produto }: { produto: Produto }) {
         ) : null}
       </div>
       <div className={filters.aba === "CADASTRO" ? "" : "hidden"}>
-        <ProdutoFormPage mode="edit" produto={produto} />
+        <ProdutoFormPage mode="edit" produto={produto} regrasDoSite={regrasDoSite} />
       </div>
       {siteAberto || filters.aba === "SITE" ? (
         <div className={filters.aba === "SITE" ? "" : "hidden"}>
-          <ProdutoSiteTab produto={produto} />
+          <ProdutoSiteTab produto={produto} onRegrasSalvas={setRegrasDoSite} />
         </div>
       ) : null}
     </div>

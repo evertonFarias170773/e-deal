@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * Variaveis do site que mudam o preco: Sim/Nao, as opcoes que o produto ja tem
- * no Vibe (so leitura) e, para cada opcao marcada, a foto e a ordem.
+ * Acessorios do site que mudam o preco: cada grupo ligado ao produto, com
+ * Obrigatorio e Multipla escolha (os do vinculo, que o orcamento tambem usa), as
+ * opcoes para marcar e, para cada marcada, a foto e a ordem.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, ImagePlus, X } from "lucide-react";
@@ -18,15 +19,13 @@ import {
 } from "@/features/produtos/lib/site-variaveis";
 import { formatWeightFromGrams } from "@/lib/formatters/weight";
 
-const regraDoGrupo = (grupo: GrupoDoVibe) =>
-  `${grupo.obrigatorio ? "Obrigatório" : "Opcional"} · ${grupo.multiplo ? "marca mais de um" : "escolha única"}`;
-
 export function ProdutoSiteVariaveis({
   variaveis: { tem, lista },
   grupos,
   preco,
   formatarPreco,
   onMudar,
+  onMudarRegra,
   onFotoRecusada
 }: {
   variaveis: VariaveisDoSite;
@@ -35,13 +34,13 @@ export function ProdutoSiteVariaveis({
   preco: number;
   formatarPreco: (valor: number) => string;
   onMudar: (novas: VariaveisDoSite) => void;
+  onMudarRegra: (idVariacao: number, mudanca: Partial<Pick<GrupoDoVibe, "obrigatorio" | "multiplo">>) => void;
   onFotoRecusada: (mensagem: string) => void;
 }) {
-  const [aberto, setAberto] = useState(false);
+  const [abertos, setAbertos] = useState<number[]>([]);
   const mudarLista = (nova: OpcaoNoSite[]) => onMudar({ tem, lista: nova });
   const mudarOpcao = (idOpcao: number, mudanca: Partial<OpcaoNoSite>) =>
     mudarLista(lista.map((item) => (item.idOpcao === idOpcao ? { ...item, ...mudanca } : item)));
-  const total = grupos.reduce((soma, grupo) => soma + grupo.opcoes.length, 0);
   const marcadas = grupos.reduce((soma, grupo) => soma + opcoesDoGrupoNoSite(lista, grupo).length, 0);
   const foraDoOrcamento = lista.length - marcadas;
   const precoEPeso = (opcao: OpcaoDoVibe) => `+${formatarPreco(opcao.extra)} / ${formatWeightFromGrams(opcao.pesoG, { mode: "g" })}`;
@@ -54,125 +53,116 @@ export function ProdutoSiteVariaveis({
     mudarOpcao(idOpcao, { arquivo });
   }
 
+  if (!tem) {
+    return lista.length ? <p className="text-sm text-slate-500">As opções já marcadas ficam guardadas.</p> : null;
+  }
+  if (!grupos.length) {
+    return <p className="text-sm text-slate-500">Este produto não tem grupos. Vincule uma variação na aba Cadastro, ou marque Não.</p>;
+  }
+
   return (
-    <div className="space-y-5" data-variaveis-site>
-      <div className="flex flex-wrap items-center gap-4" role="group" aria-label="Este produto tem variáveis que mudam o preço?">
-        <p className="text-sm font-semibold text-slate-950">Este produto tem variáveis que mudam o preço?</p>
-        <div className="inline-flex gap-1 rounded-2xl border border-[#d7e5e8] bg-white p-1">
-          {[true, false].map((opcao) => (
-            <button
-              key={String(opcao)}
-              type="button"
-              aria-pressed={tem === opcao}
-              onClick={() => onMudar({ tem: opcao, lista })}
-              className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${tem === opcao ? "bg-[#0b2f4a] text-white" : "text-slate-600 hover:bg-slate-50"}`}
-            >
-              {opcao ? "Sim" : "Não"}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {!tem ? (
-        <p className="text-sm text-slate-500">
-          {lista.length ? "Sem variáveis no site. As opções já salvas ficam guardadas." : "Sem variáveis no site."}
-        </p>
-      ) : !total ? (
-        <p className="text-sm text-slate-500">Este produto não tem opções. Vincule uma variação ao produto, ou marque Não.</p>
-      ) : (
-        <>
-          <div className="rounded-2xl border border-slate-200 bg-white">
-            <button
-              type="button"
-              aria-expanded={aberto}
-              onClick={() => setAberto(!aberto)}
-              className="flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left text-sm text-slate-900 outline-none transition hover:bg-slate-50 focus-visible:ring-4 focus-visible:ring-[#dff8f6]"
-            >
-              <span>
-                <span className="font-semibold">Opções do produto</span>
-                <span className="text-slate-500">{` · ${marcadas} de ${total} no site`}</span>
-              </span>
-              <ChevronDown className={`h-4 w-4 shrink-0 text-slate-500 transition ${aberto ? "rotate-180" : ""}`} />
-            </button>
-            {aberto ? (
-              <div className="max-h-[36rem] space-y-4 overflow-y-auto border-t border-slate-200 p-4" data-opcoes-do-vibe>
-                {grupos.map((grupo) => (
-                  <fieldset key={grupo.idVariacao}>
-                    <legend className="text-sm font-semibold text-slate-950">
-                      {grupo.nome} <span className="text-xs font-normal text-slate-500">{regraDoGrupo(grupo)}</span>
-                    </legend>
-                    <div className="mt-1 grid gap-x-6 md:grid-cols-2">
-                      {grupo.opcoes.map((opcao) => (
-                        <label key={opcao.id} className="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-2 text-sm hover:bg-slate-50">
-                          <input
-                            type="checkbox"
-                            checked={lista.some((item) => item.idOpcao === opcao.id)}
-                            onChange={() => mudarLista(alternarOpcao(lista, opcao.id))}
-                            className="h-4 w-4 shrink-0 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
-                          />
-                          <span className="min-w-0 flex-1 text-slate-900">{opcao.nome}</span>
-                          <span className="shrink-0 whitespace-nowrap text-slate-500">{precoEPeso(opcao)}</span>
-                        </label>
-                      ))}
-                    </div>
-                    {!grupo.opcoes.length ? <p className="text-xs text-slate-500">Nenhuma opção ativa neste grupo.</p> : null}
-                  </fieldset>
-                ))}
-              </div>
-            ) : null}
-          </div>
-
-          {grupos.map((grupo) => {
-            const doGrupo = opcoesDoGrupoNoSite(lista, grupo);
-            if (!doGrupo.length) return null;
-            return (
-              <div key={grupo.idVariacao} className="space-y-3" data-grupo-no-site>
-                <p className="text-sm font-semibold text-slate-950">
-                  {grupo.nome} <span className="text-xs font-normal text-slate-500">{regraDoGrupo(grupo)}</span>
-                </p>
-                <ul className="space-y-2">
-                  {doGrupo.map(({ opcao, noSite }, posicao) => (
-                    <li key={opcao.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3" data-opcao-no-site>
-                      <FotoDaOpcao
-                        item={noSite}
-                        onEscolher={(arquivo) => escolherFoto(opcao.id, arquivo)}
-                        onRetirar={() => mudarOpcao(opcao.id, { foto: null, arquivo: null })}
+    <div className="space-y-4" data-variaveis-site>
+      <p className="rounded-2xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-800">
+        Mudar Obrigatório ou Múltipla escolha: <strong>Vale também para o orçamento.</strong>
+      </p>
+      {grupos.map((grupo) => {
+        const doGrupo = opcoesDoGrupoNoSite(lista, grupo);
+        const aberto = abertos.includes(grupo.idVariacao);
+        return (
+          <section key={grupo.idVariacao} aria-label={grupo.nome} className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4" data-grupo-no-site>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+              <h3 className="min-w-40 flex-1 text-sm font-semibold text-slate-950">{grupo.nome}</h3>
+              <Caixa rotulo="Obrigatório" marcada={grupo.obrigatorio} onChange={(obrigatorio) => onMudarRegra(grupo.idVariacao, { obrigatorio })} />
+              <Caixa rotulo="Múltipla escolha" marcada={grupo.multiplo} onChange={(multiplo) => onMudarRegra(grupo.idVariacao, { multiplo })} />
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white">
+              <button
+                type="button"
+                aria-expanded={aberto}
+                onClick={() => setAbertos(aberto ? abertos.filter((id) => id !== grupo.idVariacao) : [...abertos, grupo.idVariacao])}
+                className="flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left text-sm text-slate-900 outline-none transition hover:bg-slate-50 focus-visible:ring-4 focus-visible:ring-[#dff8f6]"
+              >
+                <span>
+                  <span className="font-semibold">Opções</span>
+                  <span className="text-slate-500">{` · ${doGrupo.length} de ${grupo.opcoes.length} no site`}</span>
+                </span>
+                <ChevronDown className={`h-4 w-4 shrink-0 text-slate-500 transition ${aberto ? "rotate-180" : ""}`} />
+              </button>
+              {aberto ? (
+                <div className="grid gap-x-6 border-t border-slate-200 p-3 md:grid-cols-2" data-opcoes-do-vibe>
+                  {grupo.opcoes.map((opcao) => (
+                    <label key={opcao.id} className="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-2 text-sm hover:bg-slate-50">
+                      <input
+                        type="checkbox"
+                        checked={lista.some((item) => item.idOpcao === opcao.id)}
+                        onChange={() => mudarLista(alternarOpcao(lista, opcao.id))}
+                        className="h-4 w-4 shrink-0 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
                       />
-                      <span className="min-w-40 flex-1">
-                        <span className="block text-sm font-semibold text-slate-900">{opcao.nome}</span>
-                        <span className="block text-xs text-slate-500">{`${precoEPeso(opcao)} · Unitário no site: ${formatarPreco(preco + opcao.extra)}`}</span>
-                      </span>
-                      <span className="ml-auto flex shrink-0 gap-2">
-                        <Icone rotulo="Subir opção" desabilitado={posicao === 0} onClick={() => mudarLista(moverOpcao(lista, grupo, opcao.id, -1))}>
-                          <ArrowUp className="h-4 w-4" />
-                        </Icone>
-                        <Icone
-                          rotulo="Descer opção"
-                          desabilitado={posicao === doGrupo.length - 1}
-                          onClick={() => mudarLista(moverOpcao(lista, grupo, opcao.id, 1))}
-                        >
-                          <ArrowDown className="h-4 w-4" />
-                        </Icone>
-                        <Icone rotulo="Tirar do site" perigo onClick={() => mudarLista(alternarOpcao(lista, opcao.id))}>
-                          <X className="h-4 w-4" />
-                        </Icone>
-                      </span>
-                    </li>
+                      <span className="min-w-0 flex-1 text-slate-900">{opcao.nome}</span>
+                      <span className="shrink-0 whitespace-nowrap text-slate-500">{precoEPeso(opcao)}</span>
+                    </label>
                   ))}
-                </ul>
-              </div>
-            );
-          })}
-          {foraDoOrcamento > 0 ? (
-            <p className="text-sm text-slate-500">
-              {foraDoOrcamento === 1
-                ? "1 opção marcada está inativa ou desligada do produto e não vai para o site."
-                : `${foraDoOrcamento} opções marcadas estão inativas ou desligadas do produto e não vão para o site.`}
-            </p>
-          ) : null}
-        </>
-      )}
+                  {!grupo.opcoes.length ? <p className="text-xs text-slate-500">Nenhuma opção ativa neste grupo.</p> : null}
+                </div>
+              ) : null}
+            </div>
+            {doGrupo.length ? (
+              <ul className="space-y-2">
+                {doGrupo.map(({ opcao, noSite }, posicao) => (
+                  <li key={opcao.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3" data-opcao-no-site>
+                    <FotoDaOpcao
+                      item={noSite}
+                      onEscolher={(arquivo) => escolherFoto(opcao.id, arquivo)}
+                      onRetirar={() => mudarOpcao(opcao.id, { foto: null, arquivo: null })}
+                    />
+                    <span className="min-w-40 flex-1">
+                      <span className="block text-sm font-semibold text-slate-900">{opcao.nome}</span>
+                      <span className="block text-xs text-slate-500">{`${precoEPeso(opcao)} · Unitário no site: ${formatarPreco(preco + opcao.extra)}`}</span>
+                    </span>
+                    <span className="ml-auto flex shrink-0 gap-2">
+                      <Icone rotulo="Subir opção" desabilitado={posicao === 0} onClick={() => mudarLista(moverOpcao(lista, grupo, opcao.id, -1))}>
+                        <ArrowUp className="h-4 w-4" />
+                      </Icone>
+                      <Icone
+                        rotulo="Descer opção"
+                        desabilitado={posicao === doGrupo.length - 1}
+                        onClick={() => mudarLista(moverOpcao(lista, grupo, opcao.id, 1))}
+                      >
+                        <ArrowDown className="h-4 w-4" />
+                      </Icone>
+                      <Icone rotulo="Tirar do site" perigo onClick={() => mudarLista(alternarOpcao(lista, opcao.id))}>
+                        <X className="h-4 w-4" />
+                      </Icone>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+        );
+      })}
+      {foraDoOrcamento > 0 ? (
+        <p className="text-sm text-slate-500">
+          {foraDoOrcamento === 1
+            ? "1 opção marcada está inativa ou desligada do produto e não vai para o site."
+            : `${foraDoOrcamento} opções marcadas estão inativas ou desligadas do produto e não vão para o site.`}
+        </p>
+      ) : null}
     </div>
+  );
+}
+
+function Caixa({ rotulo, marcada, onChange }: { rotulo: string; marcada: boolean; onChange: (marcada: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
+      <input
+        type="checkbox"
+        checked={marcada}
+        onChange={(evento) => onChange(evento.target.checked)}
+        className="h-4 w-4 shrink-0 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+      />
+      {rotulo}
+    </label>
   );
 }
 

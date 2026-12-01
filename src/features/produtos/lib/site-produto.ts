@@ -18,6 +18,8 @@ const SLUG_MAXIMO = 80;
 export type DadosDoSite = {
   visivel: boolean;
   destaque: boolean;
+  /** O site pergunta o modelo/cor no carrinho. Nao muda o preco. */
+  temModeloCor: boolean;
   ordem: number;
   slug: string;
   titulo: string;
@@ -41,6 +43,7 @@ export function dadosDoSiteVazios(): DadosDoSite {
   return {
     visivel: false,
     destaque: false,
+    temModeloCor: false,
     ordem: 0,
     slug: "",
     titulo: "",

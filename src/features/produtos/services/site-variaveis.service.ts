@@ -3,17 +3,21 @@
  * `site_produtos_variaveis` (opcao do Vibe, foto e ordem) e as fotos em
  * `e-deal/produtos/<id_produto>/site/variaveis/`.
  *
- * As tabelas de Variacoes so sao lidas. Leitura com erro LANCA.
+ * Das Variacoes so muda o vinculo do produto (Obrigatorio e Multipla escolha), pelo
+ * mesmo `saveProdutoVariacoes` do cadastro. Leitura com erro LANCA.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import {
+  aplicarRegras,
   caminhoDaFotoDaVariavel,
   fotosDasVariaveis,
   type GrupoDoVibe,
   type OpcaoNoSite,
+  type RegraDoGrupo,
   type VariaveisDoSite
 } from "@/features/produtos/lib/site-variaveis";
+import { saveProdutoVariacoes } from "@/features/produtos/services/produto-variacoes.service";
 import { TAMANHO_MAXIMO_FOTO_MB, TIPOS_DE_IMAGEM } from "@/features/produtos/services/produto-site.service";
 
 const BUCKET = "e-deal";
@@ -63,6 +67,50 @@ export async function carregarVariaveisDoSite(
         .sort((a, b) => a.id - b.id)
     }))
   };
+}
+
+/**
+ * Grava Obrigatorio e Multipla escolha dos grupos que mudaram. `saveProdutoVariacoes`
+ * apaga o vinculo que nao vier na lista: por isso parte dos vinculos relidos do banco
+ * agora, e leitura com erro para tudo. Confere depois, porque o RLS recusa UPDATE sem
+ * dar erro.
+ */
+export async function salvarRegrasDosGrupos(
+  idProduto: number,
+  regras: readonly RegraDoGrupo[],
+  client?: SupabaseClient,
+  salvar: typeof saveProdutoVariacoes = saveProdutoVariacoes
+): Promise<{ ok: true } | { ok: false; mensagem: string }> {
+  if (!regras.length) return { ok: true };
+  const banco = client ?? getSupabaseClient();
+  if (!banco) return { ok: false, mensagem: SEM_CLIENTE };
+  const ler = async () => {
+    const { data, error } = await banco.from("produto_variacoes").select("id_variacao, is_obrigatorio, is_multiplo").eq("id_produto", idProduto);
+    const vinculos = ((data ?? []) as { id_variacao: number; is_obrigatorio: boolean | null; is_multiplo: boolean | null }[]).map((linha) => ({
+      id_variacao: Number(linha.id_variacao),
+      is_obrigatorio: Boolean(linha.is_obrigatorio),
+      is_multiplo: Boolean(linha.is_multiplo)
+    }));
+    return { vinculos, erro: error?.message };
+  };
+  const antes = await ler();
+  if (antes.erro) return { ok: false, mensagem: antes.erro };
+  if (regras.some((regra) => !antes.vinculos.some((vinculo) => vinculo.id_variacao === regra.id_variacao))) {
+    return { ok: false, mensagem: "Um grupo foi tirado deste produto. Recarregue a página." };
+  }
+  const resultado = await salvar(idProduto, aplicarRegras(antes.vinculos, regras));
+  if (!resultado.success) return { ok: false, mensagem: resultado.message };
+
+  const depois = await ler();
+  const gravou = regras.every((regra) =>
+    depois.vinculos.some(
+      (vinculo) =>
+        vinculo.id_variacao === regra.id_variacao &&
+        vinculo.is_obrigatorio === regra.is_obrigatorio &&
+        vinculo.is_multiplo === regra.is_multiplo
+    )
+  );
+  return gravou ? { ok: true } : { ok: false, mensagem: "O banco não confirmou a gravação. Confira se o seu perfil pode editar produtos." };
 }
 
 type Resultado = { ok: true; gravadas: VariaveisDoSite; aviso?: string } | { ok: false; mensagem: string };

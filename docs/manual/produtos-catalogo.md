@@ -42,10 +42,12 @@
 | **Salvar alteracoes** / **Salvar produto** | Topo e rodapé do formulário | Grava o produto (edição / novo) |
 | **Cancelar** | Rodapé do formulário | Sai sem gravar o que estiver pendente no formulário |
 | **Cadastro** / **Site** | Topo da edição | Troca de aba sem perder o que foi digitado |
-| **Visível no site** | Aba **Site** | Mostra ou esconde o produto no site |
+| **Só no Vibe** / **Vibe e site** | Aba **Site**, pergunta 1 | Esconde ou mostra o produto no site; no Vibe ele continua |
 | **Destaque** | Aba **Site** | Marca o produto como destaque do site |
-| **Sim** / **Não** | Aba **Site**, **Variáveis que mudam o preço** | Diz se o produto tem variáveis no site |
-| **Opções do produto** | Aba **Site**, **Variáveis que mudam o preço**, com **Sim** | Abre as opções do produto, por grupo, com preço e peso; marque as que vão para o site |
+| **Sim** / **Não** | Aba **Site**, pergunta 2, **Tem modelo/cor?** | Com **Sim**, o site pergunta o modelo/cor no carrinho; não muda o preço |
+| **Sim** / **Não** | Aba **Site**, pergunta 3, **Tem acessórios que mudam o preço?** | Com **Sim**, abre os grupos ligados ao produto |
+| **Obrigatório** / **Múltipla escolha** | Aba **Site**, em cada grupo da pergunta 3 | Regra do grupo neste produto; vale também para o orçamento; grava ao salvar |
+| **Opções** | Aba **Site**, em cada grupo da pergunta 3 | Abre as opções do grupo, com preço e peso; marque as que vão para o site |
 | Quadro da foto | Aba **Site**, opção marcada | Envia, troca ou retira a foto da opção; grava ao salvar |
 | **Subir opção** / **Descer opção** | Aba **Site**, setas da opção marcada | Muda a ordem no site, dentro do grupo; grava ao salvar |
 | **Tirar do site** | Aba **Site**, X da opção marcada | Desmarca a opção; a foto dela é apagada ao salvar |
@@ -97,14 +99,15 @@
 6. Arraste as fotos para ordenar: a primeira é a principal.
 7. Clique numa foto e, na prévia quadrada, clique no ponto que deve ficar no centro. Ajuste o **Zoom** e escreva o **Texto alternativo**.
 8. Em **Relacionados**, busque e escolha os produtos.
-9. Ligue **Visível no site** e clique em **Salvar site**.
+9. Na pergunta 1, marque **Vibe e site** e clique em **Salvar site**.
 
-### Escolher as variáveis que mudam o preço no site
+### Escolher os acessórios que mudam o preço no site
 
-1. Na aba **Site**, em **Variáveis que mudam o preço**, marque **Sim**.
-2. Abra **Opções do produto** e marque as que vão para o site. Nome, preço e peso já vêm das variações do produto.
-3. Se quiser, envie a foto de cada opção no quadro à esquerda.
-4. Ordene com **Subir opção** e **Descer opção** e clique em **Salvar site**.
+1. Na aba **Site**, na pergunta 3, **Tem acessórios que mudam o preço?**, marque **Sim**.
+2. Em cada grupo, confira **Obrigatório** e **Múltipla escolha**. Mudar aqui muda também o orçamento.
+3. Abra **Opções** e marque as que vão para o site. Nome, preço e peso já vêm das variações do produto.
+4. Se quiser, envie a foto de cada opção no quadro à esquerda.
+5. Ordene com **Subir opção** e **Descer opção** e clique em **Salvar site**.
 
 ### Inativar ou reativar
 
@@ -127,10 +130,12 @@
 - Foto: JPG, PNG ou WEBP.
 - **Campos do boletim** valem para pedidos novos.
 - A **Categoria** é escolhida na aba **Cadastro** e é obrigatória. A lista vem de **Produtos** → **Categorias**, inclusive as ocultas no site e a ADM, que é só do Vibe.
-- No site aparece só o produto ativo no cadastro, de categoria visível e com **Visível no site: Sim**. O mesmo vale para os relacionados.
+- No site aparece só o produto ativo no cadastro, de categoria visível e com **Vibe e site** marcado. O mesmo vale para os relacionados.
 - A conta do site é a do orçamento: quantidade × (preço + extras das variações) + valor fixo, com a quantidade mínima. O site não mostra custo, dados fiscais nem preço especial de cliente.
-- Variáveis do site são as opções que o orçamento oferece para o produto, com o mesmo nome, preço e peso. Mudou nas variações, muda no site. Se o grupo é obrigatório ou marca mais de um, vale igual no site.
-- Com **Não**, o site recebe o produto sem variáveis, e as opções já salvas ficam guardadas.
+- Os acessórios do site são as opções que o orçamento oferece para o produto, com o mesmo nome, preço e peso. Mudou nas variações, muda no site.
+- **Obrigatório** e **Múltipla escolha** são um só para o site e para o orçamento: mudar na aba **Site** muda na aba **Cadastro**, e vice-versa. Proposta já gravada não muda.
+- **Tem modelo/cor?** com **Sim** usa os modelos/cores do formato de produção do produto, mostrados abaixo da pergunta.
+- Na pergunta 3, com **Não**, a lista de acessórios do site vai vazia, as opções já marcadas ficam guardadas e as regras dos grupos não mudam.
 - Com **Sim**, marque ao menos uma opção, e ao menos uma de cada grupo obrigatório.
 - Opção inativada, ou de grupo tirado do produto, não vai para o site. A marca e a foto ficam guardadas e voltam se ela voltar.
 - Medidas, peso, prazo, valor fixo, quantidade mínima e variações do site vêm do cadastro.
@@ -147,7 +152,7 @@
 - **Fotos** (aba **Cadastro**) são as do Vibe e do Maestro; **Fotos do site** são outras e só aparecem no site.
 - **Preço no site** não muda o preço do orçamento.
 - Trocar a **Categoria** no cadastro muda o produto de lugar também no site.
-- **Variações do produto** definem opções e preços; **Variáveis que mudam o preço** só escolhe quais delas vão para o site. Marcar ou desmarcar no site não muda o orçamento.
+- **Variações do produto** definem opções e preços; a aba **Site** escolhe quais delas vão para o site. Marcar ou desmarcar opção não muda o orçamento; **Obrigatório** e **Múltipla escolha** mudam.
 - **Inativar produto** não apaga o produto nem mexe em pedidos.
 
 ## Erros comuns
@@ -160,7 +165,8 @@
 | **Não foi possível salvar** com "Revise os campos destacados antes de continuar." | Falta código, nome ou categoria, ou um número está inválido. | Corrija os campos em vermelho. |
 | **Variações não sincronizadas** ou **Campos do boletim não sincronizados** | O produto foi gravado, mas essa parte não. | Edite de novo e salve. |
 | **Não foi possível salvar o site** | O endereço (slug) ou o preço é inválido, ou o endereço já é de outro produto. | Corrija o que o aviso diz e salve. Se falar em perfil, peça a quem pode editar produtos. |
-| **Variáveis não salvas** | Os dados do site foram gravados, mas as variáveis não. | Leia o motivo no aviso e clique em **Salvar site** de novo. |
+| **Acessórios não salvos** | Os dados do site foram gravados, mas os acessórios não. | Leia o motivo no aviso e clique em **Salvar site** de novo. |
+| **Regras dos grupos não salvas** | Os dados do site foram gravados, mas **Obrigatório** e **Múltipla escolha** não. | Leia o motivo no aviso. Se um grupo foi tirado do produto, recarregue a página. |
 | **Foto não aceita** | A foto da opção é grande demais ou de outro tipo. | Use JPG, PNG ou WEBP de até 8 MB. |
 | **Foto não enviada** | Arquivo grande demais, de outro tipo, ou falha no envio. | Use JPG, PNG ou WEBP de até 8 MB e tente de novo. |
 | **Dados do site não carregados** | A leitura falhou; a tela não abre para não gravar por cima. | Clique em **Tentar de novo**. |

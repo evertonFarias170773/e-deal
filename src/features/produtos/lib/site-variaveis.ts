@@ -58,6 +58,26 @@ export function errosDasVariaveis({ tem, lista }: VariaveisDoSite, grupos: reado
     .map((grupo) => `${grupo.nome} é obrigatório: marque ao menos uma opção para o site.`);
 }
 
+export type RegraDoGrupo = { id_variacao: number; is_obrigatorio: boolean; is_multiplo: boolean };
+
+/** Os grupos em que Obrigatorio ou Multipla escolha mudou na aba Site. */
+export function regrasMudadas(grupos: readonly GrupoDoVibe[], gravados: readonly GrupoDoVibe[]): RegraDoGrupo[] {
+  return grupos
+    .filter((grupo) => {
+      const antes = gravados.find((item) => item.idVariacao === grupo.idVariacao);
+      return antes && (antes.obrigatorio !== grupo.obrigatorio || antes.multiplo !== grupo.multiplo);
+    })
+    .map((grupo) => ({ id_variacao: grupo.idVariacao, is_obrigatorio: grupo.obrigatorio, is_multiplo: grupo.multiplo }));
+}
+
+/** Poe as regras novas sobre os vinculos. Vinculo nenhum entra ou sai. */
+export function aplicarRegras<T extends RegraDoGrupo>(vinculos: readonly T[], regras: readonly RegraDoGrupo[]): T[] {
+  return vinculos.map((vinculo) => {
+    const regra = regras.find((item) => item.id_variacao === vinculo.id_variacao);
+    return regra ? { ...vinculo, is_obrigatorio: regra.is_obrigatorio, is_multiplo: regra.is_multiplo } : vinculo;
+  });
+}
+
 export function fotosDasVariaveis(lista: readonly OpcaoNoSite[]): string[] {
   return lista.flatMap((item) => (item.foto ? [item.foto] : []));
 }

@@ -20,11 +20,12 @@ import {
   carregarSiteDoProduto,
   enviarFotoDoSite,
   excluirFotoDoSite,
+  listarCoresDoFormato,
   salvarSiteDoProduto
 } from "../../src/features/produtos/services/produto-site.service.ts";
 import { caminhoDaCapa, capaSugerida, errosDaCategoria, limparNome, nomeDaCategoria, nomeRepetido, ordensAlteradas } from "../../src/features/produtos/lib/site-categoria.ts";
-import { alternarOpcao, caminhoDaFotoDaVariavel, errosDasVariaveis, moverOpcao } from "../../src/features/produtos/lib/site-variaveis.ts";
-import { carregarVariaveisDoSite, salvarVariaveisDoSite } from "../../src/features/produtos/services/site-variaveis.service.ts";
+import { alternarOpcao, aplicarRegras, caminhoDaFotoDaVariavel, errosDasVariaveis, moverOpcao, regrasMudadas } from "../../src/features/produtos/lib/site-variaveis.ts";
+import { carregarVariaveisDoSite, salvarRegrasDosGrupos, salvarVariaveisDoSite } from "../../src/features/produtos/services/site-variaveis.service.ts";
 import {
   carregarCategoriasDoSite,
   excluirCategoria,
@@ -224,6 +225,27 @@ for (const tabela of ["site_produtos", "site_produtos_variaveis", "produto_varia
   try { await carregarVariaveisDoSite(3011, clienteFalso((p) => (p.tabela === tabela ? { error: { message: "x" } } : { data: null })).client); } catch { lancouVar = true; }
   checar(`leitura das variaveis com erro lanca: ${tabela}`, lancouVar, true);
 }
+
+// Obrigatorio e Multipla escolha (valem tambem para o orcamento)
+const regraDe = (id_variacao: number, is_obrigatorio: boolean, is_multiplo: boolean) => ({ id_variacao, is_obrigatorio, is_multiplo });
+checar("so as regras que mudaram", regrasMudadas([{ ...acab, obrigatorio: !acab.obrigatorio }, acess], [acab, acess]), [regraDe(acab.idVariacao, !acab.obrigatorio, acab.multiplo)]);
+checar("grupo novo nao conta como mudanca", regrasMudadas([acab], []), []);
+checar("aplicar so muda as duas marcas", aplicarRegras([{ ...regraDe(1, false, true), x: 1 }, { ...regraDe(2, false, false), x: 2 }], [regraDe(1, true, false), regraDe(9, true, true)]), [{ ...regraDe(1, true, false), x: 1 }, { ...regraDe(2, false, false), x: 2 }]);
+let noBanco = [regraDe(10, false, true), regraDe(11, false, true), regraDe(16, false, true)];
+const enviados: unknown[] = [];
+const gravaRegras = async (_id: number, v: ReturnType<typeof regraDe>[]) => { enviados.push(v); noBanco = v; return { success: true, message: "" }; };
+const bancoRegras = clienteFalso(() => ({ data: noBanco })).client;
+checar("regra: todos os vinculos vao juntos", [await salvarRegrasDosGrupos(3004, [regraDe(11, true, false)], bancoRegras, gravaRegras), enviados], [{ ok: true }, [[regraDe(10, false, true), regraDe(11, true, false), regraDe(16, false, true)]]]);
+checar("regra: sem mudanca nao grava", [await salvarRegrasDosGrupos(3004, [], bancoRegras, gravaRegras), enviados.length], [{ ok: true }, 1]);
+checar("regra: grupo tirado do produto para", [(await salvarRegrasDosGrupos(3004, [regraDe(99, true, false)], bancoRegras, gravaRegras)).ok, enviados.length], [false, 1]);
+checar("regra: leitura com erro nao grava", [(await salvarRegrasDosGrupos(3004, [regraDe(11, false, false)], clienteFalso(() => ({ error: { message: "x" } })).client, gravaRegras)).ok, enviados.length], [false, 1]);
+checar("regra: banco que nao confirma nao e ok", (await salvarRegrasDosGrupos(3004, [regraDe(11, false, false)], bancoRegras, async () => ({ success: true, message: "" }))).ok, false);
+
+// Modelo/cor
+checar("modelo/cor vai no salvar", (grava.pedidos[0].valor as { tem_modelo_cor: boolean }).tem_modelo_cor, false);
+const coresLidas = await listarCoresDoFormato(101, clienteFalso((p) => ({ data: p.tabela === "produtos" ? { id_formato: 7 } : p.tabela === "producao_formatos" ? { id: "f" } : [{ id: "a", name: " Branca ", cor_referencia: "#FFF" }, { id: "b", name: " ", cor_referencia: null }] })).client);
+checar("cores do formato, sem nome vazio", coresLidas, [{ id: "a", nome: "Branca", cor: "#FFF" }]);
+checar("produto sem formato nao tem cor", await listarCoresDoFormato(1, clienteFalso(() => ({ data: { id_formato: null } })).client), []);
 
 if (falhas) { console.log(`\n${falhas} falha(s)`); process.exit(1); }
 console.log("\ntodos ok");

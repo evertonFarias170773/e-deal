@@ -25,6 +25,7 @@ export const TAMANHO_MAXIMO_FOTO_MB = 8;
 type LinhaSite = {
   visivel_site: boolean;
   destaque: boolean;
+  tem_modelo_cor: boolean;
   ordem: number;
   slug: string;
   titulo: string | null;
@@ -75,7 +76,7 @@ export async function carregarSiteDoProduto(idProduto: number, client?: Supabase
   const [site, fotos, relacionados] = await Promise.all([
     banco
       .from("site_produtos")
-      .select("visivel_site, destaque, ordem, slug, titulo, subtitulo, descricao_curta, descricao, material, preco_site")
+      .select("visivel_site, destaque, tem_modelo_cor, ordem, slug, titulo, subtitulo, descricao_curta, descricao, material, preco_site")
       .eq("id_produto", idProduto)
       .maybeSingle(),
     banco.from("site_produtos_fotos").select(COLUNAS_FOTO).eq("id_produto", idProduto).order("ordem").order("created_at").order("id"),
@@ -91,6 +92,7 @@ export async function carregarSiteDoProduto(idProduto: number, client?: Supabase
       ? {
           visivel: linha.visivel_site,
           destaque: linha.destaque,
+          temModeloCor: linha.tem_modelo_cor,
           ordem: linha.ordem,
           slug: linha.slug,
           titulo: linha.titulo ?? "",
@@ -104,6 +106,30 @@ export async function carregarSiteDoProduto(idProduto: number, client?: Supabase
     fotos: ((fotos.data ?? []) as LinhaFoto[]).map(fotoDaLinha),
     relacionados: ((relacionados.data ?? []) as { id_relacionado: number }[]).map((r) => Number(r.id_relacionado))
   };
+}
+
+export type CorDoFormato = { id: string; nome: string; cor: string | null };
+
+/** Modelos/cores do formato do produto: os mesmos que `site_produto` envia com "Sim". */
+export async function listarCoresDoFormato(idProduto: number, client?: SupabaseClient): Promise<CorDoFormato[]> {
+  const banco = exigirCliente(client);
+  const produto = await banco.from("produtos").select("id_formato").eq("id_produto", idProduto).maybeSingle();
+  if (produto.error) throw new Error(produto.error.message);
+  const idFormato = (produto.data as { id_formato: number | null } | null)?.id_formato;
+  if (!idFormato) return [];
+  const formato = await banco.from("producao_formatos").select("id").eq("id_formato_num", idFormato).maybeSingle();
+  if (formato.error) throw new Error(formato.error.message);
+  if (!formato.data) return [];
+  const { data, error } = await banco
+    .from("producao_cores")
+    .select("id, name, cor_referencia")
+    .eq("formato_id", (formato.data as { id: string }).id)
+    .order("id_modelo_cor_num")
+    .order("name");
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as { id: string; name: string | null; cor_referencia: string | null }[])
+    .map((linha) => ({ id: linha.id, nome: (linha.name ?? "").trim(), cor: linha.cor_referencia?.trim() || null }))
+    .filter((linha) => linha.nome);
 }
 
 export async function listarProdutosParaRelacionar(client?: SupabaseClient): Promise<ProdutoParaRelacionar[]> {
@@ -134,6 +160,7 @@ export async function salvarSiteDoProduto(
         id_produto: idProduto,
         visivel_site: dados.visivel,
         destaque: dados.destaque,
+        tem_modelo_cor: dados.temModeloCor,
         ordem: dados.ordem,
         slug: dados.slug,
         titulo: textoOuNulo(dados.titulo),
