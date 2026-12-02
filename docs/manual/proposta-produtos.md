@@ -1,6 +1,6 @@
 # Proposta: aba Orçamento (produtos)
 
-> **Última revisão:** 01/12/2026 (etiquetas de ingressos, pulseiras e cordões mostram o nome atual da categoria e trazem só os produtos dela). 15/11/2026 (proposta com desconto da gerência trava itens, quantidades, preços e frete para quem não tem a permissão de desconto). 10/11/2026 (motivo real quando a exclusão é recusada)
+> **Última revisão:** 02/12/2026 (cada grupo de variação mostra só as opções ativas no produto; item gravado continua com a opção que tinha). 01/12/2026 (etiquetas de ingressos, pulseiras e cordões mostram o nome atual da categoria e trazem só os produtos dela). 15/11/2026 (proposta com desconto da gerência trava itens, quantidades, preços e frete para quem não tem a permissão de desconto). 10/11/2026 (motivo real quando a exclusão é recusada)
 > **Caminho no menu:** Pedidos → abrir um pedido → aba **Orçamento**
 > **Endereço:** `/orcamentos/<número>/editar?tab=produtos` (em proposta nova, `/orcamentos/novo`)
 
@@ -142,6 +142,7 @@ A marcação de prateleira é guardada no item no momento em que ele entra na pr
 - Não dá para salvar proposta sem nenhum produto, a não ser que ela seja avulsa.
 - Não dá para salvar item com quantidade zero ou abaixo da quantidade mínima de venda do produto.
 - Não dá para salvar item sem escolher as variações obrigatórias.
+- Cada grupo de variação mostra só as opções ativas neste produto (cadastro do produto, **Ver opções**, caixa **Ativa neste produto**). Item já gravado com uma opção que depois foi desligada continua mostrando e cobrando essa opção, e ela só sai se alguém trocar.
 - Não dá para salvar item com subtotal zerado.
 - **Salvar item** fica desabilitado enquanto a cotação de frete está rodando, porque salvar o item é salvar a proposta, e a proposta precisa de frete definido.
 - Com cobrança ativa e sem a permissão de editar proposta paga, a aba inteira fica travada: produtos, quantidades, valores, variações e a caixa de proposta avulsa. O botão **Duplicar** some.
