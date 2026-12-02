@@ -7,7 +7,11 @@
  */
 import crypto from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { cotarOpcoesFretePorEndereco, enderecoFreteDeCep } from "@/features/maestro/core/agent/maestro-agent-frete.server";
+import {
+  cotarOpcoesFretePorEndereco,
+  enderecoFreteDeCep,
+  type OpcaoFrete
+} from "@/features/maestro/core/agent/maestro-agent-frete.server";
 import {
   CotacaoSemValorError,
   ROTULO_FONTE_DE_FRETE,
@@ -43,12 +47,14 @@ export type RespostaFreteSite = {
   opcoes: OpcaoFreteSite[];
   nao_cotaram: Array<{ fonte: string; motivo: string }>;
 };
+/** Cartão completo da cotação (com o `id` da opção), na mesma ordem de `resposta.opcoes`. Só o servidor usa. */
+export type CartaoFreteSite = OpcaoFrete;
 export type ResultadoFreteSite =
-  | { tipo: "ok"; resposta: RespostaFreteSite }
+  | { tipo: "ok"; resposta: RespostaFreteSite; cartoes: CartaoFreteSite[]; pesoGramas: number }
   | { tipo: "recusado"; erro: string }
   | { tipo: "limite" };
 
-const cache = new Map<string, { ate: number; resposta: RespostaFreteSite }>();
+const cache = new Map<string, { ate: number; resposta: RespostaFreteSite; cartoes: CartaoFreteSite[] }>();
 
 async function consumir(service: SupabaseClient, chave: string, limite: { maximo: number; segundos: number }): Promise<boolean> {
   const { data, error } = await service.rpc("site_frete_consumir", {
@@ -68,7 +74,7 @@ export async function dentroDoLimiteDoIp(service: SupabaseClient, ip: string): P
   return consumir(service, `ip:${balde}`, LIMITE_IP);
 }
 
-async function carregarProdutos(service: SupabaseClient, ids: number[]): Promise<Map<number, ProdutoDoSite>> {
+export async function carregarProdutos(service: SupabaseClient, ids: number[]): Promise<Map<number, ProdutoDoSite>> {
   const { data, error } = await service.from("site_produtos").select("id_produto, slug").in("id_produto", ids);
   if (error) throw new Error(error.message);
   const mapa = new Map<number, ProdutoDoSite>();
@@ -130,7 +136,9 @@ export async function cotarFreteDoSite(service: SupabaseClient, entrada: Entrada
 
   const chave = `${entrada.cep}|${pesoGramas}|${valor}`;
   const guardada = cache.get(chave);
-  if (guardada && guardada.ate > Date.now()) return { tipo: "ok", resposta: guardada.resposta };
+  if (guardada && guardada.ate > Date.now()) {
+    return { tipo: "ok", resposta: guardada.resposta, cartoes: guardada.cartoes, pesoGramas };
+  }
 
   if (!(await consumir(service, "global", LIMITE_GLOBAL))) return { tipo: "limite" };
 
@@ -194,9 +202,10 @@ export async function cotarFreteDoSite(service: SupabaseClient, entrada: Entrada
   };
 
   // Cotação com falha não fica guardada: a próxima tentativa cota de novo.
+  const cartoes: CartaoFreteSite[] = cotacao.opcoes;
   if (falhas.size === 0) {
     if (cache.size >= CACHE_MAXIMO) cache.clear();
-    cache.set(chave, { ate: Date.now() + CACHE_MS, resposta });
+    cache.set(chave, { ate: Date.now() + CACHE_MS, resposta, cartoes });
   }
-  return { tipo: "ok", resposta };
+  return { tipo: "ok", resposta, cartoes, pesoGramas };
 }

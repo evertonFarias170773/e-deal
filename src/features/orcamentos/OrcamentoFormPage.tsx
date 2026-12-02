@@ -26,6 +26,7 @@ import { ContatosDoPedido, useConversaDaArte } from "./components/ArtesComprador
 import { ProductSearchSelector } from "@/features/orcamentos/components/ProductSearchSelector";
 import { LiberarFaturadoModal } from "@/features/orcamentos/components/LiberarFaturadoModal";
 import { PropostaChatPanel } from "@/features/orcamentos/components/PropostaChatPanel";
+import { PedidoDoSiteQuadro } from "@/features/orcamentos/components/PedidoDoSiteQuadro";
 import { validarStatusProposta } from "@/features/orcamentos/services/status-shadow.service";
 import {
   avaliarEdicaoFaturado,
@@ -7343,6 +7344,8 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
             <>
               {activeFormTab === "geral" && (
                 <div className="space-y-6">
+                  {/* Pedido do site (02/12/2026): só aparece em proposta criada pelo cliente no site. */}
+                  <PedidoDoSiteQuadro idInt={form.id_int === "NOVO" ? null : Number(form.id_int) || null} />
                   <FormSection title="2. Dados da proposta" description="Vendedor responsável e status é definido pelo sistema.">
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                   <Field label="id_int">

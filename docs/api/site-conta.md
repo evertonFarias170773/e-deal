@@ -1,6 +1,6 @@
 # Conta do cliente do site (login por e-mail + código)
 
-Etapa 1 de 3 da área do cliente do site de vendas (02/12/2026). O cliente entra com o e-mail e um código de 6 dígitos que recebe por e-mail, e vê os orçamentos dos clientes ligados a esse e-mail.
+Área do cliente do site de vendas (02/12/2026). Etapa 1: o cliente entra com o e-mail e um código de 6 dígitos que recebe por e-mail, e vê os orçamentos dos clientes ligados a esse e-mail. Etapa 2: o cliente cria o orçamento (seção 4), que entra no Vibe como proposta nova comum.
 
 - O cliente **não** usa Supabase Auth. As rotas abaixo rodam no Vibe, com a chave de serviço só no servidor.
 - A sessão é um token que vai no cabeçalho `Authorization: Bearer <token>`. Não há cookie, por isso o CORS é aberto. Guarde o token no servidor do site (cookie `HttpOnly` do próprio site) e não no `localStorage`.
@@ -59,7 +59,8 @@ GET /api/v1/site/conta/orcamentos?pagina=1&id_cliente=58613
 Authorization: Bearer <token>
 ```
 
-- `id_cliente` é opcional: sem ele vêm os orçamentos de todos os clientes ligados. Cliente que não é ligado ao e-mail recebe **403 `CLIENTE_NAO_LIGADO`**.
+- Vêm os orçamentos dos clientes ligados ao e-mail **e** os que esta conta criou pela seção 4. Num cliente que não é ligado (documento já cadastrado), só os que a conta criou.
+- `id_cliente` é opcional: sem ele vêm todos. Cliente que não é ligado ao e-mail e onde a conta não criou orçamento recebe **403 `CLIENTE_NAO_LIGADO`**.
 - `pagina` é opcional (começa em 1). 50 orçamentos por página, do mais novo para o mais antigo. `tem_mais` diz se há próxima página.
 
 Resposta (200):
@@ -77,7 +78,8 @@ Resposta (200):
       "id_cliente": 58613,
       "itens": [{ "produto": "Ingresso", "quantidade": 1000, "subtotal": 150.0 }],
       "total": 150.0,
-      "link_pagamento": "https://vibe.ai-ideal.com.br/p/22336-..."
+      "link_pagamento": "https://vibe.ai-ideal.com.br/p/22336-...",
+      "criado_no_site": false
     }
   ],
   "pagina": 1,
@@ -90,7 +92,83 @@ Resposta (200):
 - `status` é o status do pedido no Vibe, como está gravado (`NOVO`, `APROVADO`, `EM PRODUCAO`, `ENTREGUE`, `CANCELADO`...).
 - `link_pagamento` é o mesmo link da área do cliente que o Vibe já usa (`/p/...`). A própria página mostra se o pedido está pago, em revisão ou disponível para pagar. Vem `null` em pedido avulso (tratado com o atendente) ou quando o pagamento pelo link está desligado.
 
-## 4. Sair
+- `criado_no_site` é `true` no orçamento que esta conta criou pela seção 4.
+
+## 4. Criar orçamento
+
+```
+POST /api/v1/site/conta/orcamentos
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+```json
+{
+  "id_cliente": 58613,
+  "itens": [{ "id_produto": 3001, "quantidade": 100, "opcoes": [36] }],
+  "frete": { "transportadora": "Correios SEDEX", "servico": "SEDEX" },
+  "entrega": { "cep": "90010-000", "endereco": "Rua dos Andradas", "numero": "1000", "complemento": null,
+               "bairro": "Centro Histórico", "cidade": "Porto Alegre", "uf": "RS" },
+  "orientacoes_arte": "Logo centralizado, azul marinho.",
+  "anexos": [{ "nome": "logo.pdf", "tamanho": 123456 }]
+}
+```
+
+Resposta (201):
+
+```json
+{
+  "ok": true,
+  "numero": 26217,
+  "total": 250.0,
+  "status": "NOVO",
+  "link_pagamento": "https://vibe.ai-ideal.com.br/p/26217-...",
+  "anexos": [
+    { "nome": "logo.pdf", "caminho": "proposta/26217/<uuid>.pdf", "content_type": "application/pdf",
+      "token": "<token>", "url_envio": "https://...supabase.co/storage/v1/object/upload/sign/site-anexos/..." }
+  ]
+}
+```
+
+**Nunca mande valor.** Preço, peso e frete são refeitos no servidor; qualquer campo de valor no corpo é ignorado. O `total` da resposta é o que ficou gravado na proposta.
+
+**Cliente**
+
+- Login **ligado** a cliente(s): o orçamento é de um deles. Com um só, `id_cliente` pode faltar; com mais de um, é obrigatório. `id_cliente` de outro cliente: **403 `CLIENTE_NAO_LIGADO`**. Mandar `cliente` nesse caso: **422 `CLIENTE_JA_LIGADO`**.
+- Login **sem cliente**: mande `cliente` em vez de `id_cliente`:
+
+  ```json
+  "cliente": { "documento": "123.456.789-09", "nome": "Nome ou razão social", "telefone": "(51) 99999-0000" }
+  ```
+
+  - `entrega` é obrigatória junto com `cliente` (**422 `ENTREGA_OBRIGATORIA`**), seja o documento novo ou não.
+  - Documento novo: o cliente é cadastrado na hora, com o e-mail do login, e recebe o vendedor do rodízio do site. Daí em diante o login fica ligado a ele.
+  - Documento já cadastrado: o orçamento vai para esse cliente, com o vendedor dele, e fica marcado para o vendedor conferir (o e-mail do login não está no cadastro). O cadastro não é alterado. A conta vê só os orçamentos que ela criou nesse cliente. A resposta é a mesma do documento novo.
+  - CPF/CNPJ com dígito errado, nome com menos de 2 letras ou telefone sem DDD: **400**.
+
+**Entrega**
+
+- Opcional para cliente que já existe: sem ela, vale o endereço do cadastro (o de entrega; senão o principal). Num cliente do próprio login, o endereço enviado é gravado como endereço de entrega (ou reaproveitado, se já existe com o mesmo CEP e número).
+- Em documento já cadastrado, o endereço enviado não entra no cadastro: o vendedor vê o que foi digitado.
+
+**Itens:** os mesmos da cotação de frete (até 20; `opcoes` = `site_produto(slug).variacoes[].opcoes[].id`). Produto não publicado, abaixo do mínimo, opção inativa ou não ligada, grupo obrigatório vazio: **422 `RECUSADO`**.
+
+**Frete:** opcional. Mande `transportadora` e `servico` exatamente como vieram de `POST /api/v1/site/frete`. O servidor cota de novo para o CEP da entrega e usa o valor dele; opção que a cotação não trouxe: **422 `FRETE_INDISPONIVEL`** (cote de novo). Sem `frete`, ou com "Retira no Balcão", o orçamento entra como retirada no balcão e o vendedor ajusta.
+
+**Anexos:** até 10 arquivos de até 50 MB: PDF, PNG, JPG, WEBP, GIF, TIFF, AI, CDR ou ZIP (pela extensão do nome). O corpo traz só `nome` e `tamanho`; o arquivo vai **direto para o armazenamento**, depois do 201, com o link de cada anexo:
+
+```bash
+curl -X PUT "<url_envio>" -H "Content-Type: <content_type>" --data-binary @logo.pdf
+```
+
+ou, com `@supabase/supabase-js` (chave pública do site):
+`supabase.storage.from("site-anexos").uploadToSignedUrl(caminho, token, arquivo, { contentType })`.
+
+O link de envio vale 2 horas e serve só para aquele caminho. Use o `content_type` devolvido: o armazenamento recusa outro tipo. O arquivo não pode ser lido de volta pelo site: só a equipe do Vibe abre, pela proposta.
+
+**Limites:** 10 orçamentos por conta por hora e 200 por hora no total (**429 `LIMITE`**).
+
+## 5. Sair
 
 ```
 POST /api/v1/site/conta/sair
@@ -111,6 +189,12 @@ Resposta (200): `{ "ok": true }`. Encerra a sessão desse token. Pode ser chamad
 | 401 | `CODIGO_EXPIRADO` | Código vencido ou não pedido |
 | 403 | `CODIGO_BLOQUEADO` | 5 erros no mesmo código |
 | 403 | `CLIENTE_NAO_LIGADO` | `id_cliente` não é ligado ao e-mail da sessão |
+| 422 | `CLIENTE_JA_LIGADO` | Criar orçamento com `cliente` num login que já tem cliente ligado |
+| 422 | `CLIENTE_OBRIGATORIO` | Criar orçamento sem dizer o cliente (`id_cliente` com mais de um ligado; `cliente` sem nenhum) |
+| 422 | `ENTREGA_OBRIGATORIA` | `cliente` sem `entrega`, ou cliente do login sem endereço e sem `entrega` |
+| 422 | `ENTREGA_INDISPONIVEL` | Documento já cadastrado cujo cadastro não tem endereço |
+| 422 | `FRETE_INDISPONIVEL` | O frete escolhido não veio na cotação para o CEP da entrega |
+| 422 | `RECUSADO` | Item fora do que o site publica, ou o Vibe recusou o orçamento; o texto está em `erro` |
 | 429 | `LIMITE` | Limite atingido; `Retry-After` em segundos (tabela abaixo) |
 | 502 | `ENVIO_FALHOU` | O serviço de e-mail recusou o envio; o código não fica valendo |
 | 503 | `ENVIO_NAO_CONFIGURADO` | "Envio de e-mail ainda não configurado" (faltam as variáveis do servidor) |
@@ -122,6 +206,7 @@ Resposta (200): `{ "ok": true }`. Encerra a sessão desse token. Pode ser chamad
 |---|---|
 | Pedir código | 10 por IP a cada 10 minutos; 5 por e-mail por hora; 300 por hora no total |
 | Confirmar código | 30 por IP a cada 10 minutos; e 5 erros por código |
+| Criar orçamento | 10 por conta por hora; 200 por hora no total (conta também a tentativa recusada) |
 
 O IP não é gravado (só um balde do HMAC da rede, como na rota de frete), e o e-mail entra no contador também só como HMAC.
 
@@ -131,3 +216,6 @@ O IP não é gravado (só um balde do HMAC da rede, como na rota de frete), e o 
 - Envio num ponto só: `src/features/site/services/email-envio.server.ts`.
 - Tabelas `site_cliente_contas`, `site_cliente_codigos`, `site_cliente_sessoes` (migration `20261202b_site_cliente_acesso`): RLS ligada, sem política, sem permissão para `anon` e `authenticated`. Código e token guardados só como HMAC com a chave de serviço; trocar essa chave derruba todas as sessões e códigos abertos.
 - A ligação e-mail → clientes é calculada a cada chamada (`site_cliente_ids_do_email`), então um e-mail novo no cadastro vale já no próximo acesso, e um e-mail removido deixa de ver aquele cliente.
+- Etapa 2 (migration `20261202c_site_cliente_orcamento`): a proposta é gravada por `saveProposta` (o Salvar da tela, como o Maestro no servidor) com a chave de serviço e o `user_id` do vendedor; empresa = `empresa_padrao` do cliente, senão "Ideal Grafica"; status NOVO. Origem e ligação com a conta em `site_cliente_propostas`; anexos em `site_cliente_anexos` + bucket privado `site-anexos` (`proposta/<número>/<uuid>.<ext>`). Cliente novo pela mesma função do cadastro online.
+- Rodízio: `site_cliente_rodizio` (posição, `user_id`, ativo; edite a ordem ali) e `site_cliente_rodizio_vez` (última posição). `site_cliente_proximo_vendedor()` trava a linha da vez, então dois pedidos ao mesmo tempo nunca pegam o mesmo vendedor. Só cliente novo (ou cliente sem vendedor válido) usa o rodízio.
+- No Vibe, o quadro **Pedido do site** (aba Geral) lê por `/api/orcamentos/pedido-do-site/{id_int}` e abre o anexo por `/api/orcamentos/pedido-do-site/anexo/{id}` (link de 60 s), para quem enxerga a proposta pela própria sessão.

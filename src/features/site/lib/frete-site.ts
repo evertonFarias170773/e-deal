@@ -37,11 +37,18 @@ export function lerEntrada(corpo: unknown): Resultado<EntradaFreteSite> {
   const c = (corpo && typeof corpo === "object" ? corpo : {}) as Record<string, unknown>;
   const cep = typeof c.cep === "string" ? c.cep.trim() : "";
   if (!/^\d{5}-?\d{3}$/.test(cep)) return { ok: false, erro: "Informe um CEP com 8 dígitos." };
-  if (!Array.isArray(c.itens) || c.itens.length === 0) return { ok: false, erro: "Informe ao menos um item." };
-  if (c.itens.length > MAX_ITENS) return { ok: false, erro: `No máximo ${MAX_ITENS} itens.` };
+  const itens = lerItens(c.itens);
+  if (!itens.ok) return itens;
+  return { ok: true, valor: { cep: cep.replace("-", ""), itens: itens.valor } };
+}
+
+/** Os itens do carrinho, no mesmo formato da cotação de frete e do orçamento do site. */
+export function lerItens(brutos: unknown): Resultado<ItemDaEntrada[]> {
+  if (!Array.isArray(brutos) || brutos.length === 0) return { ok: false, erro: "Informe ao menos um item." };
+  if (brutos.length > MAX_ITENS) return { ok: false, erro: `No máximo ${MAX_ITENS} itens.` };
 
   const itens: ItemDaEntrada[] = [];
-  for (const bruto of c.itens) {
+  for (const bruto of brutos) {
     const i = (bruto && typeof bruto === "object" ? bruto : {}) as Record<string, unknown>;
     if (!inteiroPositivo(i.id_produto) || i.id_produto > 32_767) return { ok: false, erro: "id_produto inválido." };
     if (!inteiroPositivo(i.quantidade)) return { ok: false, erro: "Quantidade inválida." };
@@ -53,7 +60,7 @@ export function lerEntrada(corpo: unknown): Resultado<EntradaFreteSite> {
     if (new Set(opcoes).size !== opcoes.length) return { ok: false, erro: "Opção repetida." };
     itens.push({ idProduto: i.id_produto, quantidade: i.quantidade, opcoes });
   }
-  return { ok: true, valor: { cep: cep.replace("-", ""), itens } };
+  return { ok: true, valor: itens };
 }
 
 /** Confere o item contra o produto publicado e devolve peso (g) e subtotal, pela conta do orçamento. */

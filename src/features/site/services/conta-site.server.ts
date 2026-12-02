@@ -51,7 +51,7 @@ export function hashDaSessao(token: string): string {
  * Reaproveita o contador do limite do frete (site_frete_consumir), com chaves
  * próprias "login-*". Sem contador não há limite: recusa em vez de abrir a porta.
  */
-async function consumir(service: SupabaseClient, chave: string, limite: Limite): Promise<boolean> {
+export async function consumir(service: SupabaseClient, chave: string, limite: Limite): Promise<boolean> {
   const { data, error } = await service.rpc("site_frete_consumir", {
     p_chave: chave,
     p_limite: limite.maximo,
@@ -224,6 +224,8 @@ export type OrcamentoSite = {
   itens: ItemResumo[];
   total: number;
   link_pagamento: string | null;
+  /** Criado por esta conta pela rota de criar orçamento do site. */
+  criado_no_site: boolean;
 };
 export type ResultadoOrcamentos =
   | { tipo: "ok"; clientes: ClienteLigado[]; orcamentos: OrcamentoSite[]; pagina: number; tem_mais: boolean }
@@ -253,27 +255,53 @@ async function itensDasPropostas(service: SupabaseClient, numeros: number[]) {
  */
 export async function orcamentosDaConta(
   service: SupabaseClient,
-  email: string,
+  sessao: { email: string; id_conta: number },
   opcoes: { idCliente: number | null; pagina: number }
 ): Promise<ResultadoOrcamentos> {
-  const ids = await idsDosClientesDoEmail(service, email);
+  const ids = await idsDosClientesDoEmail(service, sessao.email);
   const ligados = new Set(ids);
-  if (opcoes.idCliente !== null && !ligados.has(opcoes.idCliente)) return { tipo: "cliente_nao_ligado" };
-  const clientes = await clientesLigados(service, ids);
-  if (ids.length === 0) return { tipo: "ok", clientes, orcamentos: [], pagina: opcoes.pagina, tem_mais: false };
 
-  const filtro = opcoes.idCliente !== null ? [opcoes.idCliente] : ids;
+  // Orçamentos que a conta criou pelo site (etapa 2): entram mesmo em cliente não
+  // ligado (documento já cadastrado), e nesse cliente só eles.
+  const { data: criadasLinhas, error: erroCriadas } = await service
+    .from("site_cliente_propostas")
+    .select("id_int, id_cliente")
+    .eq("id_conta", sessao.id_conta);
+  if (erroCriadas) throw new Error(`falha ao ler os orcamentos do site: ${erroCriadas.message}`);
+  const criadas = (criadasLinhas ?? [])
+    .filter((c) => opcoes.idCliente === null || Number(c.id_cliente) === opcoes.idCliente)
+    .map((c) => Number(c.id_int));
+  const criadasSet = new Set(criadas);
+  const clienteComCriadas = opcoes.idCliente !== null && criadas.length > 0;
+
+  if (opcoes.idCliente !== null && !ligados.has(opcoes.idCliente) && !clienteComCriadas) return { tipo: "cliente_nao_ligado" };
+  const clientes = await clientesLigados(service, ids);
+
+  const filtroClientes = opcoes.idCliente !== null ? (ligados.has(opcoes.idCliente) ? [opcoes.idCliente] : []) : ids;
+  if (filtroClientes.length === 0 && criadas.length === 0) {
+    return { tipo: "ok", clientes, orcamentos: [], pagina: opcoes.pagina, tem_mais: false };
+  }
+
+  const condicoes = [
+    ...(filtroClientes.length ? [`id_cliente.in.(${filtroClientes.join(",")})`] : []),
+    ...(criadas.length ? [`id_int.in.(${criadas.join(",")})`] : [])
+  ];
   const inicio = (opcoes.pagina - 1) * ORCAMENTOS_POR_PAGINA;
   const { data, error } = await service
     .from("propostas")
     .select("id_int, created_at, status_interno, valor_total, id_cliente, is_avulso")
-    .in("id_cliente", filtro)
+    .or(condicoes.join(","))
     .order("created_at", { ascending: false })
     .order("id_int", { ascending: false })
     .range(inicio, inicio + ORCAMENTOS_POR_PAGINA); // uma a mais para saber se há próxima página
   if (error) throw new Error(`falha ao ler as propostas: ${error.message}`);
 
-  const propostas = (data ?? []).filter((p) => ligados.has(Number(p.id_cliente)));
+  // TRAVA: só cliente ligado ao e-mail, ou orçamento criado por esta conta.
+  const propostas = (data ?? []).filter(
+    (p) =>
+      (ligados.has(Number(p.id_cliente)) && (opcoes.idCliente === null || Number(p.id_cliente) === opcoes.idCliente)) ||
+      criadasSet.has(Number(p.id_int))
+  );
   const tem_mais = propostas.length > ORCAMENTOS_POR_PAGINA;
   const pagina = propostas.slice(0, ORCAMENTOS_POR_PAGINA);
 
@@ -300,7 +328,8 @@ export async function orcamentosDaConta(
       id_cliente: Number(p.id_cliente),
       itens: itensPorProposta.get(numero) ?? [],
       total: Number(p.valor_total ?? 0),
-      link_pagamento: token ? `${URL_PAGAMENTO}/p/${token}` : null
+      link_pagamento: token ? `${URL_PAGAMENTO}/p/${token}` : null,
+      criado_no_site: criadasSet.has(numero)
     };
   });
   return { tipo: "ok", clientes, orcamentos, pagina: opcoes.pagina, tem_mais };

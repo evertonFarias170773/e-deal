@@ -1,6 +1,6 @@
 # Proposta: aba Geral
 
-> **Última revisão:** 16/11/2026 (**Enviar pelo ChatGuru** sem alteração na tela grava só o texto do bloco 9 e envia, também em proposta paga; conversa do ChatGuru com número de fora do Brasil aparece em **Contatos do pedido**; a conversa pré-marcada e não gravada é gravada pelo **Salvar**, também em proposta paga). 15/11/2026 (proposta com desconto da gerência: os demais salvam o que não afeta o valor; erro **Desconto da gerência**). 14/11/2026 (botão **Enviar pelo ChatGuru** no bloco 9; bloco 3 vira **Contatos do pedido**: uma ou mais conversas do ChatGuru, uma principal que é o Comprador; sai a lista de contatos do cadastro; contato exigido no Enviar para arte e na Liberação para produção. Antes, 11/11/2026: endereço com a rua gravada como "[object Object]" aparece como **Rua com erro no cadastro (corrija pelo lápis)** e abre com a rua em branco. Antes, no mesmo dia: campo **Observação para a nota fiscal** no fim do bloco 4, que sai impresso na NF-e e na NFS-e; o bloco 10 continua interno. Antes, no mesmo dia: bloco **Conversa do WhatsApp** no Contato responsável: escolhe a conversa do ChatGuru, a mesma do Comprador da aba Artes)
+> **Última revisão:** 02/12/2026 (quadro **Pedido do site** no topo da aba, só em orçamento que o cliente criou no site: login do cliente, aviso **E-mail do site não confirmado no cadastro**, orientações da arte e **Abrir anexo**). 16/11/2026 (**Enviar pelo ChatGuru** sem alteração na tela grava só o texto do bloco 9 e envia, também em proposta paga; conversa do ChatGuru com número de fora do Brasil aparece em **Contatos do pedido**; a conversa pré-marcada e não gravada é gravada pelo **Salvar**, também em proposta paga). 15/11/2026 (proposta com desconto da gerência: os demais salvam o que não afeta o valor; erro **Desconto da gerência**). 14/11/2026 (botão **Enviar pelo ChatGuru** no bloco 9; bloco 3 vira **Contatos do pedido**: uma ou mais conversas do ChatGuru, uma principal que é o Comprador; sai a lista de contatos do cadastro; contato exigido no Enviar para arte e na Liberação para produção. Antes, 11/11/2026: endereço com a rua gravada como "[object Object]" aparece como **Rua com erro no cadastro (corrija pelo lápis)** e abre com a rua em branco. Antes, no mesmo dia: campo **Observação para a nota fiscal** no fim do bloco 4, que sai impresso na NF-e e na NFS-e; o bloco 10 continua interno. Antes, no mesmo dia: bloco **Conversa do WhatsApp** no Contato responsável: escolhe a conversa do ChatGuru, a mesma do Comprador da aba Artes)
 > **Caminho no menu:** Pedidos → abrir um pedido → aba **Geral**
 > **Endereço:** `/orcamentos/<número>/editar` (em proposta nova, `/orcamentos/novo`)
 
@@ -22,6 +22,7 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 | Nome na tela | Onde fica | O que faz |
 |---|---|---|
 | **Geral** | Barra de abas | Abre esta aba. |
+| **Abrir anexo** | Quadro **Pedido do site**, ao lado de cada arquivo | Abre o arquivo que o cliente mandou pelo site, com o nome original. Arquivo que o cliente não terminou de enviar aparece como **Arquivo não chegou**. |
 | **Cliente cadastrado** | Bloco **1. Cliente**, só em proposta nova | Faz a proposta para um cliente do cadastro. |
 | **Cliente não cadastrado / orçamento rápido** | Bloco **1. Cliente**, só em proposta nova | Faz a proposta só com nome e CEP, sem cadastro. |
 | Campo "Buscar por ID, nome, apelido, documento, telefone, WhatsApp ou e-mail do cliente..." | Bloco **1. Cliente** | Procura o cliente; clicar numa linha do resultado escolhe o cliente. |
@@ -59,6 +60,21 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 | **Chegou no WhatsApp** / **Não chegou** (só ADM) | Conferência do **Enviar pelo ChatGuru**, em orçamento sem confirmação do ChatGuru | **Liberar número**: depois de conferir a conversa no ChatGuru, registra o que aconteceu e solta a conversa para novos envios. |
 
 ## Passo a passo
+
+### Ver o orçamento que o cliente fez pelo site (Pedido do site)
+
+O cliente pode montar o orçamento sozinho no site de vendas, entrando com o e-mail e um código. Esse orçamento entra no Vibe como uma proposta comum, em **NOVO**, com a observação "Orçamento criado pelo site.", e ganha o quadro **Pedido do site** no topo da aba Geral. Proposta feita pelo vendedor não tem esse quadro.
+
+1. Leia o login do cliente no texto do quadro ("com o login ...").
+2. Se aparecer o aviso amarelo **E-mail do site não confirmado no cadastro**, o cliente digitou um CPF/CNPJ que já era de um cadastro, mas o e-mail com que ele entrou não está nesse cadastro. Confirme com o cliente antes de seguir. Nesse caso o endereço que ele digitou no site aparece em **Endereço informado no site**, e a proposta usa o endereço do cadastro.
+3. Leia as **Orientações da arte** que o cliente escreveu.
+4. Em **Anexos do cliente**, clique em **Abrir anexo** em cada arquivo.
+
+Regras do orçamento do site:
+
+- Os preços são os do cadastro (ou da tabela de preço fixo do cliente), com o bônus do cliente aplicado pelo **Salvar**, como no orçamento feito na tela.
+- Cliente novo (documento que não existia) é cadastrado na hora, com o e-mail do login, e recebe o vendedor da vez no rodízio do site: André Toniazzo, Fábio Almeida, Alexandre Almeida, Emily Boeira e volta ao André. O texto do quadro diz "Vendedor definido pelo rodízio do site.". Cliente que já existia fica com o vendedor do cadastro.
+- Sem frete escolhido no site, o orçamento entra como **Retira no Balcão**. Troque na aba **Fretes**.
 
 ### Escolher o cliente (bloco 1. Cliente)
 
@@ -309,3 +325,8 @@ A escolha entre proposta avulsa e proposta com produtos do catálogo não fica n
 - `src/app/api/orcamentos/conversa-whatsapp/route.ts`
 - `src/features/orcamentos/components/CampoObservacaoNotaFiscal.tsx`
 - `src/features/fiscal/lib/observacao-nota-fiscal.ts`
+- `src/features/orcamentos/components/PedidoDoSiteQuadro.tsx`
+- `src/features/site/services/pedido-do-site-vibe.server.ts`
+- `src/features/site/services/orcamento-site.server.ts`
+- `src/app/api/orcamentos/pedido-do-site/[id_int]/route.ts`
+- `src/app/api/orcamentos/pedido-do-site/anexo/[id]/route.ts`
