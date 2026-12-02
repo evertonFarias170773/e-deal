@@ -49,9 +49,10 @@ type LinhaFoto = {
   foco_y: number | string;
   zoom: number | string;
   texto_alternativo: string | null;
+  id_tipo_variacao: number | string | null;
 };
 
-const COLUNAS_FOTO = "id, caminho, foco_x, foco_y, zoom, texto_alternativo";
+const COLUNAS_FOTO = "id, caminho, foco_x, foco_y, zoom, texto_alternativo, id_tipo_variacao";
 
 export type SiteDoProduto = { dados: DadosDoSite | null; fotos: FotoDoSite[]; relacionados: number[] };
 export type ProdutoParaRelacionar = { idProduto: number; nome: string; ativo: boolean };
@@ -73,7 +74,8 @@ function fotoDaLinha(linha: LinhaFoto): FotoDoSite {
     focoX: Number(linha.foco_x),
     focoY: Number(linha.foco_y),
     zoom: Number(linha.zoom),
-    textoAlternativo: linha.texto_alternativo ?? ""
+    textoAlternativo: linha.texto_alternativo ?? "",
+    idOpcao: linha.id_tipo_variacao === null ? null : Number(linha.id_tipo_variacao)
   };
 }
 
@@ -169,7 +171,7 @@ export async function listarProdutosParaRelacionar(client?: SupabaseClient): Pro
 
 const textoOuNulo = (texto: string) => texto.trim() || null;
 
-/** Grava os campos, a ordem e o enquadramento das fotos e os relacionados. */
+/** Grava os campos, a ordem, o enquadramento e a opcao das fotos e os relacionados. */
 export async function salvarSiteDoProduto(
   idProduto: number,
   { dados, fotos, relacionados }: { dados: DadosDoSite; fotos: FotoDoSite[]; relacionados: number[] },
@@ -215,7 +217,14 @@ export async function salvarSiteDoProduto(
   for (const [ordem, foto] of fotos.entries()) {
     const { data, error } = await banco
       .from("site_produtos_fotos")
-      .update({ ordem, foco_x: foto.focoX, foco_y: foto.focoY, zoom: foto.zoom, texto_alternativo: textoOuNulo(foto.textoAlternativo) })
+      .update({
+        ordem,
+        foco_x: foto.focoX,
+        foco_y: foto.focoY,
+        zoom: foto.zoom,
+        texto_alternativo: textoOuNulo(foto.textoAlternativo),
+        id_tipo_variacao: foto.idOpcao
+      })
       .eq("id", foto.id)
       .eq("id_produto", idProduto)
       .select("id");

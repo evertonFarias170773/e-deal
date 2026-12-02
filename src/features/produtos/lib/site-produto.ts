@@ -39,6 +39,8 @@ export type FotoDoSite = Enquadramento & {
   id: string;
   caminho: string;
   textoAlternativo: string;
+  /** Opcao da variacao que a foto mostra (`tipos_variacoes.id`); nula = nenhuma. */
+  idOpcao: number | null;
 };
 
 export function dadosDoSiteVazios(): DadosDoSite {

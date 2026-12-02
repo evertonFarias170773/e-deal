@@ -1,6 +1,6 @@
 # Clientes: lista de cadastros
 
-> **Última revisão:** 25/11/2026
+> **Última revisão:** 02/12/2026 (qualquer endereço pode ser marcado como **Principal**; o principal anterior vira **Entrega**). 25/11/2026
 > **Caminho no menu:** Clientes
 > **Endereço:** `/cadastros`
 
@@ -122,6 +122,13 @@ Clicar na linha do cliente (fora do menu) abre o cadastro direto para editar.
 4. Para trazer de volta, abra **Inativos**, clique em **Reativar** no contato e em **Salvar**.
 5. Contato que você acabou de adicionar e ainda não salvou continua com a lixeira: ele sai do formulário sem ser gravado.
 
+### Marcar o endereço Principal (endereço da nota fiscal)
+
+1. Abra o cadastro em edição e vá à seção **Enderecos**.
+2. No endereço que deve ser o principal, escolha **Principal** no campo **Tipo**.
+3. O endereço que era **Principal** passa sozinho para **Entrega**. Sempre fica um principal só.
+4. Clique em **Salvar**. Só então a troca é gravada.
+
 ### Ver os endereços de entrega iguais agrupados
 
 1. Abra o cadastro (para ver ou em edição) e vá à seção **Enderecos**.
@@ -144,6 +151,9 @@ Clicar na linha do cliente (fora do menu) abre o cadastro direto para editar.
 - O agrupamento é só da tela: nenhum endereço é apagado nem juntado, e cada pedido continua com o endereço que escolheu.
 - Até 25/11/2026 o link do cliente gravava um endereço de entrega novo a cada pedido, mesmo igual a um que o cliente já tinha. Por isso há clientes com várias linhas iguais. Desde essa data, o link reaproveita o endereço igual.
 - O cartão agrupado não mostra a observação "portal-entrega-pedido:...", que é uma marca interna do link do cliente. Ela continua aparecendo nas linhas, quando o cartão está aberto.
+- O cadastro tem sempre um endereço **Principal**, e só um: o **Salvar** recusa cadastro sem principal ("O cadastro deve conter pelo menos um endereço do tipo Principal."). Qualquer endereço pode ser marcado como **Principal**, inclusive um novo; o que era principal vira **Entrega**.
+- O **Principal** é o endereço do destinatário na NF-e e na NFS-e de quem paga o pedido. Trocar o principal muda as notas emitidas depois; nota já emitida não muda. Os pedidos continuam com o endereço de entrega que escolheram.
+- Em cliente com CNPJ, o principal vem da Receita e não se edita. Se outro endereço for marcado como **Principal**, uma nova consulta do CNPJ grava os dados da Receita nesse novo principal.
 - O **Cargo** do contato é escolhido numa lista: **Comprador**, **Financeiro** ou **Sem cargo**. Não dá para digitar outro cargo, nem no cadastro nem nas janelas de contato da proposta. Os cargos digitados antes de 06/11/2026 foram convertidos: o que tinha "financeiro" virou **Financeiro**, o resto virou **Comprador**.
 
 ## O que não confundir
@@ -181,6 +191,7 @@ Arquivos de código de onde esta ficha saiu. O `scripts/checar-manual.mjs` lê e
 - `src/features/cadastros/lib/contatos-ativos.ts`
 - `src/features/cadastros/lib/cargo-contato.ts`
 - `src/features/cadastros/lib/agrupar-enderecos-entrega.ts`
+- `src/features/cadastros/lib/marcar-principal.ts`
 - `src/features/cadastros/components/GrupoEnderecosEntregaCard.tsx`
 - `src/features/cadastros/components/CampoCargoContato.tsx`
 - `src/features/cadastros/CadastroFormPage.tsx`

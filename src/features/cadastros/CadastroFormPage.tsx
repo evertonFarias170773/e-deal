@@ -80,6 +80,7 @@ import type {
 import { VinculosNotaFiscalCard } from "./components/VinculosNotaFiscalCard";
 import { CADASTRO_ID_AUTOMATICO } from "@/constants/featureFlags";
 import { ImportSistemaAntigoModal } from "./components/ImportSistemaAntigoModal";
+import { marcarComoPrincipal, ordemDeGravacao } from "./lib/marcar-principal";
 import type { ExtractedData } from "./components/ImportSistemaAntigoModal";
 
 type CadastroFormPageProps = {
@@ -1395,7 +1396,9 @@ export function CadastroFormPage({ mode, cadastro, categoriaInicial }: CadastroF
 
       const warnings: string[] = [];
 
-      for (const endereco of form.enderecos) {
+      // Principal por último: o banco aceita um PRINCIPAL por cliente, e o
+      // antigo tem de virar Entrega antes (lib/marcar-principal).
+      for (const endereco of ordemDeGravacao(form.enderecos)) {
         const payload = {
           cep: normalizeOptionalText(endereco.cep),
           endereco: normalizeOptionalText(endereco.endereco),
@@ -1931,6 +1934,11 @@ function CompleteForm({
   const { pedidosPorEndereco, carregando: carregandoPedidosDosEnderecos } = usePedidosDosEnderecos(idsAgrupados);
 
   function updateEndereco(index: number, field: keyof CadastroEndereco, value: string) {
+    // Marcar como Principal rebaixa o principal anterior a Entrega: sempre um só.
+    if (field === "tipo" && value === "principal") {
+      onUpdate("enderecos", marcarComoPrincipal(form.enderecos, index));
+      return;
+    }
     const enderecos = form.enderecos.map((endereco, currentIndex) =>
       currentIndex === index ? { ...endereco, [field]: value } : endereco
     );
@@ -2092,7 +2100,7 @@ function CompleteForm({
                   </Field>
                   <Field label="Tipo">
                     <select value={endereco.tipo} disabled={isAddressBlocked} onChange={(event) => updateEndereco(index, "tipo", event.target.value as any)} className={addrInputClass}>
-                      {endereco.tipo === "principal" && <option value="principal">Principal</option>}
+                      <option value="principal">Principal</option>
                       <option value="entrega">Entrega</option>
                       <option value="cobranca">Cobrança</option>
                       <option value="fiscal">Fiscal</option>

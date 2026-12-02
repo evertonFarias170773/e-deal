@@ -1,6 +1,6 @@
 # Produtos: catálogo e cadastro de produto
 
-> **Última revisão:** 02/12/2026 (a pergunta 3 da aba **Site** passou a ser **Vende com acessórios fixos?**: com **Sim**, as opções marcadas já vêm no produto, e grupo sem **Múltipla escolha** aceita uma só). 01/12/2026 (a tela **Categorias do site** passou a se chamar **Categorias**; uma lista só de categorias: a do cadastro é a do site, e a aba **Site** só a mostra; **Variáveis que mudam o preço** usa as opções do produto; a lista e a busca mostram todos os produtos; campo **Nome na nota fiscal** na seção **Dados fiscais**; vazio, ele mostra em cinza o nome do produto)
+> **Última revisão:** 02/12/2026 (cada foto do site pode ser vinculada a uma opção das variações, pelo lápis da foto; a pergunta 3 da aba **Site** passou a ser **Vende com acessórios fixos?**: com **Sim**, as opções marcadas já vêm no produto, e grupo sem **Múltipla escolha** aceita uma só). 01/12/2026 (a tela **Categorias do site** passou a se chamar **Categorias**; uma lista só de categorias: a do cadastro é a do site, e a aba **Site** só a mostra; **Variáveis que mudam o preço** usa as opções do produto; a lista e a busca mostram todos os produtos; campo **Nome na nota fiscal** na seção **Dados fiscais**; vazio, ele mostra em cinza o nome do produto)
 > **Caminho no menu:** Produtos → Catálogo
 > **Endereço:** `/produtos` (lista), `/produtos/<número>` (ficha), `/produtos/<número>/editar` (edição), `/produtos/novo` (novo)
 
@@ -57,6 +57,7 @@
 | **Subir linha** / **Descer linha** | Aba **Site**, **Ficha técnica** | Muda a ordem das linhas acrescentadas |
 | **Enviar fotos** | Aba **Site**, **Fotos do site** | Envia uma ou mais fotos na hora |
 | **Tornar principal** | Aba **Site**, estrela na foto | Leva a foto para o primeiro lugar |
+| **Vincular a uma opção** | Aba **Site**, lápis na foto | Abre as opções das variações ligadas ao produto, mais **Nenhuma**; quando o cliente escolhe essa opção, o site mostra esta foto como principal; grava ao salvar |
 | **Mover para trás** / **Mover para a frente** | Aba **Site**, setas na foto | Muda a ordem da foto |
 | **Excluir foto** | Aba **Site**, lixeira na foto | Tira a foto do site e apaga o arquivo, depois da confirmação |
 | **Restaurar enquadramento** | Aba **Site** | Volta a foto ao centro, sem zoom |
@@ -113,6 +114,13 @@ Com **Não** na pergunta 3, o site mostra as variações da aba **Cadastro**, co
 3. Abra **Opções** e marque as que já vêm no produto. Nome, preço e peso já vêm das variações do produto e são somados ao produto. Em grupo sem **Múltipla escolha**, só fica uma: marcar outra troca a marcada.
 4. Se quiser, envie a foto de cada opção no quadro à esquerda.
 5. Ordene com **Subir opção** e **Descer opção** e clique em **Salvar site**.
+
+### Vincular uma foto do site a uma opção
+
+1. Na aba **Site**, em **Fotos do site**, clique no lápis da foto.
+2. Escolha a opção que a foto mostra (ex.: **Mosquete Metal**) ou **Nenhuma**. Cada foto fica com uma opção, no máximo.
+3. Clique em **Salvar site**.
+4. Se a opção for inativada ou desligada do produto, o vínculo fica guardado, mas o site deixa de usá-lo. A foto mostra **fora do site (inativa ou desligada)**.
 
 ### Mudar a ficha técnica do site
 

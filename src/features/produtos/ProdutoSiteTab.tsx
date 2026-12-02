@@ -412,9 +412,10 @@ export function ProdutoSiteTab({ produto, onRegrasSalvas }: { produto: Produto; 
         <ProdutoSiteFicha ficha={dados.ficha} padrao={padrao} onMudar={(ficha) => mudar({ ficha })} />
       </Secao>
 
-      <Secao titulo="Fotos do site" descricao="Enviar e excluir valem na hora. Ordem, enquadramento e texto alternativo valem ao salvar.">
+      <Secao titulo="Fotos do site" descricao="Enviar e excluir valem na hora. Ordem, enquadramento, texto alternativo e opção valem ao salvar.">
         <ProdutoSiteFotos
           fotos={fotos}
+          grupos={grupos}
           podeEnviar={existe}
           enviando={enviando}
           onFotos={(novas) => {

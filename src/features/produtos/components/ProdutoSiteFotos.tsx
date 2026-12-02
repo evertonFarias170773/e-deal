@@ -2,11 +2,14 @@
 
 /**
  * Fotos do site: enviar, ordenar (arrastar ou setas), escolher a principal (a
- * primeira) e enquadrar numa previa quadrada. O envio e a exclusao valem na
- * hora; ordem, enquadramento e texto vao com o "Salvar site".
+ * primeira), enquadrar numa previa quadrada e vincular a uma opcao das
+ * variacoes (o site troca a foto principal quando o cliente escolhe a opcao).
+ * O envio e a exclusao valem na hora; ordem, enquadramento, texto e opcao vao
+ * com o "Salvar site".
  */
-import { useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, GripVertical, ImagePlus, Star, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Check, GripVertical, ImagePlus, Pencil, Star, Trash2 } from "lucide-react";
+import type { GrupoDoVibe } from "@/features/produtos/lib/site-variaveis";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { EnquadramentoDaFoto } from "@/features/produtos/components/EnquadramentoDaFoto";
 import { TAMANHO_MAXIMO_FOTO_MB, urlDaFotoDoSite } from "@/features/produtos/services/produto-site.service";
@@ -17,6 +20,7 @@ const botaoIcone =
 
 export function ProdutoSiteFotos({
   fotos,
+  grupos,
   podeEnviar,
   enviando,
   onFotos,
@@ -24,6 +28,8 @@ export function ProdutoSiteFotos({
   onExcluir
 }: {
   fotos: FotoDoSite[];
+  /** Grupos ligados ao produto (aba Cadastro), com as opcoes ativas. */
+  grupos: GrupoDoVibe[];
   /** Falso enquanto os dados do site nunca foram salvos. */
   podeEnviar: boolean;
   enviando: boolean;
@@ -35,6 +41,7 @@ export function ProdutoSiteFotos({
   const [arrastada, setArrastada] = useState<number | null>(null);
   const [alvo, setAlvo] = useState<number | null>(null);
   const [selecionada, setSelecionada] = useState<string | null>(null);
+  const [editando, setEditando] = useState<string | null>(null);
   const atual = fotos.find((foto) => foto.id === selecionada) ?? fotos[0] ?? null;
 
   function alterar(id: string, mudanca: Partial<FotoDoSite>) {
@@ -103,7 +110,7 @@ export function ProdutoSiteFotos({
                   setArrastada(null);
                   setAlvo(null);
                 }}
-                className={`overflow-hidden rounded-3xl border bg-white transition ${
+                className={`rounded-3xl border bg-white transition ${
                   alvo === indice && arrastada !== indice
                     ? "border-[#0f9f9a] ring-4 ring-[#dff8f6]"
                     : atual?.id === foto.id
@@ -116,7 +123,7 @@ export function ProdutoSiteFotos({
                   onClick={() => setSelecionada(foto.id)}
                   aria-label={`Enquadrar a foto ${indice + 1}`}
                   aria-pressed={atual?.id === foto.id}
-                  className="relative block aspect-square w-full cursor-grab overflow-hidden bg-slate-100"
+                  className="relative block aspect-square w-full cursor-grab overflow-hidden rounded-t-3xl bg-slate-100"
                 >
                   <img
                     src={urlDaFotoDoSite(foto.caminho)}
@@ -129,7 +136,16 @@ export function ProdutoSiteFotos({
                     <GripVertical className="h-4 w-4" />
                   </span>
                 </button>
-                <div className="flex flex-wrap items-center gap-2 p-3">
+                <div className="relative flex flex-wrap items-center gap-2 p-3">
+                  <p className="w-full truncate text-xs text-slate-500" data-opcao-da-foto>
+                    {foto.idOpcao === null ? (
+                      "Sem opção"
+                    ) : (
+                      <>
+                        Opção: <span className="font-semibold text-slate-800">{nomeDaOpcao(grupos, foto.idOpcao) ?? "fora do site (inativa ou desligada)"}</span>
+                      </>
+                    )}
+                  </p>
                   {indice === 0 ? (
                     <StatusBadge status="PRINCIPAL" tone="success" />
                   ) : (
@@ -138,6 +154,17 @@ export function ProdutoSiteFotos({
                     </button>
                   )}
                   <span className="ml-auto flex gap-2">
+                    <button
+                      type="button"
+                      title="Vincular a uma opção"
+                      aria-label="Vincular a uma opção"
+                      aria-haspopup="menu"
+                      aria-expanded={editando === foto.id}
+                      onClick={() => setEditando(editando === foto.id ? null : foto.id)}
+                      className={botaoIcone}
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
                     <button type="button" title="Mover para trás" aria-label="Mover para trás" disabled={indice === 0} onClick={() => onFotos(moverItem(fotos, indice, indice - 1))} className={botaoIcone}>
                       <ArrowLeft className="h-4 w-4" />
                     </button>
@@ -148,6 +175,17 @@ export function ProdutoSiteFotos({
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </span>
+                  {editando === foto.id ? (
+                    <MenuDaOpcao
+                      grupos={grupos}
+                      idOpcao={foto.idOpcao}
+                      onEscolher={(idOpcao) => {
+                        alterar(foto.id, { idOpcao });
+                        setEditando(null);
+                      }}
+                      onFechar={() => setEditando(null)}
+                    />
+                  ) : null}
                 </div>
               </li>
             ))}
@@ -176,6 +214,82 @@ export function ProdutoSiteFotos({
           ) : null}
         </div>
       )}
+    </div>
+  );
+}
+
+function nomeDaOpcao(grupos: readonly GrupoDoVibe[], idOpcao: number): string | null {
+  for (const grupo of grupos) {
+    const opcao = grupo.opcoes.find((item) => item.id === idOpcao);
+    if (opcao) return opcao.nome;
+  }
+  return null;
+}
+
+/** Lista das opcoes dos grupos ligados ao produto, mais "Nenhuma". Fecha com Esc ou clique fora. */
+function MenuDaOpcao({
+  grupos,
+  idOpcao,
+  onEscolher,
+  onFechar
+}: {
+  grupos: GrupoDoVibe[];
+  idOpcao: number | null;
+  onEscolher: (idOpcao: number | null) => void;
+  onFechar: () => void;
+}) {
+  const caixa = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const fora = (evento: MouseEvent) => {
+      if (caixa.current && !caixa.current.contains(evento.target as Node)) onFechar();
+    };
+    const tecla = (evento: KeyboardEvent) => {
+      if (evento.key === "Escape") onFechar();
+    };
+    document.addEventListener("mousedown", fora);
+    document.addEventListener("keydown", tecla);
+    return () => {
+      document.removeEventListener("mousedown", fora);
+      document.removeEventListener("keydown", tecla);
+    };
+  }, [onFechar]);
+  const guardada = idOpcao !== null && nomeDaOpcao(grupos, idOpcao) === null;
+
+  const item = (valor: number | null, texto: string, chave: string) => (
+    <button
+      key={chave}
+      type="button"
+      role="menuitemradio"
+      aria-checked={idOpcao === valor}
+      onClick={() => onEscolher(valor)}
+      className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50"
+    >
+      <Check className={`h-4 w-4 shrink-0 text-teal-600 ${idOpcao === valor ? "" : "invisible"}`} />
+      <span className="min-w-0 flex-1">{texto}</span>
+    </button>
+  );
+
+  return (
+    <div
+      ref={caixa}
+      role="menu"
+      aria-label="Opção da foto"
+      className="absolute left-2 right-2 top-full z-20 mt-1 max-h-80 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-lg"
+      data-menu-opcao-da-foto
+    >
+      {item(null, "Nenhuma", "nenhuma")}
+      {guardada ? item(idOpcao, "Opção guardada, fora do site (inativa ou desligada)", "guardada") : null}
+      {grupos.map((grupo) =>
+        grupo.opcoes.length ? (
+          <div key={grupo.idVariacao} role="group" aria-label={grupo.nome} className="mt-1 border-t border-slate-100 pt-1">
+            <p className="px-3 py-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{grupo.nome}</p>
+            {grupo.opcoes.map((opcao) => item(opcao.id, opcao.nome, String(opcao.id)))}
+          </div>
+        ) : null
+      )}
+      {!grupos.some((grupo) => grupo.opcoes.length) ? (
+        <p className="px-3 py-2 text-xs text-slate-500">Este produto não tem variações ligadas na aba Cadastro.</p>
+      ) : null}
     </div>
   );
 }

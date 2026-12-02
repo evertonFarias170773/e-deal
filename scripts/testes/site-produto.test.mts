@@ -95,7 +95,7 @@ function clienteFalso(responder: (pedido: { tabela: string; acao: string }) => R
   return { client: client as unknown as SupabaseClient, pedidos };
 }
 const linhas = { data: [{ id: "f1", id_produto: 401 }] };
-const foto = { id: "f1", caminho: "produtos/401/site/a.jpg", focoX: 10, focoY: 20, zoom: 1.5, textoAlternativo: " " };
+const foto = { id: "f1", caminho: "produtos/401/site/a.jpg", focoX: 10, focoY: 20, zoom: 1.5, textoAlternativo: " ", idOpcao: null };
 
 const leitura = await carregarSiteDoProduto(401, clienteFalso(() => ({ data: null })).client);
 checar("sem linha: ainda nao cadastrado", leitura, { dados: null, fotos: [], relacionados: [] });
@@ -107,7 +107,7 @@ const grava = clienteFalso(() => linhas);
 checar("salva tudo", await salvarSiteDoProduto(401, { dados: validos, fotos: [foto], relacionados: [402, 301] }, grava.client), { ok: true });
 checar("so grava nas tabelas do site", [...new Set(grava.pedidos.map((p) => p.tabela))], ["site_produtos", "site_produtos_fotos", "site_produtos_relacionados"]);
 checar("a aba Site nao grava categoria", Object.keys(grava.pedidos[0].valor as object).some((c) => c.startsWith("categoria")), false);
-checar("foto com ordem e enquadramento", grava.pedidos[1].valor, { ordem: 0, foco_x: 10, foco_y: 20, zoom: 1.5, texto_alternativo: null });
+checar("foto com ordem e enquadramento", grava.pedidos[1].valor, { ordem: 0, foco_x: 10, foco_y: 20, zoom: 1.5, texto_alternativo: null, id_tipo_variacao: null });
 checar("relacionados entram antes de sair outro", grava.pedidos.slice(2).map((p) => p.acao), ["upsert", "delete"]);
 checar("slug repetido tem mensagem propria", await salvarSiteDoProduto(401, { dados: validos, fotos: [], relacionados: [] }, clienteFalso(() => ({ error: { message: "dup", code: "23505" } })).client), { ok: false, mensagem: "Este endereço (slug) já é de outro produto." });
 checar("0 linhas (RLS) nao e sucesso", (await salvarSiteDoProduto(401, { dados: validos, fotos: [], relacionados: [] }, clienteFalso(() => ({ data: [] })).client)).ok, false);

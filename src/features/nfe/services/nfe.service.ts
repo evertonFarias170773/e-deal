@@ -697,6 +697,41 @@ export async function resolverDestinoFiscal(idInt: number): Promise<DestinoFisca
   return { uf: principal.uf, idEndereco: principal.id, ehEntrega };
 }
 
+/** O texto quando o pagador não tem endereço principal (02/12/2026, caso 26094). */
+export function mensagemClienteSemPrincipal(idCliente: number): string {
+  return `O cliente ${idCliente} não tem endereço principal. Abra o cadastro do cliente e marque um endereço como Principal.`;
+}
+
+/**
+ * Por que `resolverDestinoFiscal` não achou destino, no texto que leva a quem
+ * corrige. O destino é o endereço PRINCIPAL do pagador, não o do orçamento: o
+ * texto antigo mandava escolher o endereço no orçamento, o que não resolvia.
+ * Só lê; qualquer outra falha (leitura, pagador ausente, principal sem UF)
+ * mantém o texto de antes.
+ */
+export async function motivoSemDestinoFiscal(idInt: number): Promise<string> {
+  const generica = "O pedido não aponta um endereço de destino válido. Escolha o endereço no orçamento antes de faturar.";
+  const client = getSupabaseClient();
+  if (!client) return generica;
+  const { data: propostaRow, error: erroProposta } = await client
+    .from("propostas")
+    .select("id_cliente,id_faturado")
+    .eq("id_int", idInt)
+    .maybeSingle();
+  if (erroProposta || !propostaRow) return generica;
+  const idPagador = idDoPagadorDoPedido(propostaRow as { id_cliente: number | null; id_faturado: number | null });
+  if (!idPagador) return generica;
+  const { data: enderecos, error: erroEnderecos } = await client
+    .from("enderecos")
+    .select("id,tipo_endereco,data_criacao")
+    .eq("id_cliente", idPagador);
+  if (erroEnderecos) return generica;
+  const principal = escolherEnderecoPrincipal(
+    (enderecos ?? []) as Array<{ id: string; tipo_endereco: string | null; data_criacao: string | null }>
+  );
+  return principal ? generica : mensagemClienteSemPrincipal(idPagador);
+}
+
 /**
  * CFOP de venda conforme a operação seja interna ou interestadual.
  *
@@ -998,9 +1033,7 @@ export async function createOrReuseNfeDraft(idInt: number): Promise<SupabaseNfeR
   //  UF, o CFOP e — depois de a RPC ser alinhada — o local_destino.
   const destino = await resolverDestinoFiscal(idInt);
   if (!destino) {
-    throw new Error(
-      "O pedido não aponta um endereço de destino válido. Escolha o endereço no orçamento antes de faturar."
-    );
+    throw new Error(await motivoSemDestinoFiscal(idInt));
   }
 
   // 5. Determinar parametrização fiscal básica e CFOP
