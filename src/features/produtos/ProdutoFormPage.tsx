@@ -32,6 +32,7 @@ import {
   listVariacoesGlobais,
   listTiposVariacoes,
   listProdutoVariacaoVinculos,
+  opcoesAtivasNoProduto,
   saveProdutoVariacoes,
   type VariacaoGlobalJoin
 } from "@/features/produtos/services/produto-variacoes.service";
@@ -655,6 +656,20 @@ export function ProdutoFormPage({ mode, produto, duplicarDe, regrasDoSite }: Pro
     });
   }
 
+  /** Caixa "Ativa neste produto": desmarcada some deste produto no orcamento e no site. Grava ao salvar. */
+  function alternarOpcaoNoProduto(index: number, idOpcao: string, ativa: boolean) {
+    updateField(
+      "variacoes",
+      form.variacoes.map((variacao, atual) => {
+        if (atual !== index) return variacao;
+        const desligadas = new Set(variacao.opcoesDesligadas ?? []);
+        if (ativa) desligadas.delete(idOpcao);
+        else desligadas.add(idOpcao);
+        return { ...variacao, opcoesDesligadas: [...desligadas] };
+      })
+    );
+  }
+
   function updateVariacao(index: number, field: "is_obrigatorio" | "is_multiplo", value: boolean) {
     const variacoes = form.variacoes.map((variacao, currentIndex) =>
       currentIndex === index ? { ...variacao, [field]: value } : variacao
@@ -808,6 +823,17 @@ export function ProdutoFormPage({ mode, produto, duplicarDe, regrasDoSite }: Pro
       return;
     }
 
+    // Grupo obrigatorio precisa de ao menos uma opcao ativa neste produto (o banco tambem recusa).
+    const obrigatoriosSemOpcao = form.variacoes.filter(
+      (v) => v.is_obrigatorio && v.tipos.length > 0 && opcoesAtivasNoProduto(v).length === 0
+    );
+    if (obrigatoriosSemOpcao.length) {
+      const descricao = `${obrigatoriosSemOpcao.map((v) => v.variacao.nome).join(", ")}: grupo obrigatório precisa de ao menos uma opção ativa neste produto.`;
+      setMessage({ tone: "danger", title: "Não foi possível salvar", description: descricao });
+      showToast({ type: "error", title: "Não foi possível salvar", description: descricao });
+      return;
+    }
+
     setIsSaving(true);
     try {
       const result =
@@ -849,7 +875,8 @@ export function ProdutoFormPage({ mode, produto, duplicarDe, regrasDoSite }: Pro
       const vinculosPayload = form.variacoes.map((v) => ({
         id_variacao: v.id_variacao,
         is_obrigatorio: v.is_obrigatorio,
-        is_multiplo: v.is_multiplo
+        is_multiplo: v.is_multiplo,
+        opcoes_desligadas: (v.opcoesDesligadas ?? []).map(Number)
       }));
 
       const boletimResult = await saveProdutoBoletimCampos(targetIdProduto, form.boletimCampos);
@@ -1357,7 +1384,9 @@ export function ProdutoFormPage({ mode, produto, duplicarDe, regrasDoSite }: Pro
                 <Toggle label="Obrigatória" checked={variacao.is_obrigatorio} onChange={(value) => updateVariacao(index, "is_obrigatorio", value)} />
                 <Toggle label="Múltipla escolha" checked={variacao.is_multiplo} onChange={(value) => updateVariacao(index, "is_multiplo", value)} />
                 <div className="rounded-2xl bg-white px-4 py-3 text-sm font-semibold text-slate-700">
-                  {variacao.tipos.length} opções
+                  {opcoesAtivasNoProduto(variacao).length === variacao.tipos.length
+                    ? `${variacao.tipos.length} opções`
+                    : `${opcoesAtivasNoProduto(variacao).length} de ${variacao.tipos.length} opções`}
                 </div>
                 <ActionsMenu
                   label="Ações"
@@ -1374,7 +1403,10 @@ export function ProdutoFormPage({ mode, produto, duplicarDe, regrasDoSite }: Pro
                 />
               </div>
               {openOptionsVariationId === variacao.id_variacao ? (
-                <VariationOptionsList variacao={variacao} />
+                <VariationOptionsList
+                  variacao={variacao}
+                  onAlternar={(idOpcao, ativa) => alternarOpcaoNoProduto(index, idOpcao, ativa)}
+                />
               ) : null}
             </div>
           ))}
@@ -1522,22 +1554,46 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
   );
 }
 
-function VariationOptionsList({ variacao }: { variacao: ProdutoVariacaoDetalhada }) {
+function VariationOptionsList({
+  variacao,
+  onAlternar
+}: {
+  variacao: ProdutoVariacaoDetalhada;
+  onAlternar: (idOpcao: string, ativa: boolean) => void;
+}) {
   const hexRegex = /^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$/;
+  const desligadas = new Set(variacao.opcoesDesligadas ?? []);
 
   return (
-    <div className="mt-4 rounded-3xl border border-[#d7e5e8] bg-white p-4">
-      <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900">
+    <div className="mt-4 rounded-3xl border border-[#d7e5e8] bg-white p-4" data-opcoes-do-grupo={variacao.id_variacao}>
+      <div className="mb-1 flex items-center gap-2 text-sm font-semibold text-slate-900">
         <Eye className="h-4 w-4 text-[#0f9f9a]" />
         Opções de {variacao.variacao.nome}
       </div>
+      <p className="mb-3 text-xs text-slate-500">
+        Desmarcada, a opção some deste produto no orçamento e no site. O grupo e os outros produtos não mudam. Vale ao salvar.
+      </p>
       <div className="grid gap-2 md:grid-cols-2">
         {variacao.tipos.map((tipo) => {
           const isHex = hexRegex.test(tipo.ref);
+          const ativa = !desligadas.has(tipo.id);
           return (
-            <div key={tipo.id} className="flex items-center justify-between rounded-2xl bg-slate-50 p-3 text-sm text-slate-700">
-              <div>
-                <p className="font-semibold text-slate-950">{tipo.variacao}</p>
+            <div
+              key={tipo.id}
+              className={`flex items-center justify-between gap-3 rounded-2xl p-3 text-sm ${ativa ? "bg-slate-50 text-slate-700" : "bg-white text-slate-400 ring-1 ring-slate-200"}`}
+            >
+              <label className="flex shrink-0 cursor-pointer items-center gap-2 text-xs font-semibold text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={ativa}
+                  onChange={(evento) => onAlternar(tipo.id, evento.target.checked)}
+                  aria-label={`${tipo.variacao}: ativa neste produto`}
+                  className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                />
+                <span className="sr-only sm:not-sr-only">Ativa neste produto</span>
+              </label>
+              <div className="min-w-0 flex-1">
+                <p className={`font-semibold ${ativa ? "text-slate-950" : "text-slate-400 line-through"}`}>{tipo.variacao}</p>
                 <p className="mt-1 text-xs text-slate-500">
                   {tipo.v_extra > 0 ? `+${formatCurrency(tipo.v_extra)}` : formatCurrency(0)}
                   {" | "}

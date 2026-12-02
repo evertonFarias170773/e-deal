@@ -33,6 +33,7 @@ interface DBProdutoVariacaoRow {
   id_variacao: number;
   is_obrigatorio: boolean | null;
   is_multiplo: boolean | null;
+  opcoes_desligadas: (number | string)[] | null;
 }
 
 // --- Funções Auxiliares ---
@@ -490,7 +491,21 @@ export async function inativarTipoVariacao(id: string | number): Promise<Service
 // 3. CAMADA: Vínculos de Produtos (public.produto_variacoes)
 // ==========================================
 
-export async function listProdutoVariacaoVinculos(id_produto: number): Promise<ProdutoVariacaoDetalhada[]> {
+/** As opcoes que o produto oferece: tira as desligadas neste produto. */
+export function opcoesAtivasNoProduto(vinculo: ProdutoVariacaoDetalhada): TipoVariacao[] {
+  const desligadas = new Set(vinculo.opcoesDesligadas ?? []);
+  return vinculo.tipos.filter((tipo) => !desligadas.has(tipo.id));
+}
+
+/**
+ * Vinculos do produto com as opcoes ativas do grupo. `soAtivasNoProduto` (orcamento)
+ * tira tambem as que o produto desligou; sem ele (cadastro) vem todas, com
+ * `opcoesDesligadas` para as caixas "Ativa neste produto".
+ */
+export async function listProdutoVariacaoVinculos(
+  id_produto: number,
+  { soAtivasNoProduto = false }: { soAtivasNoProduto?: boolean } = {}
+): Promise<ProdutoVariacaoDetalhada[]> {
   const client = getSupabaseClient();
   if (!client || !Number.isInteger(id_produto)) {
     return [];
@@ -505,6 +520,7 @@ export async function listProdutoVariacaoVinculos(id_produto: number): Promise<P
       nome,
       is_obrigatorio,
       is_multiplo,
+      opcoes_desligadas,
       variacoes (
         id_variacao,
         nome,
@@ -557,7 +573,7 @@ export async function listProdutoVariacaoVinculos(id_produto: number): Promise<P
         };
       });
 
-    results.push({
+    const vinculo: ProdutoVariacaoDetalhada = {
       id: `pv_${row.id}`,
       id_produto: Number(row.id_produto),
       id_variacao: Number(row.id_variacao),
@@ -569,8 +585,10 @@ export async function listProdutoVariacaoVinculos(id_produto: number): Promise<P
         descricao: String(rawVar.descricao ?? ""),
         is_ativo: groupActive
       },
-      tipos
-    });
+      tipos,
+      opcoesDesligadas: ((row.opcoes_desligadas ?? []) as (number | string)[]).map(String)
+    };
+    results.push(soAtivasNoProduto ? { ...vinculo, tipos: opcoesAtivasNoProduto(vinculo) } : vinculo);
   }
 
   return results;
@@ -582,6 +600,8 @@ export async function saveProdutoVariacoes(
     id_variacao: number;
     is_obrigatorio: boolean;
     is_multiplo: boolean;
+    /** Ausente = nao mexe (a aba Site grava so as regras). */
+    opcoes_desligadas?: number[];
   }[]
 ): Promise<ServiceResult<null>> {
   const client = getSupabaseClient();
@@ -593,28 +613,33 @@ export async function saveProdutoVariacoes(
     // 1. Buscar vínculos atuais no banco
     const { data: dbVinculos, error: selectErr } = await client
       .from("produto_variacoes")
-      .select("id, id_variacao, is_obrigatorio, is_multiplo")
+      .select("id, id_variacao, is_obrigatorio, is_multiplo, opcoes_desligadas")
       .eq("id_produto", id_produto);
 
     if (selectErr) {
       return { success: false, message: "Erro ao consultar vínculos de variações atuais: " + selectErr.message };
     }
 
-    const currentMap = new Map<number, { id: number; is_obrigatorio: boolean; is_multiplo: boolean }>();
+    const listaOrdenada = (lista: readonly (number | string)[]) => [...new Set(lista.map(Number))].sort((a, b) => a - b);
+    const mesmaLista = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((valor, i) => valor === b[i]);
+
+    const currentMap = new Map<number, { id: number; is_obrigatorio: boolean; is_multiplo: boolean; opcoes_desligadas: number[] }>();
     const rows = (dbVinculos ?? []) as unknown as DBProdutoVariacaoRow[];
     rows.forEach((row) => {
       currentMap.set(Number(row.id_variacao), {
         id: Number(row.id),
         is_obrigatorio: Boolean(row.is_obrigatorio),
-        is_multiplo: Boolean(row.is_multiplo)
+        is_multiplo: Boolean(row.is_multiplo),
+        opcoes_desligadas: listaOrdenada(row.opcoes_desligadas ?? [])
       });
     });
 
-    const targetMap = new Map<number, { is_obrigatorio: boolean; is_multiplo: boolean }>();
+    const targetMap = new Map<number, { is_obrigatorio: boolean; is_multiplo: boolean; opcoes_desligadas?: number[] }>();
     vinculos.forEach((item) => {
       targetMap.set(Number(item.id_variacao), {
         is_obrigatorio: Boolean(item.is_obrigatorio),
-        is_multiplo: Boolean(item.is_multiplo)
+        is_multiplo: Boolean(item.is_multiplo),
+        opcoes_desligadas: item.opcoes_desligadas ? listaOrdenada(item.opcoes_desligadas) : undefined
       });
     });
 
@@ -624,8 +649,9 @@ export async function saveProdutoVariacoes(
       nome: string;
       is_obrigatorio: boolean;
       is_multiplo: boolean;
+      opcoes_desligadas?: number[];
     }[] = [];
-    const updates: { id: number; is_obrigatorio: boolean; is_multiplo: boolean }[] = [];
+    const updates: { id: number; is_obrigatorio: boolean; is_multiplo: boolean; opcoes_desligadas?: number[] }[] = [];
     const deletes: number[] = [];
 
     // 2. Identificar exclusões (estão no banco mas não na lista enviada)
@@ -655,15 +681,18 @@ export async function saveProdutoVariacoes(
           id_variacao: idVar,
           nome: varObj.nome || `Variação ${idVar}`,
           is_obrigatorio: targetVal.is_obrigatorio,
-          is_multiplo: targetVal.is_multiplo
+          is_multiplo: targetVal.is_multiplo,
+          ...(targetVal.opcoes_desligadas?.length ? { opcoes_desligadas: targetVal.opcoes_desligadas } : {})
         });
       } else {
-        // Vínculo existente: verificar se as flags mudaram
-        if (current.is_obrigatorio !== targetVal.is_obrigatorio || current.is_multiplo !== targetVal.is_multiplo) {
+        // Vínculo existente: verificar se as flags ou as opções desligadas mudaram
+        const mudouOpcoes = targetVal.opcoes_desligadas !== undefined && !mesmaLista(targetVal.opcoes_desligadas, current.opcoes_desligadas);
+        if (current.is_obrigatorio !== targetVal.is_obrigatorio || current.is_multiplo !== targetVal.is_multiplo || mudouOpcoes) {
           updates.push({
             id: current.id,
             is_obrigatorio: targetVal.is_obrigatorio,
-            is_multiplo: targetVal.is_multiplo
+            is_multiplo: targetVal.is_multiplo,
+            ...(mudouOpcoes ? { opcoes_desligadas: targetVal.opcoes_desligadas } : {})
           });
         }
       }
@@ -687,7 +716,8 @@ export async function saveProdutoVariacoes(
         .from("produto_variacoes")
         .update({
           is_obrigatorio: item.is_obrigatorio,
-          is_multiplo: item.is_multiplo
+          is_multiplo: item.is_multiplo,
+          ...(item.opcoes_desligadas !== undefined ? { opcoes_desligadas: item.opcoes_desligadas } : {})
         })
         .eq("id", item.id);
 

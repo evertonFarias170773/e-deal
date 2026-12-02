@@ -38,6 +38,11 @@ export type ProdutoVariacaoVinculo = {
 export type ProdutoVariacaoDetalhada = ProdutoVariacaoVinculo & {
   variacao: VariacaoGlobal;
   tipos: TipoVariacao[];
+  /**
+   * Opcoes do grupo que ESTE produto nao oferece (`produto_variacoes.opcoes_desligadas`,
+   * ids de `tipos_variacoes` em texto, como `TipoVariacao.id`). Vazia ou ausente = todas.
+   */
+  opcoesDesligadas?: string[];
 };
 
 export type Produto = {

@@ -29,11 +29,15 @@ type LinhaGrupo = {
   nome: string | null;
   is_obrigatorio: boolean | null;
   is_multiplo: boolean | null;
+  opcoes_desligadas: (number | string)[] | null;
   variacoes: { nome: string | null; tipos_variacoes: LinhaOpcao[] | null } | null;
 };
 type LinhaNoSite = { id_tipo_variacao: number; foto: string | null };
 
-/** As opcoes marcadas e os grupos do produto, com a regra do orcamento (opcao inativa fica fora). */
+/**
+ * As opcoes marcadas e os grupos do produto, com a regra do orcamento: opcao inativa
+ * ou desligada neste produto (`opcoes_desligadas`) fica fora.
+ */
 export async function carregarVariaveisDoSite(
   idProduto: number,
   client?: SupabaseClient
@@ -45,7 +49,7 @@ export async function carregarVariaveisDoSite(
     banco.from("site_produtos_variaveis").select("id_tipo_variacao, foto").eq("id_produto", idProduto).order("ordem").order("id_tipo_variacao"),
     banco
       .from("produto_variacoes")
-      .select("id_variacao, nome, is_obrigatorio, is_multiplo, variacoes(nome, tipos_variacoes(id, variacao, v_extra, peso, is_ativo))")
+      .select("id_variacao, nome, is_obrigatorio, is_multiplo, opcoes_desligadas, variacoes(nome, tipos_variacoes(id, variacao, v_extra, peso, is_ativo))")
       .eq("id_produto", idProduto)
       .order("id")
   ]);
@@ -62,7 +66,7 @@ export async function carregarVariaveisDoSite(
       obrigatorio: Boolean(linha.is_obrigatorio),
       multiplo: Boolean(linha.is_multiplo),
       opcoes: (linha.variacoes?.tipos_variacoes ?? [])
-        .filter((opcao) => opcao.is_ativo !== false)
+        .filter((opcao) => opcao.is_ativo !== false && !(linha.opcoes_desligadas ?? []).map(Number).includes(Number(opcao.id)))
         .map((opcao) => ({ id: Number(opcao.id), nome: (opcao.variacao ?? "").trim(), extra: Number(opcao.v_extra ?? 0), pesoG: Number(opcao.peso ?? 0) }))
         .sort((a, b) => a.id - b.id)
     }))

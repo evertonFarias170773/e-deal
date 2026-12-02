@@ -1977,7 +1977,7 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
         const enrichedItens = await Promise.all(
           proposta.itens.map(async (item) => {
             try {
-              const vinculos = await listProdutoVariacaoVinculos(item.id_produto);
+              const vinculos = await listProdutoVariacaoVinculos(item.id_produto, { soAtivasNoProduto: true });
               return {
                 ...item,
                 produto: {
@@ -3373,7 +3373,7 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
     }
 
     try {
-      const vinculos = await listProdutoVariacaoVinculos(produto.id_produto);
+      const vinculos = await listProdutoVariacaoVinculos(produto.id_produto, { soAtivasNoProduto: true });
       const enrichedProduto = {
         ...produto,
         variacoes: vinculos
@@ -3658,7 +3658,10 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
 
     updateItem(itemId, (item) => {
       const vinculo = item.produto.variacoes.find((variacao) => variacao.id_variacao === id_variacao);
-      const tipo = vinculo?.tipos.find((tipoVariacao) => tipoVariacao.id === tipoId);
+      // A opcao ja escolhida vale mesmo desligada neste produto depois: o item a mostra e ela sai so por desmarcar.
+      const tipo =
+        vinculo?.tipos.find((tipoVariacao) => tipoVariacao.id === tipoId) ??
+        item.variacoesEscolhidas.find((c) => c.id_variacao === id_variacao && c.tipo.id === tipoId)?.tipo;
 
       const outrosGrupos = item.variacoesEscolhidas.filter((c) => c.id_variacao !== id_variacao);
       const desteGrupo = item.variacoesEscolhidas.filter((c) => c.id_variacao === id_variacao);
@@ -9397,6 +9400,14 @@ function ProductItemEditor({
               );
               const isMissing = hasVariationError && variacao.is_obrigatorio && escolhasDoGrupo.length === 0;
               const rotulo = `${variacao.variacao.nome}${variacao.is_obrigatorio ? " *" : ""}`;
+              // Opcoes do produto + as ja escolhidas que sairam dele (desligadas neste produto
+              // ou inativas): proposta gravada continua mostrando o que tinha.
+              const tiposDoGrupo = [
+                ...variacao.tipos,
+                ...escolhasDoGrupo
+                  .map((choice) => choice.tipo)
+                  .filter((tipo) => !variacao.tipos.some((oferecida) => oferecida.id === tipo.id))
+              ];
 
               // Multipla escolha (produto_variacoes.is_multiplo): caixas de
               // marcacao, porque o usuario pode levar mais de um acessorio no
@@ -9409,7 +9420,7 @@ function ProductItemEditor({
                         isMissing ? "border-red-300 bg-red-50" : "border-slate-200 bg-white"
                       }`}
                     >
-                      {variacao.tipos.map((tipo) => {
+                      {tiposDoGrupo.map((tipo) => {
                         const marcada = escolhasDoGrupo.some((choice) => choice.tipo.id === tipo.id);
                         return (
                           <label
@@ -9431,7 +9442,7 @@ function ProductItemEditor({
                           </label>
                         );
                       })}
-                      {!variacao.tipos.length ? (
+                      {!tiposDoGrupo.length ? (
                         <span className="text-xs text-slate-400">Nenhuma opção ativa neste grupo.</span>
                       ) : null}
                     </div>
@@ -9450,7 +9461,7 @@ function ProductItemEditor({
                     disabled={!podeEditarVariacoes}
                   >
                     <option value="">Selecione</option>
-                    {variacao.tipos.map((tipo) => (
+                    {tiposDoGrupo.map((tipo) => (
                       <option key={tipo.id} value={tipo.id}>
                         {tipo.variacao} (+{formatCurrency(tipo.v_extra)} / {formatWeightFromGrams(tipo.peso, { mode: "g" })})
                       </option>
