@@ -1,15 +1,16 @@
 "use client";
 
 /**
- * Acessorios do site que mudam o preco: cada grupo ligado ao produto, com
- * Obrigatorio e Multipla escolha (os do vinculo, que o orcamento tambem usa), as
- * opcoes para marcar e, para cada marcada, a foto e a ordem.
+ * Acessorios fixos do site: cada grupo ligado ao produto, com Obrigatorio e
+ * Multipla escolha (os do vinculo, que o orcamento tambem usa), as opcoes para
+ * marcar (escolha unica troca a marcada) e, para cada marcada, a foto e a ordem.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, ImagePlus, X } from "lucide-react";
 import { TAMANHO_MAXIMO_FOTO_MB, TIPOS_DE_IMAGEM, urlDaFotoDoSite } from "@/features/produtos/services/produto-site.service";
 import {
   alternarOpcao,
+  marcarOpcao,
   moverOpcao,
   opcoesDoGrupoNoSite,
   type GrupoDoVibe,
@@ -95,7 +96,7 @@ export function ProdutoSiteVariaveis({
                       <input
                         type="checkbox"
                         checked={lista.some((item) => item.idOpcao === opcao.id)}
-                        onChange={() => mudarLista(alternarOpcao(lista, opcao.id))}
+                        onChange={() => mudarLista(marcarOpcao(lista, grupo, opcao.id))}
                         className="h-4 w-4 shrink-0 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
                       />
                       <span className="min-w-0 flex-1 text-slate-900">{opcao.nome}</span>

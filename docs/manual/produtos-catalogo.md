@@ -1,6 +1,6 @@
 # Produtos: catálogo e cadastro de produto
 
-> **Última revisão:** 01/12/2026 (a tela **Categorias do site** passou a se chamar **Categorias**; uma lista só de categorias: a do cadastro é a do site, e a aba **Site** só a mostra; **Variáveis que mudam o preço** usa as opções do produto; a lista e a busca mostram todos os produtos; campo **Nome na nota fiscal** na seção **Dados fiscais**; vazio, ele mostra em cinza o nome do produto)
+> **Última revisão:** 02/12/2026 (a pergunta 3 da aba **Site** passou a ser **Vende com acessórios fixos?**: com **Sim**, as opções marcadas já vêm no produto, e grupo sem **Múltipla escolha** aceita uma só). 01/12/2026 (a tela **Categorias do site** passou a se chamar **Categorias**; uma lista só de categorias: a do cadastro é a do site, e a aba **Site** só a mostra; **Variáveis que mudam o preço** usa as opções do produto; a lista e a busca mostram todos os produtos; campo **Nome na nota fiscal** na seção **Dados fiscais**; vazio, ele mostra em cinza o nome do produto)
 > **Caminho no menu:** Produtos → Catálogo
 > **Endereço:** `/produtos` (lista), `/produtos/<número>` (ficha), `/produtos/<número>/editar` (edição), `/produtos/novo` (novo)
 
@@ -45,9 +45,9 @@
 | **Só no Vibe** / **Vibe e site** | Aba **Site**, pergunta 1 | Esconde ou mostra o produto no site; no Vibe ele continua |
 | **Destaque** | Aba **Site** | Marca o produto como destaque do site |
 | **Sim** / **Não** | Aba **Site**, pergunta 2, **Tem modelo/cor?** | Com **Sim**, o site pergunta o modelo/cor no carrinho; não muda o preço |
-| **Sim** / **Não** | Aba **Site**, pergunta 3, **Tem acessórios que mudam o preço?** | Com **Sim**, abre os grupos ligados ao produto |
+| **Sim** / **Não** | Aba **Site**, pergunta 3, **Vende com acessórios fixos?** | **Sim**: as opções marcadas já vêm no produto, somadas ao preço e ao peso. **Não**: o cliente escolhe entre as variações do **Cadastro** |
 | **Obrigatório** / **Múltipla escolha** | Aba **Site**, em cada grupo da pergunta 3 | Regra do grupo neste produto; vale também para o orçamento; grava ao salvar |
-| **Opções** | Aba **Site**, em cada grupo da pergunta 3 | Abre as opções do grupo, com preço e peso; marque as que vão para o site |
+| **Opções** | Aba **Site**, em cada grupo da pergunta 3 | Abre as opções do grupo, com preço e peso; marque as que já vêm no produto. Sem **Múltipla escolha**, marcar outra troca a marcada |
 | Quadro da foto | Aba **Site**, opção marcada | Envia, troca ou retira a foto da opção; grava ao salvar |
 | **Subir opção** / **Descer opção** | Aba **Site**, setas da opção marcada | Muda a ordem no site, dentro do grupo; grava ao salvar |
 | **Tirar do site** | Aba **Site**, X da opção marcada | Desmarca a opção; a foto dela é apagada ao salvar |
@@ -104,11 +104,13 @@
 8. Em **Relacionados**, busque e escolha os produtos.
 9. Na pergunta 1, marque **Vibe e site** e clique em **Salvar site**.
 
-### Escolher os acessórios que mudam o preço no site
+### Vender no site com acessórios fixos
 
-1. Na aba **Site**, na pergunta 3, **Tem acessórios que mudam o preço?**, marque **Sim**.
+Com **Não** na pergunta 3, o site mostra as variações da aba **Cadastro**, como o orçamento, e o cliente escolhe.
+
+1. Na aba **Site**, na pergunta 3, **Vende com acessórios fixos?**, marque **Sim**.
 2. Em cada grupo, confira **Obrigatório** e **Múltipla escolha**. Mudar aqui muda também o orçamento.
-3. Abra **Opções** e marque as que vão para o site. Nome, preço e peso já vêm das variações do produto.
+3. Abra **Opções** e marque as que já vêm no produto. Nome, preço e peso já vêm das variações do produto e são somados ao produto. Em grupo sem **Múltipla escolha**, só fica uma: marcar outra troca a marcada.
 4. Se quiser, envie a foto de cada opção no quadro à esquerda.
 5. Ordene com **Subir opção** e **Descer opção** e clique em **Salvar site**.
 

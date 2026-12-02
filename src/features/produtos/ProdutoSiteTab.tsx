@@ -288,9 +288,13 @@ export function ProdutoSiteTab({ produto, onRegrasSalvas }: { produto: Produto; 
             <Escolha rotulo="Tem modelo/cor?" valor={dados.temModeloCor} onChange={(temModeloCor) => mudar({ temModeloCor })} />
             {dados.temModeloCor ? <CoresDoFormato cores={cores} /> : null}
           </Pergunta>
-          <Pergunta numero={3} texto="Tem acessórios que mudam o preço?" ajuda="Nome, preço e peso vêm das variações do produto.">
+          <Pergunta
+            numero={3}
+            texto="Vende com acessórios fixos?"
+            ajuda="Sim: as opções marcadas já vêm no produto, somadas ao preço e ao peso. Não: o cliente escolhe entre as variações do Cadastro."
+          >
             <Escolha
-              rotulo="Tem acessórios que mudam o preço?"
+              rotulo="Vende com acessórios fixos?"
               valor={variaveis.tem}
               onChange={(tem) => {
                 setVariaveis({ ...variaveis, tem });

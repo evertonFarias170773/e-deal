@@ -1,6 +1,8 @@
 /**
- * VARIAVEIS DO SITE QUE MUDAM O PRECO (01/12/2026). Regras puras, sem banco.
+ * ACESSORIOS FIXOS DO SITE (01/12/2026; sentido novo em 02/12). Regras puras, sem banco.
  *
+ * Com Sim, as opcoes marcadas ja vem no produto do site (montagem fixa), somadas ao
+ * preco e ao peso; com Nao, o cliente escolhe entre as variacoes do Cadastro.
  * O site guarda so quais opcoes do produto vao para ele, com foto e ordem. Nome,
  * grupo, preco, peso e a regra do grupo sao sempre os das Variacoes do Vibe, as
  * mesmas que o orcamento oferece.
@@ -38,6 +40,16 @@ export function alternarOpcao(lista: readonly OpcaoNoSite[], idOpcao: number): O
     : [...lista, { idOpcao, foto: null, arquivo: null }];
 }
 
+/**
+ * Marcar na montagem fixa: em grupo de escolha unica, marcar outra opcao troca a
+ * marcada; em multipla escolha, soma. Desmarcar e sempre so tirar.
+ */
+export function marcarOpcao(lista: readonly OpcaoNoSite[], grupo: GrupoDoVibe, idOpcao: number): OpcaoNoSite[] {
+  if (grupo.multiplo || lista.some((item) => item.idOpcao === idOpcao)) return alternarOpcao(lista, idOpcao);
+  const doGrupo = new Set(grupo.opcoes.map((opcao) => opcao.id));
+  return [...lista.filter((item) => !doGrupo.has(item.idOpcao)), { idOpcao, foto: null, arquivo: null }];
+}
+
 /** Troca a opcao de lugar com a vizinha do mesmo grupo. */
 export function moverOpcao(lista: readonly OpcaoNoSite[], grupo: GrupoDoVibe, idOpcao: number, passo: 1 | -1): OpcaoNoSite[] {
   const doGrupo = opcoesDoGrupoNoSite(lista, grupo).map((item) => item.noSite);
@@ -53,9 +65,12 @@ export function errosDasVariaveis({ tem, lista }: VariaveisDoSite, grupos: reado
   if (!grupos.some((grupo) => opcoesDoGrupoNoSite(lista, grupo).length)) {
     return ["Marque ao menos uma opção para o site, ou marque Não."];
   }
-  return grupos
-    .filter((grupo) => grupo.obrigatorio && !opcoesDoGrupoNoSite(lista, grupo).length)
-    .map((grupo) => `${grupo.nome} é obrigatório: marque ao menos uma opção para o site.`);
+  return grupos.flatMap((grupo) => {
+    const marcadas = opcoesDoGrupoNoSite(lista, grupo).length;
+    if (grupo.obrigatorio && !marcadas) return [`${grupo.nome} é obrigatório: marque ao menos uma opção para o site.`];
+    if (!grupo.multiplo && marcadas > 1) return [`${grupo.nome} é de escolha única: deixe só uma opção marcada.`];
+    return [];
+  });
 }
 
 export type RegraDoGrupo = { id_variacao: number; is_obrigatorio: boolean; is_multiplo: boolean };

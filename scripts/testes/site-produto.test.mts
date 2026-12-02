@@ -24,7 +24,7 @@ import {
   salvarSiteDoProduto
 } from "../../src/features/produtos/services/produto-site.service.ts";
 import { caminhoDaCapa, capaSugerida, errosDaCategoria, limparNome, nomeDaCategoria, nomeRepetido, ordensAlteradas } from "../../src/features/produtos/lib/site-categoria.ts";
-import { alternarOpcao, aplicarRegras, caminhoDaFotoDaVariavel, errosDasVariaveis, moverOpcao, regrasMudadas } from "../../src/features/produtos/lib/site-variaveis.ts";
+import { alternarOpcao, aplicarRegras, marcarOpcao, caminhoDaFotoDaVariavel, errosDasVariaveis, moverOpcao, regrasMudadas } from "../../src/features/produtos/lib/site-variaveis.ts";
 import { errosDaFicha, fichaEditada, fichaPreenchida, fichaVazia, linhasDoBanco, padraoDaFicha } from "../../src/features/produtos/lib/site-ficha.ts";
 import { carregarVariaveisDoSite, salvarRegrasDosGrupos, salvarVariaveisDoSite } from "../../src/features/produtos/services/site-variaveis.service.ts";
 import {
@@ -191,6 +191,10 @@ checar("sim sem opcao", errosDasVariaveis({ tem: true, lista: [] }, [acab]).leng
 checar("so opcao fora do orcamento", errosDasVariaveis({ tem: true, lista: [no(999)] }, [acess]).length, 1);
 checar("grupo obrigatorio sem opcao", errosDasVariaveis({ tem: true, lista: [no(56)] }, [acess, acab]), ["Acabamento é obrigatório: marque ao menos uma opção para o site."]);
 checar("marcar e desmarcar", [alternarOpcao([no(63)], 65).map((x) => x.idOpcao), alternarOpcao([no(63), no(65)], 63).map((x) => x.idOpcao)], [[63, 65], [65]]);
+checar("escolha unica troca a marcada", marcarOpcao([no(56), no(63)], acab, 65).map((x) => x.idOpcao), [56, 65]);
+checar("escolha unica: desmarcar tira", marcarOpcao([no(63)], acab, 63), []);
+checar("multipla soma", marcarOpcao([no(56)], { ...acess, opcoes: [op(56), op(57)] }, 57).map((x) => x.idOpcao), [56, 57]);
+checar("escolha unica com duas marcadas", errosDasVariaveis({ tem: true, lista: [no(63), no(65)] }, [acab]), ["Acabamento é de escolha única: deixe só uma opção marcada."]);
 checar("ordem so dentro do grupo", [moverOpcao([no(63), no(56), no(65)], acab, 65, -1), moverOpcao([no(63), no(65)], acab, 63, -1)].map((l) => l.map((x) => x.idOpcao)), [[65, 56, 63], [63, 65]]);
 checar("foto da variavel na pasta certa", caminhoDaFotoDaVariavel(3011, 63, "image/png", 7), "produtos/3011/site/variaveis/63-7.png");
 
