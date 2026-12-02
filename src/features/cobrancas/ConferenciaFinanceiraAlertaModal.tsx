@@ -3,6 +3,8 @@
 import { useEffect } from "react";
 import { AlertTriangle, X, CheckCircle2, Clock, XCircle } from "lucide-react";
 import type { SituacaoQuitacaoResult } from "@/features/cobrancas/services/conferencia-financeira.service";
+import { useCobrancas } from "@/features/cobrancas/CobrancasProvider";
+import { orientacaoDoBloqueio } from "@/features/cobrancas/lib/orientacao-do-bloqueio";
 
 interface ConferenciaFinanceiraAlertaModalProps {
   isOpen: boolean;
@@ -12,6 +14,10 @@ interface ConferenciaFinanceiraAlertaModalProps {
 }
 
 export function ConferenciaFinanceiraAlertaModal({ isOpen, onClose, situacao, cobrancaAlvoId }: ConferenciaFinanceiraAlertaModalProps) {
+  // Só para dar o NÚMERO (25427-I) das cobranças citadas: a situação da trava
+  // não traz `id_pagamento`, e a rota de confirmar não muda.
+  const { cobrancasStats } = useCobrancas();
+
   useEffect(() => {
     if (!isOpen) return;
     const previousOverflow = document.body.style.overflow;
@@ -22,6 +28,10 @@ export function ConferenciaFinanceiraAlertaModal({ isOpen, onClose, situacao, co
   }, [isOpen]);
 
   if (!isOpen || !situacao) return null;
+
+  // Soma que fecharia com as cobranças do pedido que ainda esperam conferência:
+  // o aviso diz quais conferir primeiro (02/12/2026, caso 25427-J).
+  const orientacao = orientacaoDoBloqueio(situacao, cobrancaAlvoId, cobrancasStats);
 
   const formatCurrency = (val: number) =>
     new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(val);
@@ -118,9 +128,15 @@ export function ConferenciaFinanceiraAlertaModal({ isOpen, onClose, situacao, co
             </table>
           </div>
           
-          <div className="mt-4 p-4 rounded-xl bg-slate-50 text-sm text-slate-600 border border-slate-200">
-            <strong>Como resolver?</strong> Verifique se há cobranças não cadastradas para esta proposta ou se o valor total da proposta foi alterado indevidamente. O sistema exige que a soma das parcelas iguale o total da proposta para liberar o fluxo financeiro.
-          </div>
+          {orientacao.tipo === "CONFERIR_ANTES" ? (
+            <div className="mt-4 p-4 rounded-xl bg-amber-50 text-sm text-amber-900 border border-amber-200" data-testid="orientacao-conferir-antes">
+              <strong>Como resolver?</strong> {orientacao.texto}
+            </div>
+          ) : (
+            <div className="mt-4 p-4 rounded-xl bg-slate-50 text-sm text-slate-600 border border-slate-200">
+              <strong>Como resolver?</strong> Verifique se há cobranças não cadastradas para esta proposta ou se o valor total da proposta foi alterado indevidamente. O sistema exige que a soma das parcelas iguale o total da proposta para liberar o fluxo financeiro.
+            </div>
+          )}
         </div>
 
         {/* Footer */}

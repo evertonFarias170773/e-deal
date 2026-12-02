@@ -1,6 +1,6 @@
 # Conferência
 
-> **Última revisão:** 24/11/2026 (a janela **Análise de Faturamento** mostra o pagamento inteiro do pedido quando o faturado é o restante de um **Faturado com entrada**; caso 25427). 23/11/2026 (**Trocar forma de pagamento** aceita também boleto à vista não pago, de título único, emitido no C6). 20/11/2026 (boleto novo da Ideal Birô, à vista e faturado, no C6: baixa sozinho e cancelamento só com a confirmação do banco; boleto antigo da Birô segue no Banco Inter até o fim). 19/11/2026 (cartão de crédito C6 da Ideal Birô: baixa e cancelamento no C6; antes, no mesmo dia: PIX novo da Ideal Birô no C6; PIX antigo da Birô segue no Banco Inter até o fim; antes, 17/11/2026: Chave Pix na troca de forma de pagamento, com e2eId e comprovante opcionais; 13/11/2026: Registrar devolução e cancelar pedido)
+> **Última revisão:** 02/12/2026 (a **Fila de Conferência** mostra todas as cobranças esperando conferência, de qualquer data; o aviso de soma incompleta diz qual cobrança do pedido conferir primeiro; casos 25427-I e 25427-J). 24/11/2026 (a janela **Análise de Faturamento** mostra o pagamento inteiro do pedido quando o faturado é o restante de um **Faturado com entrada**; caso 25427). 23/11/2026 (**Trocar forma de pagamento** aceita também boleto à vista não pago, de título único, emitido no C6). 20/11/2026 (boleto novo da Ideal Birô, à vista e faturado, no C6: baixa sozinho e cancelamento só com a confirmação do banco; boleto antigo da Birô segue no Banco Inter até o fim). 19/11/2026 (cartão de crédito C6 da Ideal Birô: baixa e cancelamento no C6; antes, no mesmo dia: PIX novo da Ideal Birô no C6; PIX antigo da Birô segue no Banco Inter até o fim; antes, 17/11/2026: Chave Pix na troca de forma de pagamento, com e2eId e comprovante opcionais; 13/11/2026: Registrar devolução e cancelar pedido)
 > **Caminho no menu:** Conferência (primeiro item do menu lateral; é um link direto, sem subitens)
 > **Endereço:** `/cobrancas` (o detalhe de uma cobrança abre em `/cobrancas/<cobrança>`)
 
@@ -93,6 +93,8 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 2. Abra o menu de ações da linha e clique em **Confirmar Conferência**.
 3. Confira cliente, proposta e valor na janela **Confirmar Liberação Operacional**.
 4. Clique em **Confirmar Liberação**. A janela fecha assim que a confirmação é gravada.
+
+Pedido com duas cobranças em que uma é faturamento (por exemplo, entrada paga + E-Faturado do restante): confirme **primeiro o faturamento**. A soma só conta o faturamento depois de conferido; se você confirmar a outra parte antes, o aviso **Não é possível confirmar esta cobrança** diz qual conferir primeiro (por exemplo, "Confirme primeiro o 25427-I, E-Faturado, R$ 10.675,96").
 
 O que acontece depois:
 
@@ -207,7 +209,7 @@ O bloco **Histórico da cobrança**, no detalhe, ainda mostra "Histórico ainda 
 
 O que entra e o que não entra na fila:
 
-- Entra na **Fila de Conferência** a cobrança já paga e ainda não conferida (status **Pago / A liberar**) e o faturamento já autorizado e ainda não conferido (status **Faturamento autorizado / A liberar**).
+- Entra na **Fila de Conferência** a cobrança já paga e ainda não conferida (status **Pago / A liberar**) e o faturamento já autorizado e ainda não conferido (status **Faturamento autorizado / A liberar**), de qualquer data: o período não vale para a Fila. Um faturamento autorizado em novembro e ainda não conferido continua na Fila em dezembro, sem precisar buscar.
 - Cobrança com o selo vermelho **Cancelada e paga: não confirmar** foi cancelada e voltou a constar como paga: a confirmação é recusada, e quem decide entre reativar e devolver é a gestão.
 - Cobrança que o cliente ainda não pagou (PIX, boleto ou cartão em aberto) não aparece na lista. Ela só chega à fila depois do pagamento.
 - Faturamento que ainda espera a análise do financeiro não entra na fila. Fica no card **Pendentes de aprovação** (ou no filtro **Pendentes aprovação**), com o status **Aguardando financeiro**.
@@ -233,7 +235,7 @@ Lista, filtros e cards:
 - Escolher um tipo de pagamento no filtro (PIX, Boleto, Faturado, Cartão, E-Crédito) leva para a aba **Cobranças Confirmadas**: esses filtros mostram só o que já foi conferido.
 - **Retrabalhos** lista as cobranças E-Retrabalho confirmadas (pagas ou a vencer, não canceladas), combinando com busca, empresa, vendedor e período. Retrabalho é cortesia e fica fora do faturamento: por isso os cards de totais do topo não mudam quando você escolhe este tipo, e o valor dessas cobranças não entra neles.
 - O **Dashboard** tem o quadro **Retrabalho**, com a quantidade e o valor dessas mesmas cobranças no período e na empresa escolhidos no Dashboard, separados por Ideal Gráfica, Ideal Birô e E3 Brindes. É só informativo: os totais e gráficos de faturamento do Dashboard continuam sem o retrabalho.
-- O período só vale na aba **Cobranças Confirmadas** e filtra pela data da confirmação.
+- O período só vale na aba **Cobranças Confirmadas** e nos cards, e filtra pela data da confirmação. A **Fila de Conferência** mostra todas as cobranças esperando conferência, de qualquer data.
 - Com três ou mais caracteres na busca, o período deixa de valer para a lista, e a tela avisa: "Buscando ... em todo o período. Os cards acima continuam somando apenas o período selecionado. Limpe a busca para voltar a filtrar por data."
 - Os cards do topo não mudam quando você digita na busca.
 - Os três cards de faturamento não somam E-Amostra nem E-Retrabalho, porque são cortesia e não receita. E-Permuta entra na soma.
@@ -268,7 +270,7 @@ Conferência automática:
 
 Outros:
 
-- O rodapé da lista traz o texto "Esta tela é somente leitura. As ações continuam simuladas nesta fase." As ações descritas nesta página gravam de verdade.
+- As ações descritas nesta página gravam de verdade.
 
 ## O que não confundir
 
@@ -295,7 +297,7 @@ Outros:
 
 | O que aparece | Por que acontece | O que fazer |
 |---|---|---|
-| "Não é possível confirmar esta cobrança — A soma das cobranças é inferior ao total da proposta." | O pedido tem mais de uma cobrança e, mesmo contando esta, o total não é coberto. | Veja o resumo no alerta. Cadastre a cobrança que falta na proposta ou corrija o valor do pedido, e confirme de novo. |
+| "Não é possível confirmar esta cobrança — A soma das cobranças é inferior ao total da proposta." | O pedido tem mais de uma cobrança e, mesmo contando esta, o total não é coberto. Muitas vezes a outra parte é um faturamento autorizado e ainda não conferido, que a soma só conta depois de conferido. | Se o alerta disser "Confirme primeiro o ...", confirme essa cobrança na Fila e depois esta. Senão, veja o resumo: cadastre a cobrança que falta na proposta ou corrija o valor do pedido, e confirme de novo. |
 | "Esta cobrança não está aguardando a autorização do financeiro. Atualize a lista; se ela já foi autorizada, confirme pela Fila de Conferência." | Ao clicar em **Autorizar e conferir**, a cobrança já tinha sido autorizada, confirmada ou paga por outra pessoa. | Atualize a lista. Se ela estiver na fila, use **Confirmar Conferência**. |
 | "A cobrança mudou enquanto era processada. Atualize a lista e confira o estado antes de tentar de novo." | Alguém mudou a cobrança (por exemplo, cancelou) no mesmo instante em que você autorizava e conferia. Nada foi gravado. | Atualize a lista e confira o estado da cobrança. |
 | Mensagem de **Autorizar e conferir** terminada em "(Etapa: ...; código ...; dica: ...)" | O botão falhou e o sistema mostra em que passo: leitura da cobrança, trava de quitação, gravação da autorização e da conferência, ou o que roda depois da gravação (abatimento, status do pedido, prateleira). O código e a dica são os do banco, sem dado pessoal. | Mande a mensagem inteira ao suporte. Se ela disser **A gravação já tinha valido**, a cobrança JÁ está autorizada e conferida: confira na lista antes de tentar de novo. |
@@ -330,7 +332,9 @@ Outros:
 | "Nenhuma cobrança encontrada" | Nada bate com os filtros, a aba e a busca. | Troque de aba, ajuste o período ou use **Limpar filtros**. |
 | "Lista incompleta: há mais cobranças do que o limite carregado. Avise o suporte." | A tela carrega no máximo 30.000 cobranças, das mais novas para as mais antigas, e o total passou disso. | Avise o suporte. Enquanto o aviso aparecer, a aba Pagamentos da proposta não mostra as cobranças nem deixa gerar cobrança nova, para não duplicar uma antiga que não foi carregada. |
 
-> **Mudança desta revisão:** 24/11/2026 — a janela **Análise de Faturamento** passou a mostrar o pagamento inteiro do pedido quando o faturado é o restante de um **Faturado com entrada**: total do pedido, entrada (forma, valor e se já foi paga) e o restante com a previsão das parcelas. Antes aparecia só o faturado, sem nada que indicasse a entrada (caso 25427, Edina). Só tela: nenhuma regra nem valor mudou.
+> **Mudança desta revisão:** 02/12/2026 — a **Fila de Conferência** passou a mostrar todas as cobranças esperando conferência, de qualquer data. Antes ela só carregava o que foi criado ou confirmado a partir do início do mês, e um faturamento autorizado num mês e não conferido até a virada sumia da Fila (caso 25427-I, autorizado em 24/11). O período continua valendo para os cards e para **Cobranças Confirmadas**. O aviso **Não é possível confirmar esta cobrança** passou a dizer qual cobrança do pedido conferir primeiro quando, com ela conferida, a soma fecha (caso 25427-J). Saiu do rodapé o texto antigo de "somente leitura". A regra da soma e a confirmação não mudaram.
+
+> **Revisão anterior:** 24/11/2026 — a janela **Análise de Faturamento** passou a mostrar o pagamento inteiro do pedido quando o faturado é o restante de um **Faturado com entrada**: total do pedido, entrada (forma, valor e se já foi paga) e o restante com a previsão das parcelas. Antes aparecia só o faturado, sem nada que indicasse a entrada (caso 25427, Edina). Só tela: nenhuma regra nem valor mudou.
 >
 > **Revisão anterior:** 23/11/2026 — **Trocar forma de pagamento** aceita boleto à vista não pago, de título único, emitido no C6 (Ideal Gráfica, E3 Brindes e Birô no C6): o boleto só cai com a confirmação do C6; sem ela, a cobrança nova é desfeita. Na Chave Pix, a cobrança nova segue conferida na troca, como no PIX.
 >
@@ -371,6 +375,8 @@ Arquivos de código de onde esta ficha saiu. O `scripts/checar-manual.mjs` lê e
 - `src/features/cobrancas/services/feriado-nacional.server.ts`
 - `src/features/cobrancas/services/cancelamento-pix.ts`
 - `src/features/cobrancas/ConferenciaFinanceiraAlertaModal.tsx`
+- `src/features/cobrancas/lib/orientacao-do-bloqueio.ts`
+- `src/features/cobrancas/lib/fila-sem-janela.ts`
 - `src/features/cobrancas/AutorizarFaturamentoModal.tsx`
 - `src/features/cobrancas/lib/revisao-faturado-com-entrada.ts`
 - `src/features/cobrancas/services/revisao-faturado-com-entrada.client.ts`

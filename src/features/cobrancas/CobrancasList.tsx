@@ -3,7 +3,7 @@
 import { cobrancaEhRetrabalho, retrabalhoConfirmadoParaLista } from "@/lib/retrabalho";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { useAppToast } from "@/components/common/AppToast";
 import { codecs } from "@/lib/url-state";
 import { useUrlFilters } from "@/hooks/useUrlFilters";
@@ -1156,14 +1156,6 @@ export function CobrancasList() {
         </div>
       ) : null}
 
-      <section className="rounded-3xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600">
-        <div className="flex items-start gap-3">
-          <CalendarDays className="mt-0.5 h-4 w-4 text-[#0f9f9a]" />
-          <p>
-            Esta tela é somente leitura. As ações continuam simuladas nesta fase.
-          </p>
-        </div>
-      </section>
     </div>
   );
 }

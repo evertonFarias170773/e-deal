@@ -8,6 +8,8 @@ import { getDataReferenciaCobranca, getEmpresaRecebedoraFixaById, FAMILIA_FATURA
 import { resolverUrlPdfBoleto } from "@/lib/boletos/pdf-url";
 import { COBRANCAS_POR_PAGINA, LIMITE_DE_COBRANCAS_NA_CARGA, leituraBateuNoLimite } from "@/features/cobrancas/lib/limite-da-carga";
 import { webhookConsultaBoletoC6 } from "@/features/cobrancas/lib/banco-boleto-biro";
+import { lerTodas, type ConsultaPaginavel } from "@/lib/supabase/ler-todas";
+import { STATUS_DA_FILA, juntarPendentesDaFila } from "@/features/cobrancas/lib/fila-sem-janela";
 
 export const PAGAMENTOS_V2_SELECT_COLUMNS = [
   "id",
@@ -176,6 +178,83 @@ async function mapComConcorrencia<T, R>(
   return resultados;
 }
 
+type FiltrosDaCarga = {
+  fetchInicio?: string;
+  fetchFim?: string;
+  idEmpresa?: number;
+  atendente?: string;
+  tipo?: string;
+};
+
+/** O mínimo do construtor de consulta que os filtros usam. */
+interface ConsultaFiltravel<Q> {
+  eq(coluna: string, valor: unknown): Q;
+  in(coluna: string, valores: readonly unknown[]): Q;
+}
+
+/**
+ * Empresa, vendedor e tipo: os filtros da tela que NÃO são o período. Saíram de
+ * `montarConsulta` em 02/12/2026 sem mudar nada, para a leitura das pendentes
+ * da Fila (sem período) usar exatamente os mesmos.
+ */
+function aplicarFiltrosSemData<Q extends ConsultaFiltravel<Q>>(query: Q, filters?: FiltrosDaCarga): Q {
+  if (filters?.idEmpresa && filters.idEmpresa > 0) {
+    query = query.eq("id_empresa", filters.idEmpresa);
+  }
+  // Filtro por vendedor: cobranças das propostas desse vendedor (dono da proposta), quem
+  // quer que tenha lançado. `vendedor_da_proposta` é coluna calculada do banco (05/11/2026).
+  if (filters?.atendente && filters.atendente !== "TODOS") {
+    query = query.eq("vendedor_da_proposta", filters.atendente);
+  }
+  if (filters?.tipo && filters.tipo !== "TODOS") {
+    if (filters.tipo === "E-CREDITO") {
+      query = query.eq("tipo_cobranca", "E-CREDITO");
+    } else if (filters.tipo === "PIX") {
+      query = query.eq("tipo_cobranca", "PIX");
+    } else if (filters.tipo === "BOLETO") {
+      query = query.eq("tipo_cobranca", "BOLETO");
+    } else if (filters.tipo === "FATURADO") {
+      // Lista canônica (cobrancas-utils). Era um literal aqui — uma das
+      // quatro definições divergentes consolidadas na Etapa 12.
+      query = query.in("tipo_cobranca", [...FAMILIA_FATURADO_TIPOS]);
+    } else if (filters.tipo === "CARTAO") {
+      query = query.in("tipo_cobranca", ["CREDIT_CARD", "CARD_PARCELADO"]);
+    }
+  }
+  return query;
+}
+
+/**
+ * Pendentes de conferência de QUALQUER data (02/12/2026, caso 25427-I): PAID ou
+ * A_VENCER com `confirmado` falso ou nulo, com os filtros da tela que não são o
+ * período. A regra fina da Fila (`isFilaPadrao`) é aplicada depois, em
+ * `juntarPendentesDaFila`. `lerTodas`: passa do teto de 1.000 sem perder linha
+ * (em 02/12/2026 eram 2).
+ *
+ * `null` na falha: a carga do período segue sem elas, como era antes.
+ */
+async function fetchPendentesDaFilaRows(filters?: FiltrosDaCarga): Promise<SupabasePagamentoV2Row[] | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  const leitura = await lerTodas<SupabasePagamentoV2Row>(
+    () =>
+      aplicarFiltrosSemData(
+        client
+          .from("pagamentos_v2")
+          .select(PAGAMENTOS_V2_SELECT)
+          .in("status", [...STATUS_DA_FILA])
+          .or("confirmado.is.null,confirmado.eq.false"),
+        filters
+      ) as unknown as ConsultaPaginavel<SupabasePagamentoV2Row>,
+    { chave: "id" }
+  );
+  if (leitura.error || !leitura.completo) {
+    console.warn("[Cobrancas][FilaSemJanela] Leitura das pendentes da Fila falhou; a Fila fica só com o período:", leitura.error?.message);
+    return null;
+  }
+  return leitura.data;
+}
+
 async function fetchPagamentosV2Rows(filters?: {
   fetchInicio?: string;
   fetchFim?: string;
@@ -208,31 +287,8 @@ async function fetchPagamentosV2Rows(filters?: {
     if (filters?.fetchFim) {
       query = query.or(`created_at.lte.${filters.fetchFim}T23:59:59,data_confirmacao.lte.${filters.fetchFim}T23:59:59`);
     }
-    if (filters?.idEmpresa && filters.idEmpresa > 0) {
-      query = query.eq("id_empresa", filters.idEmpresa);
-    }
-    // Filtro por vendedor: cobranças das propostas desse vendedor (dono da proposta), quem
-    // quer que tenha lançado. `vendedor_da_proposta` é coluna calculada do banco (05/11/2026).
-    if (filters?.atendente && filters.atendente !== "TODOS") {
-      query = query.eq("vendedor_da_proposta", filters.atendente);
-    }
-    if (filters?.tipo && filters.tipo !== "TODOS") {
-      if (filters.tipo === "E-CREDITO") {
-        query = query.eq("tipo_cobranca", "E-CREDITO");
-      } else if (filters.tipo === "PIX") {
-        query = query.eq("tipo_cobranca", "PIX");
-      } else if (filters.tipo === "BOLETO") {
-        query = query.eq("tipo_cobranca", "BOLETO");
-      } else if (filters.tipo === "FATURADO") {
-        // Lista canônica (cobrancas-utils). Era um literal aqui — uma das
-        // quatro definições divergentes consolidadas na Etapa 12.
-        query = query.in("tipo_cobranca", [...FAMILIA_FATURADO_TIPOS]);
-      } else if (filters.tipo === "CARTAO") {
-        query = query.in("tipo_cobranca", ["CREDIT_CARD", "CARD_PARCELADO"]);
-      }
-    }
 
-    return query
+    return aplicarFiltrosSemData(query, filters)
       .order("created_at", { ascending: false })
       .range(from, to);
   };
@@ -511,7 +567,14 @@ export async function getCobrancasReadOnlyData(filters?: {
   tipo?: string;
 }): Promise<CobrancasReadResult> {
   const inicioMs = Date.now();
-  const rows = await fetchPagamentosV2Rows(filters);
+  // Com período, a Fila de Conferência perderia o pendente criado antes dele
+  // (caso 25427-I, 02/12/2026): as pendentes vêm numa leitura à parte, sem
+  // período, ao mesmo tempo. Sem período a carga já traz todas.
+  const comPeriodo = Boolean(filters?.fetchInicio || filters?.fetchFim);
+  const [rows, pendentesDaFila] = await Promise.all([
+    fetchPagamentosV2Rows(filters),
+    comPeriodo ? fetchPendentesDaFilaRows(filters) : Promise.resolve(null)
+  ]);
 
   if (!rows) {
     // Sem Supabase configurado: modo mock legítimo (demo), como sempre foi.
@@ -536,7 +599,12 @@ export async function getCobrancasReadOnlyData(filters?: {
     };
   }
 
-  const mappedCobrancas = mapRowsToCobrancas(rows);
+  // Só as pendentes que estão na Fila (`isFilaPadrao`) e que o período não
+  // trouxe. Os cards não as contam: nenhuma é conferida nem pendente de
+  // autorização (ver lib/fila-sem-janela).
+  const mappedCobrancas = pendentesDaFila
+    ? juntarPendentesDaFila(mapRowsToCobrancas(rows), mapRowsToCobrancas(pendentesDaFila)).todas
+    : mapRowsToCobrancas(rows);
 
   // Quem paga cada proposta. Precisa vir de `propostas` porque `pagamentos_v2`
   // nao guarda `id_faturado` (ver fetchFaturadoPorProposta).
