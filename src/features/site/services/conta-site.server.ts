@@ -127,7 +127,43 @@ export async function pedirCodigo(service: SupabaseClient, email: string): Promi
 
 export type ClienteLigado = { id_cliente: number; nome: string; cnpj: string | null };
 
+/**
+ * E-mails das contas da EQUIPE (03/12/2026): Supabase Auth + `usuarios`. Um
+ * desses e-mails nunca liga a cliente no login do site — a conta fica sem
+ * cliente. Sem isso, quem trabalha no Vibe e tem o próprio e-mail num cadastro
+ * (ex.: o 8469) entraria no site vendo e comprando em nome daquele cliente.
+ * Lista guardada por 1 minuto; falha na leitura recusa (não liga a ninguém às cegas).
+ */
+let cacheEquipe: { ate: number; emails: Set<string> } | null = null;
+const EQUIPE_CACHE_MS = 60_000;
+
+async function emailsDaEquipe(service: SupabaseClient): Promise<Set<string>> {
+  if (cacheEquipe && cacheEquipe.ate > Date.now()) return cacheEquipe.emails;
+  const emails = new Set<string>();
+  const normal = (v: unknown) => String(v ?? "").trim().toLowerCase();
+
+  const { data: usuarios, error } = await service.from("usuarios").select("email").not("email", "is", null);
+  if (error) throw new Error(`falha ao ler os usuarios da equipe: ${error.message}`);
+  for (const u of usuarios ?? []) if (normal(u.email)) emails.add(normal(u.email));
+
+  for (let pagina = 1; ; pagina++) {
+    const { data, error: erroAuth } = await service.auth.admin.listUsers({ page: pagina, perPage: 1000 });
+    if (erroAuth) throw new Error(`falha ao ler as contas da equipe: ${erroAuth.message}`);
+    for (const u of data.users) if (normal(u.email)) emails.add(normal(u.email));
+    if (data.users.length < 1000) break;
+  }
+
+  cacheEquipe = { ate: Date.now() + EQUIPE_CACHE_MS, emails };
+  return emails;
+}
+
+export async function emailEhDaEquipe(service: SupabaseClient, email: string): Promise<boolean> {
+  return (await emailsDaEquipe(service)).has(email.trim().toLowerCase());
+}
+
 export async function idsDosClientesDoEmail(service: SupabaseClient, email: string): Promise<number[]> {
+  // E-mail de conta da equipe não liga a nenhum cliente (conta sem cliente).
+  if (await emailEhDaEquipe(service, email)) return [];
   const { data, error } = await service.rpc("site_cliente_ids_do_email", { p_email: email });
   if (error) throw new Error(`falha ao ligar o e-mail aos clientes: ${error.message}`);
   return Array.isArray(data) ? data.map(Number).filter((n) => Number.isInteger(n) && n > 0) : [];

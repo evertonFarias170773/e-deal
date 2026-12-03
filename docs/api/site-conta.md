@@ -50,6 +50,7 @@ Resposta (200):
 - A sessão vale **30 dias** e pode ser encerrada com "sair".
 - `clientes` são todos os cadastros em que o e-mail aparece: e-mail principal, de contato ou financeiro do cliente, ou e-mail de um contato **ativo** do cliente. Um mesmo e-mail pode estar em vários clientes (ex.: contador), e o login vê todos, cada um com o seu CNPJ.
 - Lista vazia é normal: a conta existe, mas ainda não há cliente com esse e-mail (o cadastro vem na etapa 2).
+- **E-mail de quem trabalha no Vibe** (conta da equipe no Supabase Auth ou em `usuarios`) nunca liga a cliente, mesmo que esteja num cadastro: o login entra como conta sem cliente (desde 03/12/2026). Ele vê só os orçamentos que ele mesmo criou pelo site.
 - Erros específicos: `CODIGO_INVALIDO` (401, com `tentativas_restantes`), `CODIGO_BLOQUEADO` (403, depois de 5 erros nem o código certo vale mais; peça outro), `CODIGO_EXPIRADO` (401, também quando não há código pedido).
 
 ## 3. Meus orçamentos
