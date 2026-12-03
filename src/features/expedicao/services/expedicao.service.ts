@@ -288,6 +288,117 @@ export async function listarPainelExpedicao(): Promise<PedidoExpedicao[]> {
     console.error("[expedicao.service] Erro ao buscar propostas:", propError);
     return [];
   }
+  return montarPedidosDoPainel(client, propostas, false);
+}
+
+/** Termo mínimo da busca no banco inteiro: com menos, uma letra solta traria a base toda. */
+export const BUSCA_MINIMA = 3;
+/** Teto de entregues que a busca traz de fora da janela (os mais recentes primeiro). */
+export const MAX_ENTREGUES_DA_BUSCA = 200;
+
+const escaparIlike = (termo: string) => termo.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+/**
+ * BUSCA SEM JANELA (03/12/2026). O painel carrega só os entregues dos últimos
+ * 30 dias; a busca com 3 caracteres ou mais procura ENTREGUE em qualquer data,
+ * como a Conferência de pagamentos. Número: pedido, cadastro ou pedido
+ * principal, exatos. Texto: razão gravada na proposta, razão ou fantasia do
+ * cadastro e código de rastreio. Transportadora não entra: "correios" traria
+ * milhares de pedidos.
+ *
+ * Os pedidos voltam montados pelo MESMO caminho do painel, então o card e as
+ * ações são os mesmos. Só leitura.
+ */
+export async function buscarEntreguesEmQualquerData(
+  termoBruto: string
+): Promise<{ pedidos: PedidoExpedicao[]; cortado: boolean }> {
+  const termo = termoBruto.trim();
+  const client = getSupabaseClient();
+  if (!client || termo.length < BUSCA_MINIMA) return { pedidos: [], cortado: false };
+
+  const base = () =>
+    client
+      .from("propostas")
+      .select("id_int")
+      .eq("is_prd_aprovado", true)
+      .eq("status_interno", "ENTREGUE")
+      .is("encerrado_teste_em", null)
+      .order("id_int", { ascending: false })
+      .limit(MAX_ENTREGUES_DA_BUSCA + 1);
+
+  const consultas: PromiseLike<{ data: { id_int: number | null }[] | null; error: PostgrestError | null }>[] = [];
+  if (/^\d+$/.test(termo)) {
+    const n = Number(termo);
+    if (Number.isSafeInteger(n) && n <= 2_147_483_647) {
+      consultas.push(base().eq("id_int", n), base().eq("id_cliente", n), base().eq("id_int_pedido_principal", n));
+    }
+  } else {
+    const padrao = `%${escaparIlike(termo)}%`;
+    consultas.push(base().ilike("cliente", padrao));
+    const [porNome, porFantasia, porRastreio] = await Promise.all([
+      client.from("clientes").select("id_cliente").ilike("nome", padrao).limit(MAX_ENTREGUES_DA_BUSCA),
+      client.from("clientes").select("id_cliente").ilike("fantasia", padrao).limit(MAX_ENTREGUES_DA_BUSCA),
+      client
+        .from("expedicoes")
+        .select("id_int")
+        .ilike("codigo_rastreamento", padrao)
+        .order("id_int", { ascending: false })
+        .limit(MAX_ENTREGUES_DA_BUSCA)
+    ]);
+    for (const r of [porNome, porFantasia, porRastreio]) {
+      if (r.error) console.warn("[expedicao.service] busca sem janela:", r.error.message);
+    }
+    const idsCliente = [
+      ...new Set([...(porNome.data ?? []), ...(porFantasia.data ?? [])].map((c) => Number(c.id_cliente)).filter((n) => n > 0))
+    ];
+    for (const lote of emLotes(idsCliente, IDS_POR_LOTE)) consultas.push(base().in("id_cliente", lote));
+    const idsRastreio = (porRastreio.data ?? []).map((e) => Number(e.id_int)).filter((n) => n > 0);
+    if (idsRastreio.length > 0) consultas.push(base().in("id_int", idsRastreio));
+  }
+
+  const respostas = await Promise.all(consultas);
+  const ids = new Set<number>();
+  for (const r of respostas) {
+    if (r.error) {
+      console.warn("[expedicao.service] busca sem janela:", r.error.message);
+      continue;
+    }
+    for (const linha of r.data ?? []) {
+      const id = Number(linha.id_int);
+      if (Number.isFinite(id)) ids.add(id);
+    }
+  }
+  const ordenados = [...ids].sort((a, b) => b - a);
+  const cortado = ordenados.length > MAX_ENTREGUES_DA_BUSCA;
+  const escolhidos = ordenados.slice(0, MAX_ENTREGUES_DA_BUSCA);
+  if (escolhidos.length === 0) return { pedidos: [], cortado: false };
+
+  const linhas = await porLotes(escolhidos, (lote) =>
+    client
+      .from("propostas")
+      .select(COLUNAS_PROPOSTA_PAINEL)
+      .eq("is_prd_aprovado", true)
+      .eq("status_interno", "ENTREGUE")
+      .is("encerrado_teste_em", null)
+      .in("id_int", lote)
+  );
+  if (linhas.error) {
+    console.error("[expedicao.service] busca sem janela:", linhas.error);
+    return { pedidos: [], cortado: false };
+  }
+  const propostas = (linhas.data as unknown as PropostaPainelRow[]).sort((a, b) => Number(b.id_int) - Number(a.id_int));
+  return { pedidos: await montarPedidosDoPainel(client, propostas, true), cortado };
+}
+
+/**
+ * Monta os cards a partir das propostas. `semJanela` = busca: o entregue de
+ * mais de 30 dias fica (no painel ele sai). Nada mais muda entre os dois.
+ */
+async function montarPedidosDoPainel(
+  client: ClientePainel,
+  propostas: PropostaPainelRow[],
+  semJanela: boolean
+): Promise<PedidoExpedicao[]> {
   if (propostas.length === 0) return [];
 
   const ids = propostas.map((p) => Number(p.id_int));
@@ -684,7 +795,7 @@ export async function listarPainelExpedicao(): Promise<PedidoExpedicao[]> {
     if (etapa === "ENTREGUE" && exp?.dataEntrega) {
       const dataEntregueDia = diaSaoPaulo(exp.dataEntrega);
       const diasDesdeEntrega = diffDias(dataEntregueDia, hoje);
-      if (diasDesdeEntrega > DIAS_ENTREGUE_VISIVEL) continue;
+      if (diasDesdeEntrega > DIAS_ENTREGUE_VISIVEL && !semJanela) continue;
       /**
        * O RECORTE DO CARD, decidido AQUI e não na tela.
        *

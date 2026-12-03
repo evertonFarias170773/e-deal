@@ -1,7 +1,7 @@
 "use client";
 
 import { CONTORNO_RETRABALHO, SeloRetrabalho } from "@/components/common/SeloRetrabalho";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -34,7 +34,7 @@ import { formatCurrency } from "@/lib/formatters/currency";
 import { codecs } from "@/lib/url-state";
 import { useUrlFilters } from "@/hooks/useUrlFilters";
 import { useDebouncedInput } from "@/hooks/useDebouncedValue";
-import { listarPainelExpedicao } from "./services/expedicao.service";
+import { BUSCA_MINIMA, buscarEntreguesEmQualquerData, listarPainelExpedicao } from "./services/expedicao.service";
 import { encerrarTeste } from "@/features/pedidos/services/encerrar-teste.client";
 import { marcarPronto, marcarEntregue, confirmarColeta } from "./services/expedicao-acoes.service";
 import { marcarPrepostagemCancelada } from "./services/correios.client";
@@ -197,13 +197,29 @@ export function ExpedicaoPage() {
   const { showToast } = useAppToast();
   const router = useRouter();
   const [pedidos, setPedidos] = useState<PedidoExpedicao[]>([]);
+  /**
+   * BUSCA SEM JANELA (03/12/2026): entregues de qualquer data que casam com a
+   * busca de 3+ caracteres (`buscarEntreguesEmQualquerData`). Entram só na lista
+   * e nas ações; os cards do funil continuam contando `pedidos`.
+   */
+  const [busca, setBusca] = useState<{ termo: string; pedidos: PedidoExpedicao[]; cortado: boolean }>({
+    termo: "",
+    pedidos: [],
+    cortado: false
+  });
+  const [versaoBusca, setVersaoBusca] = useState(0);
+  const todos = useMemo(() => {
+    if (busca.pedidos.length === 0) return pedidos;
+    const noPainel = new Set(pedidos.map((p) => p.idInt));
+    return [...pedidos, ...busca.pedidos.filter((p) => !noPainel.has(p.idInt))];
+  }, [pedidos, busca.pedidos]);
   // Fase 5: pedidos vinculados (Complemento / Acompanhar), leitura a parte.
-  const vinculosPorPedido = useVinculosDoPainel(pedidos);
+  const vinculosPorPedido = useVinculosDoPainel(todos);
   // Instrucoes de entrega (`propostas.obs_entrega`): leitura a parte, so dos
   // pedidos carregados. Falhou ou nao ha texto: mapa vazio e nada aparece.
-  const instrucoesPorPedido = useInstrucoesDeEntrega(pedidos);
+  const instrucoesPorPedido = useInstrucoesDeEntrega(todos);
   // Link dos documentos dos pedidos da Integração Lisiton (30/11/2026): leitura à parte.
-  const documentosPorPedido = useDocumentosLisiton(pedidos);
+  const documentosPorPedido = useDocumentosLisiton(todos);
   // "Soltar do grupo" (Acompanhar): so expedicao.admin.
   const [soltarAlvo, setSoltarAlvo] = useState<{ idInt: number; grupo: GrupoVinculado } | null>(null);
   const podeSoltarDoGrupo = Boolean(user?.isSuperAdmin || user?.isAdmin || hasPermissao(user, "expedicao.admin"));
@@ -251,8 +267,8 @@ export function ExpedicaoPage() {
   const [corrigirFreteId, setCorrigirFreteId] = useState<number | null>(null);
   const [azulAwbId, setAzulAwbId] = useState<number | null>(null);
   const pedidoCorrigirFrete = useMemo(
-    () => (corrigirFreteId === null ? null : (pedidos.find((p) => p.idInt === corrigirFreteId) ?? null)),
-    [corrigirFreteId, pedidos]
+    () => (corrigirFreteId === null ? null : (todos.find((p) => p.idInt === corrigirFreteId) ?? null)),
+    [corrigirFreteId, todos]
   );
 
   /**
@@ -800,6 +816,8 @@ export function ExpedicaoPage() {
     const data = await listarPainelExpedicao();
     setPedidos(data);
     setIsLoaded(true);
+    // A ação pode ter sido num entregue que veio da busca: relê também.
+    setVersaoBusca((v) => v + 1);
   }
 
   useEffect(() => {
@@ -807,6 +825,26 @@ export function ExpedicaoPage() {
       await recarregar();
     })();
   }, []);
+
+  /**
+   * Com 3 caracteres ou mais a janela de datas cai, como na Conferência de
+   * pagamentos. Lê `filters.q` (o valor que já esperou a pausa), não `search`:
+   * a consulta não sai a cada tecla.
+   */
+  const termoBusca = filters.q.trim();
+  const buscaAtiva = termoBusca.length >= BUSCA_MINIMA;
+  // Resposta guardada com o termo dela: termo diferente do atual = ainda procurando.
+  const buscaCarregando = buscaAtiva && busca.termo !== termoBusca;
+  useEffect(() => {
+    if (!buscaAtiva) return;
+    let ativo = true;
+    void buscarEntreguesEmQualquerData(termoBusca).then((r) => {
+      if (ativo) setBusca({ termo: termoBusca, pedidos: r.pedidos, cortado: r.cortado });
+    });
+    return () => {
+      ativo = false;
+    };
+  }, [buscaAtiva, termoBusca, versaoBusca]);
 
   // ---- contagens (sobre o conjunto todo, não o filtrado: cards são atalhos) ----
   const porEtapa = useMemo(() => {
@@ -833,26 +871,30 @@ export function ExpedicaoPage() {
    * precisa saber quantos registros apareceriam SE fosse clicado, e o alerta
    * ativo não pode zerar a contagem dos outros três.
    */
-  const filtrados = useMemo(() => {
+  const filtrarPorEtapa = useCallback((etapaFiltro: string) => {
     const q = search.trim().toLowerCase();
-    return pedidos.filter((p) => {
-      if (filters.etapa === "ATIVOS" && p.etapa === "ENTREGUE") return false;
+    // Busca de 3+ caracteres: a janela de datas cai (ver `buscaAtiva`). Usa o
+    // `search` imediato para não piscar o recorte de 7 dias enquanto digita.
+    const semJanela = q.length >= BUSCA_MINIMA;
+    // Sem busca, a lista é a de sempre: os entregues da última busca não entram.
+    return (semJanela ? todos : pedidos).filter((p) => {
+      if (etapaFiltro === "ATIVOS" && p.etapa === "ENTREGUE") return false;
       // `DIA` e o unico filtro de card que NAO recorta etapa: ele recorta
       // promessa, e por isso atravessa o funil inteiro. Os demais continuam
       // casando 1 para 1 com `p.etapa`.
-      if (filters.etapa === ETAPA_DIA && !ehExpedicaoDoDia(p)) return false;
-      if (filters.etapa === ETAPA_PROXIMOS && !ehProximosDias(p)) return false;
+      if (etapaFiltro === ETAPA_DIA && !ehExpedicaoDoDia(p)) return false;
+      if (etapaFiltro === ETAPA_PROXIMOS && !ehProximosDias(p)) return false;
       // ENTREGUE tambem nao casa 1 para 1 com a etapa: o cartao conta os dos
       // ultimos 7 dias, e o clique tem de abrir exatamente esse conjunto. Sem
       // esta linha a lista mostraria os 30 dias de exibicao e desmentiria o
-      // numero que foi clicado.
-      if (filters.etapa === "ENTREGUE" && !ehEntregueNoCard(p)) return false;
+      // numero que foi clicado. Com busca, vale qualquer data (03/12/2026).
+      if (etapaFiltro === "ENTREGUE" && !semJanela && !ehEntregueNoCard(p)) return false;
       if (
-        filters.etapa !== "ATIVOS" &&
-        filters.etapa !== "TODAS" &&
-        filters.etapa !== ETAPA_DIA &&
-        filters.etapa !== ETAPA_PROXIMOS &&
-        p.etapa !== filters.etapa
+        etapaFiltro !== "ATIVOS" &&
+        etapaFiltro !== "TODAS" &&
+        etapaFiltro !== ETAPA_DIA &&
+        etapaFiltro !== ETAPA_PROXIMOS &&
+        p.etapa !== etapaFiltro
       )
         return false;
 
@@ -917,7 +959,13 @@ export function ExpedicaoPage() {
         p.complementos.some((c) => String(c.idInt).includes(q))
       );
     });
-  }, [pedidos, filters.etapa, filtroCategoria, filters.emp, filters.vinculo, search]);
+  }, [todos, pedidos, filtroCategoria, filters.emp, filters.vinculo, search]);
+  const filtrados = useMemo(() => filtrarPorEtapa(filters.etapa), [filtrarPorEtapa, filters.etapa]);
+  /** Entregues achados pela busca quando o card aberto é outro: o aviso oferece ir até eles. */
+  const entreguesForaDoCard = useMemo(
+    () => (!buscaAtiva || filters.etapa === "ENTREGUE" || filters.etapa === "TODAS" ? 0 : filtrarPorEtapa("ENTREGUE").length),
+    [buscaAtiva, filters.etapa, filtrarPorEtapa]
+  );
 
   /**
    * Número de cada chip = tamanho exato da lista que clicar nele produz. Sai da
@@ -1191,6 +1239,30 @@ export function ExpedicaoPage() {
         {avisoFiltro && (
           <p className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
             {avisoFiltro}
+          </p>
+        )}
+
+        {/* O período sai de cena na busca: quem digitou precisa saber, como na
+            Conferência de pagamentos. */}
+        {buscaAtiva && (
+          <p className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
+            <Search className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              {buscaCarregando
+                ? "Procurando entregues em todas as datas…"
+                : `Busca em todas as datas: entregues de qualquer período entram no card Entregues.${
+                    busca.cortado ? ` Mostrando os ${busca.pedidos.length} mais recentes; refine a busca para ver outros.` : ""
+                  }`}
+            </span>
+            {entreguesForaDoCard > 0 && (
+              <button
+                type="button"
+                onClick={() => selecionarEtapa("ENTREGUE")}
+                className="rounded-full border border-sky-300 bg-white px-3 py-1 font-bold text-sky-900 hover:bg-sky-100 dark:border-sky-800 dark:bg-slate-900 dark:text-sky-200"
+              >
+                Ver {entreguesForaDoCard} entregue{entreguesForaDoCard === 1 ? "" : "s"}
+              </button>
+            )}
           </p>
         )}
       </section>
@@ -1671,7 +1743,7 @@ export function ExpedicaoPage() {
       {azulAwbId !== null && (
         <AzulAwbModal
           idInt={azulAwbId}
-          clienteExibicao={pedidos.find((x) => x.idInt === azulAwbId)?.clienteExibicao ?? ""}
+          clienteExibicao={todos.find((x) => x.idInt === azulAwbId)?.clienteExibicao ?? ""}
           onClose={() => setAzulAwbId(null)}
           onDone={(awb, ambiente) => {
             const id = azulAwbId;
