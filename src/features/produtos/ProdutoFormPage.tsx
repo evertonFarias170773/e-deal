@@ -36,6 +36,7 @@ import {
   saveProdutoVariacoes,
   type VariacaoGlobalJoin
 } from "@/features/produtos/services/produto-variacoes.service";
+import { ajustarAoMultiplo, alternarAtivaNoProduto, alternarTrazerSelecionado } from "@/features/produtos/lib/opcoes-do-produto";
 import {
   CAMPOS_BOLETIM,
   checklistPadraoDoProduto,
@@ -660,19 +661,22 @@ export function ProdutoFormPage({ mode, produto, duplicarDe, regrasDoSite }: Pro
   function alternarOpcaoNoProduto(index: number, idOpcao: string, ativa: boolean) {
     updateField(
       "variacoes",
-      form.variacoes.map((variacao, atual) => {
-        if (atual !== index) return variacao;
-        const desligadas = new Set(variacao.opcoesDesligadas ?? []);
-        if (ativa) desligadas.delete(idOpcao);
-        else desligadas.add(idOpcao);
-        return { ...variacao, opcoesDesligadas: [...desligadas] };
-      })
+      form.variacoes.map((variacao, atual) => (atual === index ? alternarAtivaNoProduto(variacao, idOpcao, ativa) : variacao))
+    );
+  }
+
+  /** Caixa "Trazer selecionado": ja vem escolhida no site e ao adicionar o produto no orcamento. Grava ao salvar. */
+  function alternarOpcaoPadrao(index: number, idOpcao: string, marcar: boolean) {
+    updateField(
+      "variacoes",
+      form.variacoes.map((variacao, atual) => (atual === index ? alternarTrazerSelecionado(variacao, idOpcao, marcar) : variacao))
     );
   }
 
   function updateVariacao(index: number, field: "is_obrigatorio" | "is_multiplo", value: boolean) {
+    // Sem Multipla escolha, "Trazer selecionado" fica com uma so (a primeira).
     const variacoes = form.variacoes.map((variacao, currentIndex) =>
-      currentIndex === index ? { ...variacao, [field]: value } : variacao
+      currentIndex === index ? ajustarAoMultiplo({ ...variacao, [field]: value }) : variacao
     );
     updateField("variacoes", variacoes);
   }
@@ -876,7 +880,8 @@ export function ProdutoFormPage({ mode, produto, duplicarDe, regrasDoSite }: Pro
         id_variacao: v.id_variacao,
         is_obrigatorio: v.is_obrigatorio,
         is_multiplo: v.is_multiplo,
-        opcoes_desligadas: (v.opcoesDesligadas ?? []).map(Number)
+        opcoes_desligadas: (v.opcoesDesligadas ?? []).map(Number),
+        opcoes_padrao: (v.opcoesPadrao ?? []).map(Number)
       }));
 
       const boletimResult = await saveProdutoBoletimCampos(targetIdProduto, form.boletimCampos);
@@ -1406,6 +1411,7 @@ export function ProdutoFormPage({ mode, produto, duplicarDe, regrasDoSite }: Pro
                 <VariationOptionsList
                   variacao={variacao}
                   onAlternar={(idOpcao, ativa) => alternarOpcaoNoProduto(index, idOpcao, ativa)}
+                  onAlternarPadrao={(idOpcao, marcar) => alternarOpcaoPadrao(index, idOpcao, marcar)}
                 />
               ) : null}
             </div>
@@ -1556,13 +1562,16 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
 
 function VariationOptionsList({
   variacao,
-  onAlternar
+  onAlternar,
+  onAlternarPadrao
 }: {
   variacao: ProdutoVariacaoDetalhada;
   onAlternar: (idOpcao: string, ativa: boolean) => void;
+  onAlternarPadrao: (idOpcao: string, marcar: boolean) => void;
 }) {
   const hexRegex = /^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$/;
   const desligadas = new Set(variacao.opcoesDesligadas ?? []);
+  const padrao = new Set(variacao.opcoesPadrao ?? []);
 
   return (
     <div className="mt-4 rounded-3xl border border-[#d7e5e8] bg-white p-4" data-opcoes-do-grupo={variacao.id_variacao}>
@@ -1571,7 +1580,10 @@ function VariationOptionsList({
         Opções de {variacao.variacao.nome}
       </div>
       <p className="mb-3 text-xs text-slate-500">
-        Desmarcada, a opção some deste produto no orçamento e no site. O grupo e os outros produtos não mudam. Vale ao salvar.
+        Desmarcada, a opção some deste produto no orçamento e no site. O grupo e os outros produtos não mudam.
+        {" "}
+        Trazer selecionado: já vem escolhida no site e ao adicionar o produto no orçamento
+        {variacao.is_multiplo ? "." : " (uma só neste grupo: marcar outra troca)."} Vale ao salvar.
       </p>
       <div className="grid gap-2 md:grid-cols-2">
         {variacao.tipos.map((tipo) => {
@@ -1582,16 +1594,32 @@ function VariationOptionsList({
               key={tipo.id}
               className={`flex items-center justify-between gap-3 rounded-2xl p-3 text-sm ${ativa ? "bg-slate-50 text-slate-700" : "bg-white text-slate-400 ring-1 ring-slate-200"}`}
             >
-              <label className="flex shrink-0 cursor-pointer items-center gap-2 text-xs font-semibold text-slate-600">
-                <input
-                  type="checkbox"
-                  checked={ativa}
-                  onChange={(evento) => onAlternar(tipo.id, evento.target.checked)}
-                  aria-label={`${tipo.variacao}: ativa neste produto`}
-                  className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
-                />
-                <span className="sr-only sm:not-sr-only">Ativa neste produto</span>
-              </label>
+              <div className="flex shrink-0 flex-col gap-1.5">
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-600">
+                  <input
+                    type="checkbox"
+                    checked={ativa}
+                    onChange={(evento) => onAlternar(tipo.id, evento.target.checked)}
+                    aria-label={`${tipo.variacao}: ativa neste produto`}
+                    className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                  />
+                  <span className="sr-only sm:not-sr-only">Ativa neste produto</span>
+                </label>
+                <label
+                  className={`flex items-center gap-2 text-xs font-semibold ${ativa ? "cursor-pointer text-slate-600" : "cursor-not-allowed text-slate-300"}`}
+                  title={ativa ? undefined : "Só opção ativa neste produto pode vir selecionada."}
+                >
+                  <input
+                    type="checkbox"
+                    checked={ativa && padrao.has(tipo.id)}
+                    disabled={!ativa}
+                    onChange={(evento) => onAlternarPadrao(tipo.id, evento.target.checked)}
+                    aria-label={`${tipo.variacao}: trazer selecionado`}
+                    className="h-4 w-4 rounded border-slate-300 text-[#0b2f4a] focus:ring-teal-500 disabled:opacity-40"
+                  />
+                  <span className="sr-only sm:not-sr-only">Trazer selecionado</span>
+                </label>
+              </div>
               <div className="min-w-0 flex-1">
                 <p className={`font-semibold ${ativa ? "text-slate-950" : "text-slate-400 line-through"}`}>{tipo.variacao}</p>
                 <p className="mt-1 text-xs text-slate-500">

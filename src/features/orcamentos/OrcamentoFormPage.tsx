@@ -3378,7 +3378,8 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
         ...produto,
         variacoes: vinculos
       };
-      const item = createItemFromProduto(enrichedProduto, initialQty, bonusPercent, false, precoFixoBase);
+      // "Trazer selecionado" do cadastro: as opcoes marcadas ja vem escolhidas no item novo.
+      const item = createItemFromProduto(enrichedProduto, initialQty, bonusPercent, false, precoFixoBase, { trazerSelecionadas: true });
       updateField("itens", [...form.itens, item]);
       setOpenItemIds((current) => ({ ...current, [item.id]: true }));
       setItemNovoParaFocar(item.id);

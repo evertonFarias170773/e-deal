@@ -43,6 +43,11 @@ export type ProdutoVariacaoDetalhada = ProdutoVariacaoVinculo & {
    * ids de `tipos_variacoes` em texto, como `TipoVariacao.id`). Vazia ou ausente = todas.
    */
   opcoesDesligadas?: string[];
+  /**
+   * "Trazer selecionado" (`produto_variacoes.opcoes_padrao`): opcoes que ja vem escolhidas
+   * ao adicionar o produto no orcamento e no site. So opcao ativa neste produto.
+   */
+  opcoesPadrao?: string[];
 };
 
 export type Produto = {

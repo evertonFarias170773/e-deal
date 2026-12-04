@@ -1,6 +1,6 @@
 # Produtos: catálogo e cadastro de produto
 
-> **Última revisão:** 02/12/2026 (em **Ver opções** de cada variação, a caixa **Ativa neste produto** escolhe quais opções do grupo o produto oferece no orçamento e no site; cada foto do site pode ser vinculada a uma opção das variações, pelo lápis da foto; a pergunta 3 da aba **Site** passou a ser **Vende com acessórios fixos?**: com **Sim**, as opções marcadas já vêm no produto, e grupo sem **Múltipla escolha** aceita uma só). 01/12/2026 (a tela **Categorias do site** passou a se chamar **Categorias**; uma lista só de categorias: a do cadastro é a do site, e a aba **Site** só a mostra; **Variáveis que mudam o preço** usa as opções do produto; a lista e a busca mostram todos os produtos; campo **Nome na nota fiscal** na seção **Dados fiscais**; vazio, ele mostra em cinza o nome do produto)
+> **Última revisão:** 04/12/2026 (em **Ver opções**, a caixa **Trazer selecionado** faz a opção já vir escolhida no site e ao adicionar o produto num orçamento). 02/12/2026 (em **Ver opções** de cada variação, a caixa **Ativa neste produto** escolhe quais opções do grupo o produto oferece no orçamento e no site; cada foto do site pode ser vinculada a uma opção das variações, pelo lápis da foto; a pergunta 3 da aba **Site** passou a ser **Vende com acessórios fixos?**: com **Sim**, as opções marcadas já vêm no produto, e grupo sem **Múltipla escolha** aceita uma só). 01/12/2026 (a tela **Categorias do site** passou a se chamar **Categorias**; uma lista só de categorias: a do cadastro é a do site, e a aba **Site** só a mostra; **Variáveis que mudam o preço** usa as opções do produto; a lista e a busca mostram todos os produtos; campo **Nome na nota fiscal** na seção **Dados fiscais**; vazio, ele mostra em cinza o nome do produto)
 > **Caminho no menu:** Produtos → Catálogo
 > **Endereço:** `/produtos` (lista), `/produtos/<número>` (ficha), `/produtos/<número>/editar` (edição), `/produtos/novo` (novo)
 
@@ -40,6 +40,7 @@
 | **Confirmar vínculo** | Janela **Adicionar variação existente** | Vincula a variação; grava ao salvar o produto |
 | **Remover vínculo** | Edição, **Ações** da variação | Tira a variação deste produto; grava ao salvar |
 | **Ativa neste produto** | Edição, **Ações** → **Ver opções**, em cada opção | Desmarcada, a opção some deste produto no orçamento, na aba **Site** e no site; o grupo e os outros produtos não mudam; grava ao salvar |
+| **Trazer selecionado** | Edição, **Ações** → **Ver opções**, em cada opção ativa | A opção já vem escolhida no site e ao adicionar o produto num orçamento; sem **Múltipla escolha**, uma só (marcar outra troca); grava ao salvar |
 | **Salvar alteracoes** / **Salvar produto** | Topo e rodapé do formulário | Grava o produto (edição / novo) |
 | **Cancelar** | Rodapé do formulário | Sai sem gravar o que estiver pendente no formulário |
 | **Cadastro** / **Site** | Topo da edição | Troca de aba sem perder o que foi digitado |
@@ -173,6 +174,7 @@ Com **Não** na pergunta 3, o site mostra as variações da aba **Cadastro**, co
 - **Nome real** é o nome do produto no Vibe, na proposta e na produção; **Nome na nota fiscal** só aparece na NF-e e na NFS-e.
 - **Remover vínculo** tira a variação só deste produto; ela continua no banco de variações.
 - **Ativa neste produto**: todas as opções começam marcadas, e uma opção nova no grupo já nasce marcada. Desmarcada, a opção some deste produto no orçamento, na aba **Site**, no site e na cotação de frete do site. Grupo obrigatório precisa de ao menos uma opção ativa: o **Salvar alteracoes** recusa. Orçamento já gravado não muda: o item reaberto continua mostrando a opção que tinha, e ela só sai se alguém trocar.
+- **Trazer selecionado**: começa desmarcada. Só opção ativa neste produto pode ser marcada; desmarcar **Ativa neste produto** tira a marca. Em grupo sem **Múltipla escolha**, fica uma só, e desligar **Múltipla escolha** deixa só a primeira marcada. Vale ao adicionar o produto num orçamento; item já gravado não muda. **Duplicar produto** leva a marca.
 - **Salvar site** grava só a aba **Site**; **Salvar alteracoes** grava só a aba **Cadastro**.
 - **Fotos** (aba **Cadastro**) são as do Vibe e do Maestro; **Fotos do site** são outras e só aparecem no site.
 - **Preço no site** não muda o preço do orçamento.

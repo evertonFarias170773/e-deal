@@ -501,14 +501,37 @@ export function propostaDispensaArte(
   return ativos.length > 0 && ativos.every(isItemPrateleira);
 }
 
+/**
+ * "Trazer selecionado" (04/12/2026): as opcoes que o cadastro do produto marca para ja
+ * virem escolhidas. So as que o produto oferece (ativas e nao desligadas nele); sem
+ * Multipla escolha, uma por grupo. Vale so ao adicionar o item: item gravado nao muda.
+ */
+export function escolhasTrazidasSelecionadas(produto: Pick<Produto, "id_produto" | "variacoes">): PropostaVariacaoEscolhida[] {
+  return (produto.variacoes ?? []).flatMap((vinculo) => {
+    const marcadas = new Set(vinculo.opcoesPadrao ?? []);
+    const tipos = vinculo.tipos.filter((tipo) => marcadas.has(tipo.id));
+    return (vinculo.is_multiplo ? tipos : tipos.slice(0, 1)).map((tipo) => ({
+      id: `pv_sel_${produto.id_produto}_${vinculo.id_variacao}_${tipo.id}_padrao`,
+      id_variacao: vinculo.id_variacao,
+      variacao: vinculo.variacao,
+      tipo
+    }));
+  });
+}
+
 export function createItemFromProduto(
-  produto: Produto, 
-  quantidade = 1000, 
-  bonusPercent = 0, 
+  produto: Produto,
+  quantidade = 1000,
+  bonusPercent = 0,
   autoSelectVariations = true,
-  precoFixoBase?: number
+  precoFixoBase?: number,
+  { trazerSelecionadas = false }: { trazerSelecionadas?: boolean } = {}
 ): PropostaItem {
-  const variacoesEscolhidas = autoSelectVariations ? firstVariationChoices(produto) : [];
+  const variacoesEscolhidas = autoSelectVariations
+    ? firstVariationChoices(produto)
+    : trazerSelecionadas
+      ? escolhasTrazidasSelecionadas(produto)
+      : [];
   
   const precoBaseReal = precoFixoBase !== undefined ? precoFixoBase : produto.valorUnt;
 

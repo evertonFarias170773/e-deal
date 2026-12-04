@@ -34,6 +34,7 @@ interface DBProdutoVariacaoRow {
   is_obrigatorio: boolean | null;
   is_multiplo: boolean | null;
   opcoes_desligadas: (number | string)[] | null;
+  opcoes_padrao: (number | string)[] | null;
 }
 
 // --- Funções Auxiliares ---
@@ -491,6 +492,23 @@ export async function inativarTipoVariacao(id: string | number): Promise<Service
 // 3. CAMADA: Vínculos de Produtos (public.produto_variacoes)
 // ==========================================
 
+type LinhaVinculo = {
+  id: number;
+  id_produto: number;
+  id_variacao: number;
+  nome: string | null;
+  is_obrigatorio: boolean | null;
+  is_multiplo: boolean | null;
+  opcoes_desligadas: (number | string)[] | null;
+  opcoes_padrao?: (number | string)[] | null;
+  variacoes: unknown;
+};
+
+/** Erro de coluna `opcoes_padrao` inexistente (banco antes da migration 20261204a). */
+function semColunaPadrao(error: { message?: string; code?: string }): boolean {
+  return (error.code === "42703" || error.code === "PGRST204") && (error.message ?? "").includes("opcoes_padrao");
+}
+
 /** As opcoes que o produto oferece: tira as desligadas neste produto. */
 export function opcoesAtivasNoProduto(vinculo: ProdutoVariacaoDetalhada): TipoVariacao[] {
   const desligadas = new Set(vinculo.opcoesDesligadas ?? []);
@@ -511,9 +529,9 @@ export async function listProdutoVariacaoVinculos(
     return [];
   }
 
-  const { data, error } = await client
+  const consultar = (comPadrao: boolean) => client
     .from("produto_variacoes")
-    .select(`
+    .select<string, LinhaVinculo>(`
       id,
       id_produto,
       id_variacao,
@@ -521,6 +539,7 @@ export async function listProdutoVariacaoVinculos(
       is_obrigatorio,
       is_multiplo,
       opcoes_desligadas,
+      ${comPadrao ? "opcoes_padrao," : ""}
       variacoes (
         id_variacao,
         nome,
@@ -538,6 +557,11 @@ export async function listProdutoVariacaoVinculos(
       )
     `)
     .eq("id_produto", id_produto);
+
+  // Sem a coluna `opcoes_padrao` (migration 20261204a ainda nao aplicada), le sem ela:
+  // nada vem selecionado, e o orcamento continua com as variacoes.
+  let { data, error } = await consultar(true);
+  if (error && semColunaPadrao(error)) ({ data, error } = await consultar(false));
 
   if (error) {
     console.error("[ProdutoVariacoesService][listProdutoVariacaoVinculos] Failed:", error);
@@ -586,9 +610,15 @@ export async function listProdutoVariacaoVinculos(
         is_ativo: groupActive
       },
       tipos,
-      opcoesDesligadas: ((row.opcoes_desligadas ?? []) as (number | string)[]).map(String)
+      opcoesDesligadas: ((row.opcoes_desligadas ?? []) as (number | string)[]).map(String),
+      opcoesPadrao: ((row.opcoes_padrao ?? []) as (number | string)[]).map(String)
     };
-    results.push(soAtivasNoProduto ? { ...vinculo, tipos: opcoesAtivasNoProduto(vinculo) } : vinculo);
+    if (soAtivasNoProduto) {
+      const ativas = opcoesAtivasNoProduto(vinculo);
+      results.push({ ...vinculo, tipos: ativas, opcoesPadrao: (vinculo.opcoesPadrao ?? []).filter((id) => ativas.some((t) => t.id === id)) });
+    } else {
+      results.push(vinculo);
+    }
   }
 
   return results;
@@ -602,6 +632,8 @@ export async function saveProdutoVariacoes(
     is_multiplo: boolean;
     /** Ausente = nao mexe (a aba Site grava so as regras). */
     opcoes_desligadas?: number[];
+    /** "Trazer selecionado". Ausente = nao mexe. */
+    opcoes_padrao?: number[];
   }[]
 ): Promise<ServiceResult<null>> {
   const client = getSupabaseClient();
@@ -611,10 +643,14 @@ export async function saveProdutoVariacoes(
 
   try {
     // 1. Buscar vínculos atuais no banco
-    const { data: dbVinculos, error: selectErr } = await client
-      .from("produto_variacoes")
-      .select("id, id_variacao, is_obrigatorio, is_multiplo, opcoes_desligadas")
-      .eq("id_produto", id_produto);
+    const lerAtuais = (comPadrao: boolean) =>
+      client
+        .from("produto_variacoes")
+        .select<string, DBProdutoVariacaoRow>(`id, id_variacao, is_obrigatorio, is_multiplo, opcoes_desligadas${comPadrao ? ", opcoes_padrao" : ""}`)
+        .eq("id_produto", id_produto);
+    let { data: dbVinculos, error: selectErr } = await lerAtuais(true);
+    // Banco sem a coluna: so nao grava "Trazer selecionado" (sem marca na tela, nada e enviado).
+    if (selectErr && semColunaPadrao(selectErr)) ({ data: dbVinculos, error: selectErr } = await lerAtuais(false));
 
     if (selectErr) {
       return { success: false, message: "Erro ao consultar vínculos de variações atuais: " + selectErr.message };
@@ -622,36 +658,40 @@ export async function saveProdutoVariacoes(
 
     const listaOrdenada = (lista: readonly (number | string)[]) => [...new Set(lista.map(Number))].sort((a, b) => a - b);
     const mesmaLista = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((valor, i) => valor === b[i]);
+    // Listas de opcoes do vinculo: so vao ao banco quando a tela as manda e mudaram.
+    const LISTAS = ["opcoes_desligadas", "opcoes_padrao"] as const;
+    type Listas = Partial<Record<(typeof LISTAS)[number], number[]>>;
 
-    const currentMap = new Map<number, { id: number; is_obrigatorio: boolean; is_multiplo: boolean; opcoes_desligadas: number[] }>();
+    const currentMap = new Map<number, { id: number; is_obrigatorio: boolean; is_multiplo: boolean } & Required<Listas>>();
     const rows = (dbVinculos ?? []) as unknown as DBProdutoVariacaoRow[];
     rows.forEach((row) => {
       currentMap.set(Number(row.id_variacao), {
         id: Number(row.id),
         is_obrigatorio: Boolean(row.is_obrigatorio),
         is_multiplo: Boolean(row.is_multiplo),
-        opcoes_desligadas: listaOrdenada(row.opcoes_desligadas ?? [])
+        opcoes_desligadas: listaOrdenada(row.opcoes_desligadas ?? []),
+        opcoes_padrao: listaOrdenada(row.opcoes_padrao ?? [])
       });
     });
 
-    const targetMap = new Map<number, { is_obrigatorio: boolean; is_multiplo: boolean; opcoes_desligadas?: number[] }>();
+    const targetMap = new Map<number, { is_obrigatorio: boolean; is_multiplo: boolean } & Listas>();
     vinculos.forEach((item) => {
       targetMap.set(Number(item.id_variacao), {
         is_obrigatorio: Boolean(item.is_obrigatorio),
         is_multiplo: Boolean(item.is_multiplo),
-        opcoes_desligadas: item.opcoes_desligadas ? listaOrdenada(item.opcoes_desligadas) : undefined
+        opcoes_desligadas: item.opcoes_desligadas ? listaOrdenada(item.opcoes_desligadas) : undefined,
+        opcoes_padrao: item.opcoes_padrao ? listaOrdenada(item.opcoes_padrao) : undefined
       });
     });
 
-    const inserts: {
+    const inserts: ({
       id_produto: number;
       id_variacao: number;
       nome: string;
       is_obrigatorio: boolean;
       is_multiplo: boolean;
-      opcoes_desligadas?: number[];
-    }[] = [];
-    const updates: { id: number; is_obrigatorio: boolean; is_multiplo: boolean; opcoes_desligadas?: number[] }[] = [];
+    } & Listas)[] = [];
+    const updates: ({ id: number; is_obrigatorio: boolean; is_multiplo: boolean } & Listas)[] = [];
     const deletes: number[] = [];
 
     // 2. Identificar exclusões (estão no banco mas não na lista enviada)
@@ -682,17 +722,22 @@ export async function saveProdutoVariacoes(
           nome: varObj.nome || `Variação ${idVar}`,
           is_obrigatorio: targetVal.is_obrigatorio,
           is_multiplo: targetVal.is_multiplo,
-          ...(targetVal.opcoes_desligadas?.length ? { opcoes_desligadas: targetVal.opcoes_desligadas } : {})
+          ...Object.fromEntries(LISTAS.flatMap((campo) => (targetVal[campo]?.length ? [[campo, targetVal[campo]]] : [])))
         });
       } else {
-        // Vínculo existente: verificar se as flags ou as opções desligadas mudaram
-        const mudouOpcoes = targetVal.opcoes_desligadas !== undefined && !mesmaLista(targetVal.opcoes_desligadas, current.opcoes_desligadas);
-        if (current.is_obrigatorio !== targetVal.is_obrigatorio || current.is_multiplo !== targetVal.is_multiplo || mudouOpcoes) {
+        // Vínculo existente: verificar se as flags ou as listas de opções mudaram
+        const listasMudadas = Object.fromEntries(
+          LISTAS.flatMap((campo) => {
+            const alvo = targetVal[campo];
+            return alvo !== undefined && !mesmaLista(alvo, current[campo]) ? [[campo, alvo]] : [];
+          })
+        ) as Listas;
+        if (current.is_obrigatorio !== targetVal.is_obrigatorio || current.is_multiplo !== targetVal.is_multiplo || Object.keys(listasMudadas).length) {
           updates.push({
             id: current.id,
             is_obrigatorio: targetVal.is_obrigatorio,
             is_multiplo: targetVal.is_multiplo,
-            ...(mudouOpcoes ? { opcoes_desligadas: targetVal.opcoes_desligadas } : {})
+            ...listasMudadas
           });
         }
       }
@@ -711,15 +756,11 @@ export async function saveProdutoVariacoes(
     }
 
     // 5. Executar UPDATEs (Individualmente ou em lote se as políticas permitirem)
-    for (const item of updates) {
+    for (const { id, ...campos } of updates) {
       const { error: updErr } = await client
         .from("produto_variacoes")
-        .update({
-          is_obrigatorio: item.is_obrigatorio,
-          is_multiplo: item.is_multiplo,
-          ...(item.opcoes_desligadas !== undefined ? { opcoes_desligadas: item.opcoes_desligadas } : {})
-        })
-        .eq("id", item.id);
+        .update(campos)
+        .eq("id", id);
 
       if (updErr) {
         return { success: false, message: "Falha ao atualizar parâmetros de vínculo: " + updErr.message };
