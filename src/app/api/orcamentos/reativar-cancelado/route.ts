@@ -1,49 +1,40 @@
 /**
- * POST /api/orcamentos/reativar-cancelado — tira o pedido de CANCELADO e o
- * devolve a NOVO, mantendo número, itens e arte (26/10/2026, caso 23259).
+ * POST /api/orcamentos/reativar-cancelado — devolve o pedido CANCELADO ao status
+ * que tinha antes do cancelamento (04/12/2026; rota nascida em 26/10, caso 23259).
  *
- * Por que existe: CANCELADO é status protegido na engine (nenhum gatilho tira o
- * pedido de lá, decisão de 08/09/2026) e a reativação "por ato deliberado" nunca
- * ganhou porta. A única saída era duplicar, que perde a arte e a cotação de frete.
- *
- * Grava SÓ `status_interno` = NOVO e uma mensagem na conversa do pedido, com
- * autor e motivo. Não mexe em cobranças (as canceladas continuam canceladas; o
- * vendedor gera outra), crédito, arte nem itens.
- *
- * Destino é sempre NOVO, a mesma regra da engine quando todas as cobranças estão
- * canceladas (atualizar_status_financeiro_proposta). A arte em andamento fica
- * pela marcação `em_arte`, como nos demais pedidos; "NOVO / EM ARTE" não é mais
- * gravado por ninguém.
- *
- * Travas (por condição; o UPDATE é guardado pelo que foi lido):
- *   - só ADM (is_super_adm ou is_admin), motivo obrigatório;
- *   - status atual CANCELADO e is_prd_aprovado = false;
- *   - não é complemento de outro pedido (id_int_pedido_principal vazio);
- *   - nenhuma cobrança fora de CANCELADO;
- *   - sem NF-e/NFS-e autorizada de produção (helper único recusaPorNotaEmitida);
- *   - sem produção, volume nem expedição (nenhuma linha).
- * Já em NOVO: responde sucesso sem gravar.
+ * A rota só chama a função `reativar_pedido_cancelado` com a sessão de quem
+ * clicou (o audit.logs_v2 grava o autor). Toda a regra fica no banco
+ * (migration 20261204a_reativar_pedido_cancelado):
+ *   - permissão propostas.reativar_cancelado (sem o atalho de is_admin);
+ *   - sem dinheiro em forma nenhuma, inclusive cancelado: a recusa diz o que achou;
+ *   - sem produção, volume nem expedição; não complemento;
+ *   - status anterior lido da auditoria; destino só NOVO ou NOVO_ARTE_APROVADA;
+ *   - motivo obrigatório, gravado na conversa do pedido com o autor.
+ * Não mexe em cobrança, crédito, arte nem itens.
  *
  * Corpo: { id_int: number, motivo: string }.
  */
 import { NextResponse } from "next/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
-import { recusaPorNotaEmitida } from "@/features/orcamentos/services/nota-impede-devolucao.server";
 
-const STATUS_ORIGEM = "CANCELADO";
-const STATUS_DESTINO = "NOVO";
+type RespostaDaFuncao = {
+  ok: boolean;
+  code: string;
+  message: string;
+  status_anterior?: string | null;
+  status_novo?: string | null;
+  encontrado?: Array<{ item: string; qtd: number }>;
+};
+
+const HTTP_POR_CODIGO: Record<string, number> = {
+  NEGADO: 403,
+  PARAMETRO_INVALIDO: 400,
+  NAO_ENCONTRADA: 404
+};
 
 function erro(code: string, message: string, status: number) {
   return NextResponse.json({ success: false, code, message }, { status });
 }
-
-type PropostaRow = {
-  id_int: number;
-  id_cliente: number | null;
-  status_interno: string | null;
-  is_prd_aprovado: boolean | null;
-  id_int_pedido_principal: number | null;
-};
 
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
@@ -68,108 +59,19 @@ export async function POST(request: Request) {
     auth: { persistSession: false, autoRefreshToken: false }
   });
 
-  const { data: authData, error: authError } = await supabase.auth.getUser();
-  if (authError || !authData.user) return erro("NEGADO", "Sessão inválida.", 401);
-
-  const { data: usuario } = await supabase
-    .from("usuarios")
-    .select("is_super_adm, is_admin, nome_usuario")
-    .eq("user_id", authData.user.id)
-    .maybeSingle<{ is_super_adm: boolean | null; is_admin: boolean | null; nome_usuario: string | null }>();
-  if (!usuario?.is_super_adm && !usuario?.is_admin) {
-    return erro("NEGADO", "Somente administrador pode reativar um pedido cancelado.", 403);
-  }
-  const autorNome = String(usuario.nome_usuario ?? "").trim() || authData.user.email || "Usuário";
-
-  // 1. Pedido.
-  const { data: proposta, error: erroProposta } = await supabase
-    .from("propostas")
-    .select("id_int, id_cliente, status_interno, is_prd_aprovado, id_int_pedido_principal")
-    .eq("id_int", idInt)
-    .maybeSingle<PropostaRow>();
-  if (erroProposta) return erro("FALHA", "Não foi possível ler o pedido. Nada foi alterado.", 500);
-  if (!proposta) return erro("NAO_ENCONTRADA", "Pedido não encontrado.", 404);
-
-  const statusAtual = String(proposta.status_interno ?? "").trim().toUpperCase();
-  if (statusAtual === STATUS_DESTINO) {
-    return NextResponse.json({ success: true, idempotente: true, message: `O pedido #${idInt} já está em ${STATUS_DESTINO}. Nada foi gravado.` });
-  }
-  if (statusAtual !== STATUS_ORIGEM) {
-    return erro("STATUS_INVALIDO", `O pedido #${idInt} está ${statusAtual || "sem status"}; esta reativação só vale a partir de ${STATUS_ORIGEM}.`, 409);
-  }
-  if (proposta.is_prd_aprovado !== false) {
-    return erro("PRODUCAO_ATIVA", `O pedido #${idInt} consta liberado para a produção.`, 409);
-  }
-  if (proposta.id_int_pedido_principal != null) {
-    return erro("COMPLEMENTO", `O pedido #${idInt} é complemento do pedido #${proposta.id_int_pedido_principal}. Complemento cancelado não é reativado por aqui.`, 409);
-  }
-
-  // 2. Cobranças: nenhuma fora de CANCELADO (status nulo conta como ativa).
-  const { count: ativas, error: erroCobrancas } = await supabase
-    .from("pagamentos_v2")
-    .select("id", { count: "exact", head: true })
-    .eq("id_int", idInt)
-    .or("status.is.null,status.neq.CANCELADO");
-  if (erroCobrancas || ativas === null) return erro("FALHA", "Não foi possível conferir as cobranças. Nada foi alterado.", 500);
-  if (ativas > 0) {
-    return erro("COBRANCA_ATIVA", `O pedido #${idInt} tem ${ativas} cobrança(s) fora de CANCELADO. Confira com o financeiro antes.`, 409);
-  }
-
-  // 3. Nota fiscal autorizada de produção (mesma regra das rotas de devolução).
-  const recusaNota = await recusaPorNotaEmitida(supabase, idInt);
-  if (recusaNota) return erro(recusaNota.code, recusaNota.message, recusaNota.httpStatus);
-
-  // 4. Produção e expedição: qualquer linha já recusa.
-  const [setores, volumes, expedicoes] = await Promise.all([
-    supabase.from("propostas_os_setores").select("id", { count: "exact", head: true }).eq("id_int", idInt),
-    supabase.from("producao_volumes").select("id", { count: "exact", head: true }).eq("id_int", idInt),
-    supabase.from("expedicoes").select("id", { count: "exact", head: true }).eq("id_int", idInt)
-  ]);
-  if (setores.error || volumes.error || expedicoes.error || setores.count === null || volumes.count === null || expedicoes.count === null) {
-    return erro("FALHA", "Não foi possível conferir produção e expedição. Nada foi alterado.", 500);
-  }
-  if (setores.count > 0 || volumes.count > 0) {
-    return erro("PRODUCAO_ATIVA", `O pedido #${idInt} tem produção registrada.`, 409);
-  }
-  if (expedicoes.count > 0) {
-    return erro("EXPEDICAO_REGISTRADA", `O pedido #${idInt} tem expedição registrada.`, 409);
-  }
-
-  // 5. Gravação guardada pelo que foi lido: se o status, a flag ou o vínculo mudaram, não grava.
-  const { data: gravadas, error: erroUpdate } = await supabase
-    .from("propostas")
-    .update({ status_interno: STATUS_DESTINO })
-    .eq("id_int", idInt)
-    .eq("status_interno", proposta.status_interno as string)
-    .eq("is_prd_aprovado", false)
-    .is("id_int_pedido_principal", null)
-    .select("id_int");
-  if (erroUpdate) {
-    console.error("[reativar-cancelado] falha no UPDATE:", erroUpdate.message);
+  const { data, error } = await supabase.rpc("reativar_pedido_cancelado", { p_id_int: idInt, p_motivo: motivo });
+  if (error) {
+    console.error("[reativar-cancelado] falha na função:", error.message);
     return erro("FALHA", "Falha ao reativar o pedido. Nada foi alterado.", 500);
   }
-  if (!gravadas || gravadas.length === 0) {
-    return erro("MUDOU", `O pedido #${idInt} mudou durante a operação. Recarregue e confira.`, 409);
+
+  const r = data as RespostaDaFuncao | null;
+  if (!r) return erro("FALHA", "Resposta vazia do banco. Nada foi alterado.", 500);
+  if (!r.ok) {
+    return NextResponse.json(
+      { success: false, code: r.code, message: r.message, encontrado: r.encontrado ?? [], status_anterior: r.status_anterior ?? null },
+      { status: HTTP_POR_CODIGO[r.code] ?? 409 }
+    );
   }
-
-  // 6. Conversa do pedido, com o autor real. Falha aqui não desfaz a reativação, mas é informada.
-  const { error: erroChat } = await supabase.from("propostas_chat").insert({
-    id_int: idInt,
-    id_cliente: proposta.id_cliente,
-    mensagem: `Pedido reativado de ${STATUS_ORIGEM} para ${STATUS_DESTINO} por ${autorNome}. Motivo: ${motivo}`,
-    tipo: "SISTEMA",
-    autor_uid: authData.user.id,
-    autor_nome: autorNome,
-    setor: "Comercial",
-    visivel_externo: false
-  });
-  if (erroChat) console.error("[reativar-cancelado] falha ao gravar a conversa:", erroChat.message);
-
-  return NextResponse.json({
-    success: true,
-    idempotente: false,
-    status_anterior: proposta.status_interno,
-    status_novo: STATUS_DESTINO,
-    conversa_gravada: !erroChat
-  });
+  return NextResponse.json({ success: true, code: r.code, message: r.message, status_anterior: r.status_anterior, status_novo: r.status_novo });
 }

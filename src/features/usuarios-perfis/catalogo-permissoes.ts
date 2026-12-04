@@ -78,6 +78,8 @@ export const CATALOGO_PERMISSOES: Record<string, PermissionDefinition[]> = {
     { key: "propostas.desconto_geral",   label: "Aplicar Desconto Geral",          desc: "Permite aplicar descontos globais (em valor ou percentual) no fechamento.",          critica: true  },
     { key: "propostas.edit_vendedor",    label: "Alterar Vendedor Responsável",    desc: "Permite alterar o vendedor/atendente responsável pela proposta.",                    critica: true  },
     { key: "propostas.cancel",           label: "Cancelar Propostas",              desc: "Permite cancelar propostas comerciais ativas no sistema.",                           critica: true  },
+    // 04/12/2026: conferida dentro da função reativar_pedido_cancelado, sem o atalho de is_admin.
+    { key: "propostas.reativar_cancelado", label: "Reativar pedido cancelado", desc: "Permite devolver pedido CANCELADO sem dinheiro envolvido (nenhuma cobrança, boleto, crédito, devolução ou nota, nem cancelados) ao status anterior ao cancelamento, só NOVO ou NOVO com arte aprovada. Motivo obrigatório.", critica: true },
     { key: "propostas.release_producao", label: "Liberar para Produção",           desc: "Permite aprovar a proposta para produção (campo is_prd_aprovado).",                  critica: true  },
     { key: "propostas.release_nf",       label: "Liberar para Nota Fiscal",        desc: "Permite marcar a proposta para faturamento (campo libera_nf).",                      critica: true  },
     { key: "propostas.devolver_revisao", label: "Devolver para Revisão",           desc: "Permite devolver a proposta para a etapa de revisão de atendente.",                  critica: true  },

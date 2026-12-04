@@ -1,6 +1,6 @@
 # Proposta: visão geral e abas
 
-> **Última revisão:** 23/11/2026 (pedido ENTREGUE sem nota, sem título e sem valor recebido pode ter o valor ajustado, com motivo, por quem edita pedido pago; ver [Pagamentos](proposta-pagamentos.md)). 15/11/2026 (proposta com desconto da gerência: quem não pode mexer no desconto salva tudo o que não afeta o valor). 11/11/2026 (aba **Produção / Expedição / Notas**, com a **Observação para a nota fiscal**, que também fica no bloco 4 da aba Geral). 06/11/2026 (total em centavos exatos na visualização e no texto do WhatsApp)
+> **Última revisão:** 04/12/2026 (botão **Reativar pedido** no pedido cancelado sem dinheiro, para quem tem a permissão **Reativar pedido cancelado**). 23/11/2026 (pedido ENTREGUE sem nota, sem título e sem valor recebido pode ter o valor ajustado, com motivo, por quem edita pedido pago; ver [Pagamentos](proposta-pagamentos.md)). 15/11/2026 (proposta com desconto da gerência: quem não pode mexer no desconto salva tudo o que não afeta o valor). 11/11/2026 (aba **Produção / Expedição / Notas**, com a **Observação para a nota fiscal**, que também fica no bloco 4 da aba Geral). 06/11/2026 (total em centavos exatos na visualização e no texto do WhatsApp)
 > **Caminho no menu:** Pedidos → **+ Nova proposta** (proposta nova) ou Pedidos → abrir um pedido → **Editar proposta**
 > **Endereço:** `/orcamentos/novo` e `/orcamentos/<número>/editar`
 
@@ -20,6 +20,7 @@ Esta página explica o que vale para a tela inteira: cabeçalho, abas, como salv
 - Alterar proposta que já tem cobrança ou pagamento: só quem tem a permissão **Editar Proposta Paga**. Quem tem a permissão **Editar Proposta com Faturado a Vencer** altera apenas a proposta cuja cobrança é faturada e ainda não foi recebida.
 - Na diferença financeira de uma proposta paga, as opções de devolver, bonificar e registrar débito futuro aparecem só para quem tem a permissão de cada uma.
 - **Cancelar proposta**: só quem tem a permissão de cancelar propostas.
+- **Reativar pedido**: só quem tem a permissão **Reativar pedido cancelado** (perfil Administrador e o Super Administrador). Ter a marca de administrador no cadastro do usuário não basta.
 - **Duplicar proposta**: só o vendedor da proposta, o administrador ou quem vê todas as propostas. Para os demais a cópia é recusada com o aviso "Você só pode duplicar proposta em que é o vendedor".
 - **Criar Complemento**: perfis Administrador e Vendedor.
 - **Retirar da Produção**: administrador ou perfil com a permissão de liberar para produção, e só em pedido em REVISAO PRODUCAO.
@@ -82,6 +83,7 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 | **Cancelar só a cobrança** / **Ver cobranças na aba Pagamentos** | Janela **Cancelar Proposta** | Cancela só a cobrança, ou leva à aba Pagamentos quando há mais de uma. |
 | **Trocar forma de pagamento** | Aviso **Não é possível cancelar agora** do cancelamento só da cobrança, quando a recusa é por nota fiscal autorizada | Troca um PIX não pago da Ideal Gráfica ou da E3 Brindes por Faturado, E-Permuta, E-Amostra, E-Retrabalho ou E-Crédito, com o mesmo valor, mantendo a nota. Não aparece na Ideal Birô. |
 | **Confirmar Cancelamento** | Janela **Cancelar Proposta** | Cancela a proposta. |
+| **Reativar pedido** | Menu **Acoes** do detalhe da proposta, só em pedido CANCELADO | Abre a janela **Reativar pedido**; o botão da janela devolve o pedido ao status de antes do cancelamento. |
 | **Criar Complemento** | Menu **Acoes** (ou **Mais**) da lista de Pedidos e botão da janela de mesmo nome | Cria a proposta complementar, vinculada ao pedido original. |
 
 ## Passo a passo
@@ -266,11 +268,17 @@ Pedido cujas cobranças são só E-Amostra, E-Retrabalho ou E-Permuta pode ser c
 
 ### Reativar um pedido cancelado por engano
 
-Desde 26/10/2026 um administrador pode tirar um pedido de CANCELADO e devolvê-lo a NOVO, com o mesmo número, os mesmos itens e a arte como estava. **Ainda não há botão na tela**: é feito pelo suporte, a pedido do administrador, com o motivo.
+Desde 04/12/2026 há botão. O pedido volta ao status que tinha antes do cancelamento, com o mesmo número, os mesmos itens e a arte como estava.
 
-- Só vale para pedido CANCELADO que não esteja liberado para a produção, que não seja complemento de outro pedido, sem nenhuma cobrança ativa, sem nota fiscal autorizada e sem produção ou expedição registrada.
-- O pedido volta para NOVO (se a arte ainda está em andamento, a tela mostra NOVO / EM ARTE). As cobranças canceladas continuam canceladas: o vendedor gera uma cobrança nova na aba Pagamentos.
-- A conversa do pedido registra quem reativou e o motivo.
+1. Abra o detalhe do pedido cancelado e, no menu **Acoes**, clique em **Reativar pedido**.
+2. Preencha o **Motivo da reativação** (mínimo de 5 caracteres).
+3. Clique em **Reativar pedido**. Se o sistema recusar, a janela mostra o motivo e nada é gravado.
+
+- Só vale para pedido sem dinheiro envolvido: nenhuma cobrança, boleto, crédito, pendência de Conta Corrente, devolução, recebimento por chave Pix ou nota fiscal, **nem cancelados**. Com qualquer um deles, a recusa diz o que foi encontrado; nesse caso fale com o financeiro.
+- Também recusa pedido liberado para a produção, complemento de outro pedido, ou com produção ou expedição registrada.
+- O status de antes do cancelamento sai do histórico do pedido. Só volta para NOVO ou NOVO com arte aprovada; se o pedido estava mais adiante, a recusa é "Este pedido estava em <status> antes de cancelar. Peça a reativação ao suporte."
+- Nenhuma cobrança é recriada: o vendedor gera a cobrança na aba Pagamentos, como num pedido novo.
+- A conversa do pedido registra quem reativou e o motivo; o histórico do pedido registra quem e quando.
 
 ### Criar um Complemento
 
@@ -354,7 +362,7 @@ Duas ações do mesmo menu têm o passo a passo em outra ficha: **Enviar para Fi
 - **Menu Pedidos** x título **Orcamentos** x aba **Orçamento**: o menu lateral **Pedidos** abre a lista de propostas, cuja página tem o título **Orcamentos** (sem cedilha); a aba **Orçamento** fica dentro de uma proposta e guarda os produtos dela.
 - Aba **Pedido** x aba **Produção / Expedição / Notas** x menu **Produção**: a aba **Pedido** tem os modelos e lotes de cada produto; a aba **Produção / Expedição / Notas** tem os textos do pedido (orientação técnica, instruções de entrega e observação para a nota fiscal); o menu lateral **Produção** é outra tela, a das ordens de serviço.
 - **Salvar alterações** x **Salvar item** x sair do campo: **Salvar alterações** (rodapé) salva tudo e recarrega a tela; **Salvar item** salva tudo e fecha o cartão do produto; sair do campo grava sozinho só Quantidade, Valor Unitário e Fixo, e só em proposta com número e sem cobrança.
-- **Cancelar** x **Cancelar proposta** x **Cancelar só a cobrança**: **Cancelar** (rodapé) apenas sai da edição; **Cancelar proposta** encerra o pedido e não se desfaz pela tela (só um administrador reativa, pelo suporte); **Cancelar só a cobrança** mantém o pedido e reabre o saldo para uma cobrança nova.
+- **Cancelar** x **Cancelar proposta** x **Cancelar só a cobrança**: **Cancelar** (rodapé) apenas sai da edição; **Cancelar proposta** encerra o pedido; só quem tem **Reativar pedido cancelado** o reativa, e só sem dinheiro envolvido; **Cancelar só a cobrança** mantém o pedido e reabre o saldo para uma cobrança nova.
 - **Gerar PDF da proposta** x **Gerar OC**: o primeiro é o orçamento, com validade de 15 dias, para o cliente decidir; o segundo é a autorização de faturamento, que o cliente devolve assinada. Os dois saem com o modelo da empresa da proposta e entram na timeline como "PDF da proposta gerado." e "PDF da OC gerado.".
 - **Ver proposta** x **Editar proposta**: a primeira abre o detalhe, só para leitura; a segunda abre esta tela.
 - **Duplicar proposta** x **Criar Complemento**: duplicar abre uma cópia independente, com os produtos e os dados da original e frete a cotar; o complementar nasce sem itens, vinculado ao pedido original, e sai junto com ele na Expedição.
@@ -455,10 +463,14 @@ Duas ações do mesmo menu têm o passo a passo em outra ficha: **Enviar para Fi
 - `supabase/migrations/20261003_empresas_modelos_pdf_storage.sql`
 - `src/app/api/orcamentos/editar-paga/route.ts`
 - `src/app/api/orcamentos/reativar-cancelado/route.ts`
+- `src/features/orcamentos/components/ReativarPedidoModal.tsx`
+- `supabase/migrations/20261204a_reativar_pedido_cancelado.sql`
 - `src/components/common/ActionsMenu.tsx`
 - `src/constants/navigation.ts`
 
-> **Mudança desta revisão:** 23/11/2026 — exceção à trava do pedido entregue: sem nota, sem título e sem valor recebido, o valor pode ser ajustado pela edição do pedido pago, com motivo (caso 24830).
+> **Mudança desta revisão:** 04/12/2026 — botão **Reativar pedido** no detalhe do pedido cancelado, com a permissão nova **Reativar pedido cancelado** (perfil Administrador). A regra fica no banco: sem dinheiro em forma nenhuma, volta ao status anterior lido do histórico (só NOVO ou NOVO com arte aprovada), motivo obrigatório.
+>
+> **Revisão anterior:** 23/11/2026 — exceção à trava do pedido entregue: sem nota, sem título e sem valor recebido, o valor pode ser ajustado pela edição do pedido pago, com motivo (caso 24830).
 >
 > **Revisão anterior:** 05/11/2026 — no **Cancelar só a cobrança**, a recusa por nota fiscal autorizada de um PIX da Ideal Gráfica ou da E3 Brindes oferece **Trocar forma de pagamento** (caso 24692).
 >

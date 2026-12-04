@@ -56,6 +56,7 @@ import {
 } from "@/features/orcamentos/services/orcamentos.service";
 import { useGlobalChat } from "@/features/chat/context/GlobalChatContext";
 import { CancelPropostaModal } from "@/features/orcamentos/components/CancelPropostaModal";
+import { ReativarPedidoModal, PERMISSAO_REATIVAR_CANCELADO } from "@/features/orcamentos/components/ReativarPedidoModal";
 import { TarefasDoPedido } from "@/features/tarefas/components/TarefasDoPedido";
 import { LinhaAcompanha } from "@/features/orcamentos/components/LinhaAcompanha";
 import { useDuplicarProposta } from "@/features/orcamentos/hooks/useDuplicarProposta";
@@ -73,6 +74,7 @@ export function OrcamentoDetailPage({ idInt }: OrcamentoDetailPageProps) {
   const { getCobrancasByProposta } = useCobrancas();
   const [isCobrancaModalOpen, setIsCobrancaModalOpen] = useState(false);
   const [isCancelPropostaModalOpen, setIsCancelPropostaModalOpen] = useState(false);
+  const [isReativarModalOpen, setIsReativarModalOpen] = useState(false);
   const { openChat } = useGlobalChat();
   const { proposta, loading, error, reload } = useOrcamentoDetail(idInt);
   const [chatResumo, setChatResumo] = useState<PropostaChatResumo | null>(null);
@@ -109,6 +111,13 @@ export function OrcamentoDetailPage({ idInt }: OrcamentoDetailPageProps) {
   const canCancelarProposta = Boolean(
     user?.isSuperAdmin ||
     hasPermissao(user, "propostas.cancel")
+  );
+
+  // Reativar pedido cancelado (04/12/2026): sem o atalho de isAdmin, como no servidor.
+  const canReativarCancelado = Boolean(
+    user?.isSuperAdmin ||
+    user?.permissoes?.includes("*") ||
+    user?.permissoes?.includes(PERMISSAO_REATIVAR_CANCELADO)
   );
 
   useEffect(() => {
@@ -417,6 +426,10 @@ export function OrcamentoDetailPage({ idInt }: OrcamentoDetailPageProps) {
                   label: "Cancelar proposta",
                   destructive: true,
                   onClick: () => setIsCancelPropostaModalOpen(true)
+                }] : []),
+                ...(canReativarCancelado && proposta.status === "CANCELADO" ? [{
+                  label: "Reativar pedido",
+                  onClick: () => setIsReativarModalOpen(true)
                 }] : [])
               ]}
             />
@@ -630,6 +643,13 @@ export function OrcamentoDetailPage({ idInt }: OrcamentoDetailPageProps) {
         isOpen={isCancelPropostaModalOpen}
         onClose={() => setIsCancelPropostaModalOpen(false)}
         idInt={proposta.id_int}
+        onSuccess={() => void reload()}
+      />
+
+      <ReativarPedidoModal
+        isOpen={isReativarModalOpen}
+        onClose={() => setIsReativarModalOpen(false)}
+        idInt={Number(proposta.id_int)}
         onSuccess={() => void reload()}
       />
     </div>
