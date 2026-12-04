@@ -9,6 +9,10 @@ import { getSupabaseClient } from "@/lib/supabase/client";
 import type { Cobranca } from "@/features/cobrancas/types";
 import { ConferenciaFinanceiraAlertaModal } from "./ConferenciaFinanceiraAlertaModal";
 import { executarConfirmacaoDaConferencia, type TravaDeEnvio } from "./lib/confirmar-conferencia";
+import { lerPartesDosPedidos } from "./services/pagamentos-v2.service";
+import { agruparPartesDoPedido, type LinhaComParte } from "./lib/partes-do-pedido";
+import { getNumeroCobranca, getTipoCobrancaLabel } from "./cobrancas-utils";
+import { CobrancaStatusBadge } from "./CobrancaStatusBadge";
 
 interface ConfirmarLiberacaoModalProps {
   isOpen: boolean;
@@ -25,6 +29,28 @@ export function ConfirmarLiberacaoModal({ isOpen, onClose, cobranca, onSuccess }
   const [bloqueioSituacao, setBloqueioSituacao] = useState<any>(null);
   // Uma chamada por vez, mesmo com dois cliques antes de o botão desligar.
   const travaDeEnvio = useRef<TravaDeEnvio>({ ocupada: false });
+  // Pagamento composto (04/12/2026, caso 26304): todas as partes do pedido,
+  // não só a que está sendo conferida. Só leitura; a confirmação não muda.
+  const [partes, setPartes] = useState<Array<LinhaComParte<Cobranca>>>([]);
+  const idIntDaCobranca = cobranca?.id_int;
+  const idDaCobranca = cobranca?.id;
+
+  useEffect(() => {
+    if (!isOpen || !idIntDaCobranca) return;
+    let ativo = true;
+    void lerPartesDosPedidos([idIntDaCobranca]).then((lidas) => {
+      if (!ativo) return;
+      if (!lidas) {
+        setPartes([]);
+        return;
+      }
+      const alvo = lidas.partes.find((p) => p.id === idDaCobranca);
+      setPartes(alvo ? agruparPartesDoPedido([alvo], lidas.partes, lidas.totais).filter((p) => p.parteDoComposto) : []);
+    });
+    return () => {
+      ativo = false;
+    };
+  }, [isOpen, idIntDaCobranca, idDaCobranca]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -110,7 +136,7 @@ export function ConfirmarLiberacaoModal({ isOpen, onClose, cobranca, onSuccess }
         cobrancaAlvoId={cobranca.id}
       />
       <div className="fixed inset-0 z-[90] bg-slate-950/60 p-4 flex items-center justify-center animate-fade-in" role="dialog" aria-modal="true">
-        <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-6 flex flex-col transform transition-all scale-100">
+        <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-6 flex flex-col transform transition-all scale-100 max-h-[90vh] overflow-y-auto">
           
           <div className="flex items-start justify-between border-b border-slate-100 pb-4">
             <div className="flex items-center gap-3">
@@ -159,6 +185,8 @@ export function ConfirmarLiberacaoModal({ isOpen, onClose, cobranca, onSuccess }
                 <span className="text-emerald-700 font-bold">{formattedValor}</span>
               </div>
             </div>
+
+            {partes.length >= 2 && partes.some((p) => p.id === cobranca.id) ? <PartesDoComposto partes={partes} alvoId={cobranca.id} /> : null}
           </div>
 
           <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
@@ -182,5 +210,50 @@ export function ConfirmarLiberacaoModal({ isOpen, onClose, cobranca, onSuccess }
         </div>
       </div>
     </>
+  );
+}
+
+/** As partes do pagamento composto, com a que está sendo conferida em destaque. */
+function PartesDoComposto({ partes, alvoId }: { partes: Array<LinhaComParte<Cobranca>>; alvoId: string }) {
+  const brl = (v: number | null) =>
+    v == null ? "—" : new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
+  const resumo = partes[0]?.parteDoComposto?.resumo;
+  return (
+    <div data-composto-modal className="rounded-2xl border p-4 space-y-3" style={{ borderColor: "var(--composto-borda)" }}>
+      <p className="text-sm font-bold" style={{ color: "var(--composto)" }}>
+        Pagamento composto · {partes.length} partes
+      </p>
+      <ul className="space-y-2">
+        {partes.map((p) => {
+          const alvo = p.id === alvoId;
+          return (
+            <li
+              key={p.id}
+              className={`flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm ${alvo ? "font-semibold" : ""}`}
+              style={alvo ? { background: "var(--composto-fundo)" } : undefined}
+            >
+              <span className="min-w-0">
+                <span className="text-slate-900">
+                  Parte {p.parteDoComposto?.indice} · {getNumeroCobranca(p)} · {getTipoCobrancaLabel(p.tipo_cobranca)}
+                </span>
+                <span className="block text-xs text-slate-500">
+                  {alvo ? "esta conferência" : p.confirmado === true ? `conferida${p.confirmado_por ? ` por ${p.confirmado_por}` : ""}` : "não conferida"}
+                </span>
+              </span>
+              <span className="flex shrink-0 items-center gap-2">
+                <CobrancaStatusBadge cobranca={p} />
+                <span className="text-slate-900">{brl(p.valor)}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {resumo ? (
+        <p className="text-xs font-semibold" style={{ color: "var(--composto)" }}>
+          Total do pedido {brl(resumo.totalPedido)} · conferido {brl(resumo.conferido)} · falta {brl(resumo.falta)}
+        </p>
+      ) : null}
+      <p className="text-xs text-slate-500">O pedido só anda com todas as partes conferidas.</p>
+    </div>
   );
 }

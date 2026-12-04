@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from "react";
+import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { EmptyState } from "@/components/common/EmptyState";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 
@@ -36,6 +36,13 @@ type ResponsiveListProps<T> = {
    * Pedidos (17/10/2026). Quem nao passa, nao muda nada.
    */
   getRowOutline?: (item: T) => string | null;
+  /**
+   * Classe e estilo extras da linha (desktop), aplicados por último. Usados
+   * pelo pagamento composto da Conferência (04/12/2026): parte esmaecida e
+   * borda do grupo. Quem não passa, não muda nada.
+   */
+  getRowClassName?: (item: T) => string | null;
+  getRowStyle?: (item: T) => CSSProperties | null;
 };
 
 const alignClass = {
@@ -67,7 +74,9 @@ export function ResponsiveList<T>({
   emptyDescription,
   onRowClick,
   getRowHighlight,
-  getRowOutline
+  getRowOutline,
+  getRowClassName,
+  getRowStyle
 }: ResponsiveListProps<T>) {
   if (isLoading) {
     return (
@@ -114,11 +123,12 @@ export function ResponsiveList<T>({
             {items.map((item) => (
               <tr
                 key={getKey(item)}
-                className={`transition ${onRowClick ? "cursor-pointer" : ""}`}
+                className={`transition ${onRowClick ? "cursor-pointer" : ""} ${getRowClassName?.(item) ?? ""}`}
                 style={{
                   borderBottom: "1px solid var(--border)",
                   background: getRowHighlight?.(item)?.base,
-                  ...(getRowOutline?.(item) ? { outline: `2px solid ${getRowOutline(item)}`, outlineOffset: "-2px" } : {})
+                  ...(getRowOutline?.(item) ? { outline: `2px solid ${getRowOutline(item)}`, outlineOffset: "-2px" } : {}),
+                  ...(getRowStyle?.(item) ?? {})
                 }}
                 // Acessibilidade: linha clicável é focável e responde a Enter/Espaço.
                 {...(onRowClick

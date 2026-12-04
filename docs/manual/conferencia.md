@@ -1,6 +1,6 @@
 # Conferência
 
-> **Última revisão:** 04/12/2026 (a conferência automática conta como do Vibe o pedido sem a marca **Pedido do sistema antigo** criado a partir de 16/10/2026; caso 26144). 02/12/2026 (a **Fila de Conferência** mostra todas as cobranças esperando conferência, de qualquer data; o aviso de soma incompleta diz qual cobrança do pedido conferir primeiro; casos 25427-I e 25427-J). 24/11/2026 (a janela **Análise de Faturamento** mostra o pagamento inteiro do pedido quando o faturado é o restante de um **Faturado com entrada**; caso 25427). 23/11/2026 (**Trocar forma de pagamento** aceita também boleto à vista não pago, de título único, emitido no C6). 20/11/2026 (boleto novo da Ideal Birô, à vista e faturado, no C6: baixa sozinho e cancelamento só com a confirmação do banco; boleto antigo da Birô segue no Banco Inter até o fim). 19/11/2026 (cartão de crédito C6 da Ideal Birô: baixa e cancelamento no C6; antes, no mesmo dia: PIX novo da Ideal Birô no C6; PIX antigo da Birô segue no Banco Inter até o fim; antes, 17/11/2026: Chave Pix na troca de forma de pagamento, com e2eId e comprovante opcionais; 13/11/2026: Registrar devolução e cancelar pedido)
+> **Última revisão:** 04/12/2026 (as partes de um pagamento composto aparecem juntas na lista, com **Composto · parte N de M** e o resumo do pedido, e todas aparecem na janela de confirmar; caso 26304; antes, no mesmo dia: a conferência automática conta como do Vibe o pedido sem a marca **Pedido do sistema antigo** criado a partir de 16/10/2026; caso 26144). 02/12/2026 (a **Fila de Conferência** mostra todas as cobranças esperando conferência, de qualquer data; o aviso de soma incompleta diz qual cobrança do pedido conferir primeiro; casos 25427-I e 25427-J). 24/11/2026 (a janela **Análise de Faturamento** mostra o pagamento inteiro do pedido quando o faturado é o restante de um **Faturado com entrada**; caso 25427). 23/11/2026 (**Trocar forma de pagamento** aceita também boleto à vista não pago, de título único, emitido no C6). 20/11/2026 (boleto novo da Ideal Birô, à vista e faturado, no C6: baixa sozinho e cancelamento só com a confirmação do banco; boleto antigo da Birô segue no Banco Inter até o fim). 19/11/2026 (cartão de crédito C6 da Ideal Birô: baixa e cancelamento no C6; antes, no mesmo dia: PIX novo da Ideal Birô no C6; PIX antigo da Birô segue no Banco Inter até o fim; antes, 17/11/2026: Chave Pix na troca de forma de pagamento, com e2eId e comprovante opcionais; 13/11/2026: Registrar devolução e cancelar pedido)
 > **Caminho no menu:** Conferência (primeiro item do menu lateral; é um link direto, sem subitens)
 > **Endereço:** `/cobrancas` (o detalhe de uma cobrança abre em `/cobrancas/<cobrança>`)
 
@@ -9,6 +9,14 @@
 É a fila do financeiro. Aqui chegam as cobranças que já foram pagas ou que tiveram o faturamento autorizado, e o financeiro confere cada uma antes de o pedido seguir adiante. Também é aqui que se analisa a condição de um faturamento pedido pelo vendedor, se consulta o crédito do cliente e se cancela uma cobrança.
 
 No topo da tela, o título é **Conferência de pagamentos**. A lista tem as colunas **N°** (número da cobrança e, embaixo, a OS), **Cliente**, **Status**, **Empresa**, **Valor**, **Tipo**, **Data/Hora** (na aba de confirmadas a coluna vira **Confirmação**, com a data e o nome de quem confirmou) e **Ações**. Na coluna **Cliente**, o código e o nome são os do cliente do pedido; quando quem paga é outro cadastro, aparece embaixo a linha **Sócio pagador**. Passe o mouse sobre o cliente para ver o documento.
+
+Pagamento composto (pedido com duas ou mais cobranças, por exemplo entrada PIX + E-Faturado, dois ou três PIX, ou cartão + PIX + boleto): nas duas abas, as partes do mesmo pedido aparecem juntas, uma embaixo da outra, com uma barra roxa à esquerda.
+
+- Cada parte tem o selo **Composto · parte 1 de 3**, seguido de **conferida** ou **não conferida**.
+- A primeira parte do grupo mostra, na coluna **Cliente**, o total do pedido, quanto já foi conferido (e quantas partes) e quanto falta.
+- Entram também as partes de fora do filtro, da aba ou do período (por exemplo, o faturado já conferido quando o PIX está na Fila). Essas aparecem esmaecidas, com o status de cada uma.
+- Cobrança cancelada não é parte e não aparece no grupo.
+- O pedido continua só andando com todas as partes conferidas: o grupo é só para ver, a regra não mudou.
 
 ## Quem acessa
 
@@ -91,7 +99,7 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 
 1. Na aba **Fila de Conferência**, localize a cobrança.
 2. Abra o menu de ações da linha e clique em **Confirmar Conferência**.
-3. Confira cliente, proposta e valor na janela **Confirmar Liberação Operacional**.
+3. Confira cliente, proposta e valor na janela **Confirmar Liberação Operacional**. Em pagamento composto, a janela também lista todas as partes do pedido (número, tipo, status, valor e quem conferiu), com a que você está conferindo em destaque, e o total do pedido, o conferido e o que falta.
 4. Clique em **Confirmar Liberação**. A janela fecha assim que a confirmação é gravada.
 
 Pedido com duas cobranças em que uma é faturamento (por exemplo, entrada paga + E-Faturado do restante): confirme **primeiro o faturamento**. A soma só conta o faturamento depois de conferido; se você confirmar a outra parte antes, o aviso **Não é possível confirmar esta cobrança** diz qual conferir primeiro (por exemplo, "Confirme primeiro o 25427-I, E-Faturado, R$ 10.675,96").
@@ -333,7 +341,9 @@ Outros:
 | "Nenhuma cobrança encontrada" | Nada bate com os filtros, a aba e a busca. | Troque de aba, ajuste o período ou use **Limpar filtros**. |
 | "Lista incompleta: há mais cobranças do que o limite carregado. Avise o suporte." | A tela carrega no máximo 30.000 cobranças, das mais novas para as mais antigas, e o total passou disso. | Avise o suporte. Enquanto o aviso aparecer, a aba Pagamentos da proposta não mostra as cobranças nem deixa gerar cobrança nova, para não duplicar uma antiga que não foi carregada. |
 
-> **Mudança desta revisão:** 04/12/2026 — a conferência automática passou a contar como do Vibe o pedido sem a marca **Pedido do sistema antigo** criado a partir de 16/10/2026, como a área do cliente já fazia. Antes, quando a marca não era gravada junto com a cobrança, a cobrança paga ficava esperando a conferência do financeiro (caso 26144, E-Crédito). Pedido do sistema antigo e pedido sem marca anterior a 16/10/2026 seguem manuais; nada é gravado no pedido.
+> **Mudança desta revisão:** 04/12/2026 — as partes de um pagamento composto passaram a aparecer juntas na **Fila de Conferência** e em **Cobranças Confirmadas**, inclusive as já conferidas ou de fora do filtro e do período (esmaecidas), com o selo **Composto · parte N de M** e o resumo do pedido (total, conferido e falta). A janela **Confirmar Liberação Operacional** passou a listar todas as partes. Antes, cada parte era uma linha solta e não dava para ver as outras (caso 26304, PIX de R$ 14.750,00 + E-Faturado de R$ 22.100,00). A soma, a conferência automática e a confirmação não mudaram.
+
+> **Revisão anterior:** 04/12/2026 — a conferência automática passou a contar como do Vibe o pedido sem a marca **Pedido do sistema antigo** criado a partir de 16/10/2026, como a área do cliente já fazia. Antes, quando a marca não era gravada junto com a cobrança, a cobrança paga ficava esperando a conferência do financeiro (caso 26144, E-Crédito). Pedido do sistema antigo e pedido sem marca anterior a 16/10/2026 seguem manuais; nada é gravado no pedido.
 
 > **Revisão anterior:** 02/12/2026 — a **Fila de Conferência** passou a mostrar todas as cobranças esperando conferência, de qualquer data. Antes ela só carregava o que foi criado ou confirmado a partir do início do mês, e um faturamento autorizado num mês e não conferido até a virada sumia da Fila (caso 25427-I, autorizado em 24/11). O período continua valendo para os cards e para **Cobranças Confirmadas**. O aviso **Não é possível confirmar esta cobrança** passou a dizer qual cobrança do pedido conferir primeiro quando, com ela conferida, a soma fecha (caso 25427-J). Saiu do rodapé o texto antigo de "somente leitura". A regra da soma e a confirmação não mudaram.
 
@@ -380,6 +390,7 @@ Arquivos de código de onde esta ficha saiu. O `scripts/checar-manual.mjs` lê e
 - `src/features/cobrancas/ConferenciaFinanceiraAlertaModal.tsx`
 - `src/features/cobrancas/lib/orientacao-do-bloqueio.ts`
 - `src/features/cobrancas/lib/fila-sem-janela.ts`
+- `src/features/cobrancas/lib/partes-do-pedido.ts`
 - `src/features/cobrancas/AutorizarFaturamentoModal.tsx`
 - `src/features/cobrancas/lib/revisao-faturado-com-entrada.ts`
 - `src/features/cobrancas/services/revisao-faturado-com-entrada.client.ts`

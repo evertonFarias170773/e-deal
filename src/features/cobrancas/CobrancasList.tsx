@@ -39,7 +39,8 @@ import {
 import type { Cobranca } from "@/features/cobrancas/types";
 import { formatCurrency } from "@/lib/formatters/currency";
 import { formatDateTime } from "@/lib/formatters/date";
-import { updatePagamentoV2Empresa } from "@/features/cobrancas/services/pagamentos-v2.service";
+import { lerPartesDosPedidos, updatePagamentoV2Empresa } from "@/features/cobrancas/services/pagamentos-v2.service";
+import { agruparPartesDoPedido, pedidosParaLerPartes, type LinhaComParte } from "@/features/cobrancas/lib/partes-do-pedido";
 import { listVendedoresReais, type UsuarioVendedor } from "@/features/orcamentos/services/orcamentos.service";
 
 const TIPOS_FILTRO = [
@@ -229,6 +230,43 @@ function SeloCanceladaEPaga({ cobranca }: { cobranca: Cobranca }) {
     >
       {SELO_CANCELADA_E_PAGA}
     </span>
+  );
+}
+
+type LinhaDaConferencia = LinhaComParte<Cobranca>;
+
+/**
+ * Selo do pagamento composto (04/12/2026, caso 26304): "Composto · parte N de M"
+ * e se a parte já foi conferida. Vale nas duas abas.
+ */
+function SeloComposto({ linha }: { linha: LinhaDaConferencia }) {
+  const parte = linha.parteDoComposto;
+  if (!parte) return null;
+  return (
+    <span
+      data-composto={`${parte.indice}/${parte.total}`}
+      className="mt-1 inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-bold leading-tight"
+      style={{ color: "var(--composto)", background: "var(--composto-fundo)", borderColor: "var(--composto-borda)" }}
+    >
+      Composto · parte {parte.indice} de {parte.total}
+      <span className="font-medium">· {linha.confirmado === true ? "conferida" : "não conferida"}</span>
+    </span>
+  );
+}
+
+/** Resumo do pedido composto, na primeira linha do grupo: total, conferido e falta. */
+function ResumoComposto({ linha }: { linha: LinhaDaConferencia }) {
+  const parte = linha.parteDoComposto;
+  if (!parte?.primeira) return null;
+  const { resumo } = parte;
+  return (
+    <div data-composto-resumo className="mt-1 text-[11px] font-semibold leading-snug" style={{ color: "var(--composto)" }}>
+      <p className="whitespace-nowrap">Pedido em {parte.total} partes · total {resumo.totalPedido == null ? "—" : formatCurrency(resumo.totalPedido)}</p>
+      <p className="whitespace-nowrap">
+        Conferido {formatCurrency(resumo.conferido)} ({resumo.partesConferidas} de {parte.total}) · falta{" "}
+        {resumo.falta == null ? "—" : formatCurrency(resumo.falta)}
+      </p>
+    </div>
   );
 }
 
@@ -534,6 +572,52 @@ export function CobrancasList() {
       })
       .slice(0, 500);
   }, [filteredBase, tipo, statusFilter, existingBoletoIdInts, hasBoletoHistoryIdInts, dataInicial, dataFinal, buscaAtiva]);
+
+  // Pagamento composto (04/12/2026, caso 26304): as partes de cada pedido da
+  // lista, de qualquer status, filtro ou período, lidas à parte. Só leitura.
+  const pedidosDaLista = useMemo(() => pedidosParaLerPartes(visibleCobrancas), [visibleCobrancas]);
+  const chavePedidosDaLista = pedidosDaLista.join(",");
+  const [partesLidas, setPartesLidas] = useState<{ partes: Cobranca[]; totais: Record<number, number> }>({ partes: [], totais: {} });
+  useEffect(() => {
+    if (source !== "supabase" || !chavePedidosDaLista) return;
+    let ativo = true;
+    void lerPartesDosPedidos(chavePedidosDaLista.split(",").map(Number)).then((lidas) => {
+      if (ativo && lidas) setPartesLidas(lidas);
+    });
+    return () => {
+      ativo = false;
+    };
+    // cobrancasStats: a recarga depois de conferir relê as partes.
+  }, [chavePedidosDaLista, source, cobrancasStats]);
+
+  const linhasDaLista = useMemo<LinhaDaConferencia[]>(() => {
+    const pedidos = new Set(pedidosDaLista);
+    const daCarga = cobrancasStats.filter((c) => pedidos.has(Number(c.id_int)));
+    // A parte lida à parte não passou pelo enriquecimento da carga: o cliente
+    // vem de uma linha do mesmo pedido.
+    const modelo = new Map<number, Cobranca>();
+    daCarga.forEach((c) => {
+      if (!modelo.has(Number(c.id_int))) modelo.set(Number(c.id_int), c);
+    });
+    const lidas = partesLidas.partes
+      .filter((p) => pedidos.has(Number(p.id_int)))
+      .map((p) => {
+        const m = modelo.get(Number(p.id_int));
+        return m
+          ? {
+              ...p,
+              cliente_principal_id: p.cliente_principal_id ?? m.cliente_principal_id,
+              cliente_principal_nome: p.cliente_principal_nome || m.cliente_principal_nome,
+              socio_pagador_nome: p.socio_pagador_nome ?? m.socio_pagador_nome
+            }
+          : p;
+      });
+    // Uma parte só vale como parte se a leitura à parte a trouxe viva; sem
+    // leitura (falha ou ainda carregando), vale o que a carga tem.
+    const idsLidos = new Set(partesLidas.partes.map((p) => Number(p.id_int)));
+    const daCargaValida = daCarga.filter((c) => !idsLidos.has(Number(c.id_int)) || lidas.some((p) => p.id === c.id));
+    return agruparPartesDoPedido(visibleCobrancas, [...daCargaValida, ...lidas], partesLidas.totais);
+  }, [visibleCobrancas, cobrancasStats, partesLidas, pedidosDaLista]);
 
   const empresaDestinoSelecionada = empresaDestinoId ? getEmpresaRecebedoraFixaById(empresaDestinoId) ?? null : null;
 
@@ -926,8 +1010,8 @@ export function CobrancasList() {
         </p>
       ) : null}
 
-      <ResponsiveList<Cobranca>
-        items={visibleCobrancas}
+      <ResponsiveList<LinhaDaConferencia>
+        items={linhasDaLista}
         getKey={(cobranca) => cobranca.id}
         emptyTitle="Nenhuma cobrança encontrada"
         emptyDescription="Nenhum resultado com os filtros atuais. Ajuste a fila, os filtros ou a busca."
@@ -938,6 +1022,18 @@ export function CobrancasList() {
             ? { base: "var(--row-highlight)", hover: "var(--row-highlight-hover)" }
             : null
         }
+        // Pagamento composto: barra e bordas do grupo na cor própria; a parte
+        // que não está nesta aba fica esmaecida.
+        getRowClassName={(linha) => (linha.parteDoComposto?.esmaecida ? "opacity-50" : null)}
+        getRowStyle={(linha) => {
+          const parte = linha.parteDoComposto;
+          if (!parte) return null;
+          return {
+            boxShadow: "inset 4px 0 0 var(--composto)",
+            ...(parte.primeira ? { borderTop: "2px solid var(--composto-borda)" } : {}),
+            ...(parte.ultima ? { borderBottom: "2px solid var(--composto-borda)" } : {})
+          };
+        }}
         columns={[
           {
             header: "N°",
@@ -945,6 +1041,7 @@ export function CobrancasList() {
               <div>
                 <p className="font-semibold text-slate-950">{getNumeroCobranca(cobranca)}</p>
                 <p className="text-xs text-slate-500">OS {cobranca.os_ideal || "—"}</p>
+                <SeloComposto linha={cobranca} />
               </div>
             )
           },
@@ -966,6 +1063,7 @@ export function CobrancasList() {
                     Sócio pagador: {cobranca.socio_pagador_nome}
                   </p>
                 )}
+                <ResumoComposto linha={cobranca} />
               </div>
             )
           },
@@ -1027,8 +1125,11 @@ export function CobrancasList() {
             // `bg-white` sai do card destacado de propósito: a regra
             // `.dark article.rounded-3xl.bg-white` do globals.css usa !important
             // e venceria o style inline no tema escuro.
-            className={`rounded-3xl border border-[#d7e5e8] p-5 shadow-sm ${isCobrancaEFaturado(cobranca.tipo_cobranca) ? "" : "bg-white"}`}
-            style={isCobrancaEFaturado(cobranca.tipo_cobranca) ? { background: "var(--row-highlight)" } : undefined}
+            className={`rounded-3xl border border-[#d7e5e8] p-5 shadow-sm ${isCobrancaEFaturado(cobranca.tipo_cobranca) ? "" : "bg-white"} ${cobranca.parteDoComposto?.esmaecida ? "opacity-50" : ""}`}
+            style={{
+              ...(isCobrancaEFaturado(cobranca.tipo_cobranca) ? { background: "var(--row-highlight)" } : {}),
+              ...(cobranca.parteDoComposto ? { boxShadow: "inset 4px 0 0 var(--composto)" } : {})
+            }}
           >
             <div className="flex items-start justify-between gap-3">
               <div title={cobranca.documento ? `Documento: ${cobranca.documento}` : undefined}>
@@ -1045,6 +1146,8 @@ export function CobrancasList() {
                     Sócio pagador: {cobranca.socio_pagador_nome}
                   </p>
                 )}
+                <SeloComposto linha={cobranca} />
+                <ResumoComposto linha={cobranca} />
               </div>
               <div className="flex flex-col items-end gap-1">
                 <CobrancaStatusBadge cobranca={cobranca} />

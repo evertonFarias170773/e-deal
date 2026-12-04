@@ -8,7 +8,8 @@ import { getDataReferenciaCobranca, getEmpresaRecebedoraFixaById, FAMILIA_FATURA
 import { resolverUrlPdfBoleto } from "@/lib/boletos/pdf-url";
 import { COBRANCAS_POR_PAGINA, LIMITE_DE_COBRANCAS_NA_CARGA, leituraBateuNoLimite } from "@/features/cobrancas/lib/limite-da-carga";
 import { webhookConsultaBoletoC6 } from "@/features/cobrancas/lib/banco-boleto-biro";
-import { lerTodas, type ConsultaPaginavel } from "@/lib/supabase/ler-todas";
+import { lerPorIds, lerTodas, type ConsultaPaginavel } from "@/lib/supabase/ler-todas";
+import { STATUS_FORA_DAS_PARTES, ehParteViva } from "@/features/cobrancas/lib/partes-do-pedido";
 import { STATUS_DA_FILA, juntarPendentesDaFila } from "@/features/cobrancas/lib/fila-sem-janela";
 
 export const PAGAMENTOS_V2_SELECT_COLUMNS = [
@@ -1041,6 +1042,66 @@ export async function listarCobrancasDaProposta(idInt: number): Promise<Cobranca
   }
 
   return mapRowsToCobrancas(data);
+}
+
+/**
+ * Pagamento composto (04/12/2026, caso 26304): as cobranças VIVAS dos pedidos
+ * (fora de CANCELADO, CANCELADA, EXTORNADO e RECUSADO, o critério da trava de
+ * quitação) de qualquer data, status ou filtro, e o `valor_total` dos pedidos
+ * que têm duas ou mais. Só leitura; a Conferência agrupa as partes com
+ * `agruparPartesDoPedido` (lib/partes-do-pedido).
+ *
+ * Devolve `null` na falha: a tela segue agrupando só com o que já carregou.
+ */
+export async function lerPartesDosPedidos(
+  idInts: readonly number[]
+): Promise<{ partes: Cobranca[]; totais: Record<number, number> } | null> {
+  const client = getSupabaseClient();
+  const ids = Array.from(new Set(idInts.map(Number).filter((n) => Number.isFinite(n) && n > 0)));
+  if (!client) return null;
+  if (ids.length === 0) return { partes: [], totais: {} };
+
+  const leitura = await lerPorIds<SupabasePagamentoV2Row, number>(
+    ids,
+    (lote) =>
+      client
+        .from("pagamentos_v2")
+        .select(PAGAMENTOS_V2_SELECT)
+        .in("id_int", lote)
+        .not("status", "in", `(${STATUS_FORA_DAS_PARTES.join(",")})`) as unknown as ConsultaPaginavel<SupabasePagamentoV2Row>,
+    { chave: "id" }
+  );
+  if (leitura.error || !leitura.completo) {
+    console.warn("[Cobrancas][PartesDoPedido] Leitura das partes falhou; a lista agrupa só com o que já carregou:", leitura.error?.message);
+    return null;
+  }
+  const partes = mapRowsToCobrancas(leitura.data).filter(ehParteViva);
+
+  const contagem = new Map<number, number>();
+  partes.forEach((p) => contagem.set(Number(p.id_int), (contagem.get(Number(p.id_int)) ?? 0) + 1));
+  const compostos = Array.from(contagem.entries()).filter(([, n]) => n >= 2).map(([idInt]) => idInt);
+
+  const totais: Record<number, number> = {};
+  if (compostos.length > 0) {
+    const leituraTotais = await lerPorIds<{ id_int: number; valor_total: number | string | null }, number>(
+      compostos,
+      (lote) =>
+        client.from("propostas").select("id_int, valor_total").in("id_int", lote) as unknown as ConsultaPaginavel<{
+          id_int: number;
+          valor_total: number | string | null;
+        }>,
+      { chave: "id_int" }
+    );
+    if (!leituraTotais.error && leituraTotais.completo) {
+      for (const linha of leituraTotais.data) {
+        const total = Number(linha.valor_total);
+        if (Number.isFinite(total)) totais[Number(linha.id_int)] = total;
+      }
+    } else {
+      console.warn("[Cobrancas][PartesDoPedido] Leitura do total dos pedidos falhou; o resumo fica sem total:", leituraTotais.error?.message);
+    }
+  }
+  return { partes, totais };
 }
 
 export async function consultarDetalhesBoletoC6(idBoletoC6: string, idEmpresa: number) {
