@@ -12,7 +12,10 @@
  * ELEGÍVEL (tudo junto; qualquer outra coisa fica para o financeiro, como hoje)
  *   - pagamentos_v2 PAID e confirmado = false;
  *   - forma PIX, BOLETO, CARD_PARCELADO (C6 e Asaas) ou E-CREDITO;
- *   - proposta com is_sistema_antigo = false (true e NULL são manuais);
+ *   - proposta com is_sistema_antigo = false, ou NULL criada a partir do corte
+ *     de 16/10/2026 (mesma regra da área do cliente, decidirMarcaVibe; só na
+ *     leitura, nada é gravado na proposta — 04/12/2026, caso 26144). true é
+ *     manual; NULL anterior ao corte, ou avulsa sem valor_total, também;
  *   - sem abatimento de Conta Corrente (reserva ou marcador antigo): as funções
  *     do banco que lançam o abatimento exigem um usuário com conferencia.confirm;
  *   - não é cancelada que consta paga (lib/cancelada-que-consta-paga);
@@ -36,6 +39,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { calcularSituacaoQuitacaoProposta } from "@/features/cobrancas/services/conferencia-financeira.service";
 import { confirmacaoDeveSerRecusada } from "@/features/cobrancas/lib/cancelada-que-consta-paga";
+import { decidirMarcaVibe } from "@/features/cobrancas/lib/sistema-antigo";
 import {
   MENSAGEM_CHAT_COBRANCA_CONFERIDA,
   executarPosConfirmacao,
@@ -92,6 +96,33 @@ export type MotivoFora =
   | "QUITACAO"
   | "ERRO_NA_QUITACAO";
 
+export type LinhaMarcaProposta = {
+  is_sistema_antigo: boolean | null;
+  created_at?: string | null;
+  is_avulso?: boolean | null;
+  valor_total?: number | string | null;
+};
+
+/**
+ * A marca que a conferência automática usa. Gravada (true/false) vale como
+ * está. Vazia (NULL) conta como Vibe (false) quando a regra da área do cliente
+ * gravaria false: proposta criada a partir do corte de 16/10/2026 e que não é
+ * avulsa sem valor_total. Só leitura: a proposta continua NULL no banco.
+ */
+export function marcaParaConferencia(linha: LinhaMarcaProposta | null | undefined): { marca: boolean | null; vibePeloCorte: boolean } {
+  if (!linha) return { marca: null, vibePeloCorte: false };
+  const gravada = typeof linha.is_sistema_antigo === "boolean" ? linha.is_sistema_antigo : null;
+  if (gravada !== null) return { marca: gravada, vibePeloCorte: false };
+  const valor = linha.valor_total == null || linha.valor_total === "" ? null : Number(linha.valor_total);
+  const decisao = decidirMarcaVibe({
+    isSistemaAntigo: null,
+    isAvulso: typeof linha.is_avulso === "boolean" ? linha.is_avulso : null,
+    valorTotal: Number.isFinite(valor) ? valor : null,
+    createdAt: linha.created_at ?? null
+  });
+  return decisao === "GRAVAR" ? { marca: false, vibePeloCorte: true } : { marca: null, vibePeloCorte: false };
+}
+
 /** Cobrança com abatimento de Conta Corrente: reserva (nova) ou marcador em obs_v2 (antigo). */
 export function temAbatimentoDeContaCorrente(c: CobrancaCandidata): boolean {
   if (c.reserva_estado || c.id_pendencia != null || c.chave_reserva) return true;
@@ -119,7 +150,10 @@ export type ResultadoItem = {
   id_pagamento: string | null;
   id_int: number | null;
   forma: string | null;
+  /** A marca gravada na proposta (NULL continua NULL). */
   marca: boolean | null;
+  /** NULL contado como Vibe pelo corte de 16/10/2026 (não gravado). */
+  vibePeloCorte?: true;
   decisao: "CONFERIRIA" | "CONFERIDA" | "MANUAL" | "JA_CONFERIDA_POR_OUTRO" | "FALHOU";
   motivo?: MotivoFora;
   quitacao?: { podeConfirmar: boolean; valorTotalProposta: number; novoValorQuitado: number };
@@ -184,27 +218,30 @@ export async function varrerConferenciaAutomatica(
   }
 
   const idsPedido = [...new Set(candidatas.map((c) => c.id_int).filter((v): v is number => typeof v === "number"))];
-  const marcas = new Map<number, boolean | null>();
+  const marcas = new Map<number, LinhaMarcaProposta>();
   if (idsPedido.length > 0) {
     const { data: propostasData, error: erroPropostas } = await supabase
       .from("propostas")
-      .select("id_int, is_sistema_antigo")
+      .select("id_int, is_sistema_antigo, created_at, is_avulso, valor_total")
       .in("id_int", idsPedido);
     if (erroPropostas) throw new Error(`Leitura das propostas falhou: ${erroPropostas.message}`);
-    for (const linha of (Array.isArray(propostasData) ? propostasData : []) as Array<{ id_int: number; is_sistema_antigo: boolean | null }>) {
-      marcas.set(Number(linha.id_int), typeof linha.is_sistema_antigo === "boolean" ? linha.is_sistema_antigo : null);
+    for (const linha of (Array.isArray(propostasData) ? propostasData : []) as Array<LinhaMarcaProposta & { id_int: number }>) {
+      marcas.set(Number(linha.id_int), linha);
     }
   }
 
   for (const c of candidatas) {
     resumo.examinadas++;
-    const marca = c.id_int ? (marcas.has(c.id_int) ? marcas.get(c.id_int)! : null) : null;
+    const linhaMarca = c.id_int ? marcas.get(c.id_int) ?? null : null;
+    const gravada = linhaMarca && typeof linhaMarca.is_sistema_antigo === "boolean" ? linhaMarca.is_sistema_antigo : null;
+    const { marca, vibePeloCorte } = marcaParaConferencia(linhaMarca);
     const item: ResultadoItem = {
       id: c.id,
       id_pagamento: c.id_pagamento ?? null,
       id_int: c.id_int ?? null,
       forma: c.tipo_cobranca ?? null,
-      marca,
+      marca: gravada,
+      ...(vibePeloCorte ? { vibePeloCorte: true as const } : {}),
       decisao: "MANUAL"
     };
     try {

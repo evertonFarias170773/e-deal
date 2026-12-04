@@ -33,6 +33,7 @@ const auto = await import("../../src/features/cobrancas/services/conferencia-aut
 const {
   AUTOR_CONFERENCIA_AUTOMATICA,
   lerModoConferenciaAutomatica,
+  marcaParaConferencia,
   motivoParaFicarManual,
   temAbatimentoDeContaCorrente,
   varrerConferenciaAutomatica
@@ -89,7 +90,7 @@ let posChamadas: Array<{ id: unknown; opcoes: unknown }> = [];
 const posFalso = async (_s: unknown, c: { id: unknown }, opcoes: unknown) => { posChamadas.push({ id: c.id, opcoes }); };
 const logs: string[] = [];
 
-async function varrer(modo: "desligado" | "sombra" | "ligado", candidatas: unknown[], marcas: Array<{ id_int: number; is_sistema_antigo: boolean | null }>, opcoes: { quitacao?: typeof quitaOk; update?: { data: unknown; error: unknown } } = {}) {
+async function varrer(modo: "desligado" | "sombra" | "ligado", candidatas: unknown[], marcas: Array<{ id_int: number; is_sistema_antigo: boolean | null; created_at?: string; is_avulso?: boolean; valor_total?: number }>, opcoes: { quitacao?: typeof quitaOk; update?: { data: unknown; error: unknown } } = {}) {
   falso.zerar();
   posChamadas = [];
   logs.length = 0;
@@ -186,6 +187,36 @@ async function varrer(modo: "desligado" | "sombra" | "ligado", candidatas: unkno
   const resumo = await varrerConferenciaAutomatica(client, "ligado", { calcularQuitacao: quitaOk as never, posConfirmacao: posFalso as never, log: () => {} });
   const dec = resumo.itens.map((i) => i.decisao).join(",");
   confere("falha de uma cobranca nao impede as outras (FALHOU, CONFERIDA)", dec === "FALHOU,CONFERIDA" && resumo.falhas === 1 && resumo.conferidas === 1, resumo);
+}
+
+// ── B2. marca vazia depois do corte de 16/10/2026 conta como Vibe (04/12/2026, caso 26144) ──
+console.log("== B2. marca vazia e o corte de 16/10/2026 (so leitura)");
+confere("vazia, criada depois do corte: conta como Vibe", JSON.stringify(marcaParaConferencia({ is_sistema_antigo: null, created_at: "2026-12-03T13:00:00Z", is_avulso: false, valor_total: 350 })) === JSON.stringify({ marca: false, vibePeloCorte: true }));
+confere("vazia, criada antes do corte: continua NULL", marcaParaConferencia({ is_sistema_antigo: null, created_at: "2026-10-16T14:49:59Z", is_avulso: false, valor_total: 350 }).marca === null);
+confere("vazia, sem created_at: continua NULL", marcaParaConferencia({ is_sistema_antigo: null }).marca === null);
+confere("vazia, avulsa sem valor_total: continua NULL", marcaParaConferencia({ is_sistema_antigo: null, created_at: "2026-12-03T13:00:00Z", is_avulso: true, valor_total: 0 }).marca === null);
+confere("true continua true, mesmo depois do corte", JSON.stringify(marcaParaConferencia({ is_sistema_antigo: true, created_at: "2026-12-03T13:00:00Z", is_avulso: false, valor_total: 350 })) === JSON.stringify({ marca: true, vibePeloCorte: false }));
+confere("proposta nao encontrada: NULL", marcaParaConferencia(null).marca === null);
+{
+  const cands = [
+    { ...BASE, id: "e1", id_pagamento: "26144-A", id_int: 26144, tipo_cobranca: "E-CREDITO" },
+    { ...BASE, id: "e2", id_int: 23871 },
+    { ...BASE, id: "e3", id_int: 20000 }
+  ];
+  const marcas = [
+    { id_int: 26144, is_sistema_antigo: null, created_at: "2026-12-01T12:00:00Z", is_avulso: false, valor_total: 350 },
+    { id_int: 23871, is_sistema_antigo: true, created_at: "2026-11-01T12:00:00Z", is_avulso: false, valor_total: 350 },
+    { id_int: 20000, is_sistema_antigo: null, created_at: "2026-09-01T12:00:00Z", is_avulso: false, valor_total: 350 }
+  ];
+  const r = await varrer("sombra", cands, marcas as never);
+  const porId = Object.fromEntries(r.resumo.itens.map((i) => [i.id, i]));
+  confere("sombra: 26144 (vazio, depois do corte) CONFERIRIA, sem gravar marca nem cobranca",
+    porId.e1.decisao === "CONFERIRIA" && porId.e1.marca === null && porId.e1.vibePeloCorte === true &&
+    falso.chamadas.every((c) => c.op === "select"), { item: porId.e1, chamadas: falso.chamadas.map((c) => `${c.tabela}:${c.op}`) });
+  confere("sombra: 23871 (true) fica manual", porId.e2.motivo === "MARCA_SISTEMA_ANTIGO" && !porId.e2.vibePeloCorte, porId.e2);
+  confere("sombra: vazio anterior ao corte fica manual", porId.e3.motivo === "MARCA_NULL" && !porId.e3.vibePeloCorte, porId.e3);
+  const fonte = (await import("node:fs")).readFileSync(path.join(AQUI, "../../src/features/cobrancas/services/conferencia-automatica.server.ts"), "utf8");
+  confere("a leitura da proposta traz created_at, is_avulso e valor_total", fonte.includes('.select("id_int, is_sistema_antigo, created_at, is_avulso, valor_total")'));
 }
 
 // ── C. a rota ───────────────────────────────────────────────────────────────
