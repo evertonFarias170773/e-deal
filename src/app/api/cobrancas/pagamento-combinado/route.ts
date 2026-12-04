@@ -12,6 +12,7 @@ import { boletoBiroNoC6, webhookBoletoAVista, webhookDaBiroC6ComSegredo } from "
 import { cabecalhosWebhookN8n } from "@/lib/n8n/webhook-segredo";
 import { recusaDoGatilhoNoErro, recusaDoTipoNoPedido } from "@/features/cobrancas/lib/tipo-x-retrabalho";
 import { lerContextoRetrabalhoDoPedido } from "@/features/cobrancas/services/tipo-x-retrabalho.service";
+import { gravarMarcaNaCriacaoDaCobranca, lerCaixaSistemaAntigo } from "@/features/cobrancas/lib/sistema-antigo";
 import { CODIGO_PEDIDO_ENTREGUE, MENSAGEM_PEDIDO_ENTREGUE, statusEhEntregue } from "@/features/orcamentos/services/pedido-entregue";
 
 export async function POST(request: NextRequest) {
@@ -67,6 +68,8 @@ export async function POST(request: NextRequest) {
     observacao,
     chaveIdempotencia
   } = body;
+  // Caixa "Pedido do sistema antigo" do modal (04/12/2026). Ausente = não toca na marca.
+  const caixaSistemaAntigo = lerCaixaSistemaAntigo(body?.sistemaAntigo);
 
   if (!idInt || !idCliente || !valorCredito || !valorSecundario || !tipoSecundario) {
     return NextResponse.json(
@@ -431,6 +434,11 @@ export async function POST(request: NextRequest) {
       await supabaseUser.from("pagamentos_v2").update({ status: "CANCELADO", motivo_cancela: "Saldo insuficiente no momento do consumo." }).eq("id", insertedCredito.id);
       return NextResponse.json({ success: false, error: `Saldo insuficiente no momento do processamento (restante não coberto: R$ ${restante.toFixed(2)}). Tente novamente.` }, { status: 409 });
     }
+
+    // D2. Marca do pedido, na mesma requisição que gravou o E-Crédito pago
+    // (04/12/2026, caso 26144). Vale também quando a secundária falhar.
+    const marca = await gravarMarcaNaCriacaoDaCobranca(supabaseUser, Number(idInt), caixaSistemaAntigo);
+    if (marca.erro) console.warn(`[pagamento-combinado] marca is_sistema_antigo nao gravada no pedido ${idInt}:`, marca.erro);
 
     // E. Criar Cobrança Secundária — no nome do PAGADOR.
     //

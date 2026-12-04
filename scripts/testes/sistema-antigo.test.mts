@@ -20,7 +20,9 @@ const {
   decidirGravacaoMarca,
   gravarMarcaSistemaAntigo,
   osIdealDaCobranca,
-  validarOsIdeal
+  validarOsIdeal,
+  gravarMarcaNaCriacaoDaCobranca,
+  lerCaixaSistemaAntigo
 } = await import("../../src/features/cobrancas/lib/sistema-antigo.ts");
 
 let falhas = 0;
@@ -160,6 +162,53 @@ for (const [nome, linha] of [
   let r: Awaited<ReturnType<typeof gravarMarcaVibePelaAreaCliente>> | null = null;
   try { r = await gravarMarcaVibePelaAreaCliente(quebrado, 23900); } catch { lancou = true; }
   confere("excecao inesperada tambem nao lanca (a cobranca segue)", !lancou && r?.erro === "cliente quebrado", r);
+}
+
+// ── D. marca gravada pelo servidor na criação da cobrança (04/12/2026, caso 26144) ──
+console.log("== D. servidor, na mesma requisicao da cobranca");
+confere("true -> false pela tela: PRESERVA (caixa desmarcada nao tira a marca)", decidirGravacaoMarca({ ...normal, isSistemaAntigo: true }, false) === "PRESERVA_SISTEMA_ANTIGO");
+confere("false -> true pela tela: grava (caixa marcada)", decidirGravacaoMarca({ ...normal, isSistemaAntigo: false }, true) === "GRAVAR");
+{
+  const { r, updates } = await gravar({ is_sistema_antigo: true, is_avulso: false, valor_total: 350 }, false);
+  confere("reforco da tela: true com caixa desmarcada -> nenhum update", r.decisao === "PRESERVA_SISTEMA_ANTIGO" && updates.length === 0, { r, updates });
+}
+{
+  const { updates } = await gravar({ is_sistema_antigo: null, is_avulso: false, valor_total: 350 }, false);
+  confere("reforco da tela: o update de false so pega marca vazia (is null no filtro)", JSON.stringify(updates[0]?.filtros).includes('["is",["is_sistema_antigo",null]]'), updates[0]?.filtros);
+}
+confere("caixa no corpo: so booleano vale", lerCaixaSistemaAntigo(true) === true && lerCaixaSistemaAntigo(false) === false &&
+  lerCaixaSistemaAntigo(undefined) === null && lerCaixaSistemaAntigo("true") === null && lerCaixaSistemaAntigo(null) === null);
+async function servidor(caixa: boolean | null, respostaUpdate: RespostaUpdate = { data: [{ id_int: 26144 }], error: null }) {
+  falso.zerar();
+  falso.responder("propostas:update", respostaUpdate);
+  const r = await gravarMarcaNaCriacaoDaCobranca(client, 26144, caixa);
+  const updates = falso.chamadas.filter((c) => c.tabela === "propostas" && c.op === "update");
+  return { r, updates };
+}
+{
+  const { r, updates } = await servidor(false);
+  const f = JSON.stringify(updates[0]?.filtros);
+  confere("desmarcada: UM update false, so onde a marca esta vazia", r.gravou && updates.length === 1 &&
+    JSON.stringify(updates[0]?.payload) === JSON.stringify({ is_sistema_antigo: false }) && f.includes('["is",["is_sistema_antigo",null]]'), { r, updates });
+  confere("desmarcada: leva a trava da avulsa e o id_int", f.includes("valor_total.gt.0") && f.includes('["eq",["id_int",26144]]'), updates[0]?.filtros);
+}
+{
+  const { r, updates } = await servidor(true);
+  const f = JSON.stringify(updates[0]?.filtros);
+  confere("marcada: UM update true, onde a marca nao e true (vazia ou false)", r.gravou && updates.length === 1 &&
+    JSON.stringify(updates[0]?.payload) === JSON.stringify({ is_sistema_antigo: true }) && f.includes('["not",["is_sistema_antigo","is",true]]'), { r, updates });
+}
+{
+  const { r, updates } = await servidor(null);
+  confere("caixa ausente no corpo (outro chamador): nao toca na marca", r.decisao === "SEM_CAIXA" && updates.length === 0, { r, updates });
+}
+{
+  const { r } = await servidor(false, { data: [], error: null });
+  confere("pedido ja marcado (zero linhas): nao e erro", r.gravou === false && !r.erro, r);
+}
+{
+  const { r } = await servidor(false, { data: null, error: { message: "falha simulada" } });
+  confere("erro do banco: devolve o erro, nao lanca (a cobranca ja existe)", r.gravou === false && r.erro === "falha simulada", r);
 }
 
 console.log(falhas === 0 ? "\nTODOS OS TESTES PASSARAM" : `\n${falhas} TESTE(S) FALHARAM`);

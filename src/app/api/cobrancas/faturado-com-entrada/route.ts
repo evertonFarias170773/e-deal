@@ -5,6 +5,7 @@ import { verificarEscopoPropostaServerSide } from "@/lib/auth/verificar-escopo-p
 import { montarUrlPublicaCobranca } from "@/features/cobrancas/cobrancas-utils";
 import { recusaDoGatilhoNoErro, recusaDoTipoNoPedido } from "@/features/cobrancas/lib/tipo-x-retrabalho";
 import { lerContextoRetrabalhoDoPedido } from "@/features/cobrancas/services/tipo-x-retrabalho.service";
+import { gravarMarcaNaCriacaoDaCobranca, lerCaixaSistemaAntigo } from "@/features/cobrancas/lib/sistema-antigo";
 import { CODIGO_PEDIDO_ENTREGUE, MENSAGEM_PEDIDO_ENTREGUE, statusEhEntregue } from "@/features/orcamentos/services/pedido-entregue";
 import { getPropostaDetailById } from "@/features/orcamentos/services/orcamentos.service";
 import { centavosDoValor } from "@/features/orcamentos/lib/total-no-centavo";
@@ -199,6 +200,11 @@ export async function POST(request: Request) {
       }
     ]);
     if (chatErr) console.warn("[faturado-com-entrada] Falha ao registrar o Histórico:", chatErr.message);
+
+    // Marca do pedido, na mesma requisição que criou as duas cobranças
+    // (04/12/2026, caso 26144). Caixa ausente no corpo = não toca na marca.
+    const marca = await gravarMarcaNaCriacaoDaCobranca(supabase, idInt, lerCaixaSistemaAntigo(body.sistemaAntigo));
+    if (marca.erro) console.warn(`[faturado-com-entrada] marca is_sistema_antigo nao gravada no pedido ${idInt}:`, marca.erro);
 
     return NextResponse.json({
       success: true,

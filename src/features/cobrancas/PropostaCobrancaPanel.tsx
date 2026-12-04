@@ -1149,6 +1149,7 @@ export function PropostaCobrancaPanel({
           idEmpresa: form.id_empresa ?? empresaRecebedora.id,
           empresa: form.empresa ?? empresaRecebedora.nome,
           osIdeal: osIdealDaCobranca(sistemaAntigo, form.osIdeal) || null,
+          sistemaAntigo,
           observacao: form.observacao || null
         },
         proposta
@@ -1355,7 +1356,9 @@ export function PropostaCobrancaPanel({
             empresa: proposta.empresa || "Ideal Grafica",
             idEmpresa: form.id_empresa || 1,
             vencimento: getDefaultVencimento(0),
-            chaveIdempotencia
+            chaveIdempotencia,
+            // Caixa "Pedido do sistema antigo": o servidor grava a marca na mesma requisição (04/12/2026).
+            sistemaAntigo
         };
 
         if (isCombined) {
@@ -1383,7 +1386,8 @@ export function PropostaCobrancaPanel({
                 // financeiro le. O id e o que permite casar a cobranca com o modelo
                 // depois, sem depender de comparacao de string.
                 idModeloCobranca: tipoSecundario === "E-FATURADO" ? condicaoSecundaria || null : null,
-                chaveIdempotencia
+                chaveIdempotencia,
+                sistemaAntigo
             };
         }
 

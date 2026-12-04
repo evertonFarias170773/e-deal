@@ -296,6 +296,8 @@ export type ParametrosFaturadoComEntrada = {
   idEmpresa: number;
   empresa: string;
   osIdeal: string | null;
+  /** Caixa "Pedido do sistema antigo": o servidor grava a marca no mesmo insert (04/12/2026). */
+  sistemaAntigo: boolean;
   observacao: string | null;
 };
 
@@ -1345,6 +1347,7 @@ export function CobrancasProvider({ children }: { children: ReactNode }) {
         idEmpresa: params.idEmpresa,
         empresa: params.empresa,
         osIdeal: params.osIdeal,
+        sistemaAntigo: params.sistemaAntigo,
         observacao: params.observacao
       })
     });

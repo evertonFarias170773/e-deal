@@ -57,6 +57,7 @@ import { calcularSituacaoQuitacaoProposta } from "@/features/cobrancas/services/
 import { montarUrlPublicaCobranca } from "@/features/cobrancas/cobrancas-utils";
 import { recusaDoGatilhoNoErro, recusaDoTipoNoPedido } from "@/features/cobrancas/lib/tipo-x-retrabalho";
 import { lerContextoRetrabalhoDoPedido } from "@/features/cobrancas/services/tipo-x-retrabalho.service";
+import { gravarMarcaNaCriacaoDaCobranca, lerCaixaSistemaAntigo } from "@/features/cobrancas/lib/sistema-antigo";
 import { CODIGO_PEDIDO_ENTREGUE, MENSAGEM_PEDIDO_ENTREGUE, statusEhEntregue } from "@/features/orcamentos/services/pedido-entregue";
 
 type UsuarioMinRow = {
@@ -139,6 +140,8 @@ export async function POST(request: NextRequest) {
     atendente?: string;
     vencimento?: string;
     chaveIdempotencia?: string;
+    /** Caixa "Pedido do sistema antigo" do modal (04/12/2026). Ausente = não toca na marca. */
+    sistemaAntigo?: boolean;
   };
 
   try {
@@ -148,6 +151,7 @@ export async function POST(request: NextRequest) {
   }
 
   const { idInt, idCliente, valor, observacao, descricao, clienteNome, empresa, idEmpresa, atendente, vencimento, chaveIdempotencia } = body;
+  const caixaSistemaAntigo = lerCaixaSistemaAntigo(body.sistemaAntigo);
 
   if (!idInt || !idCliente || !valor || valor <= 0) {
     return NextResponse.json(
@@ -475,6 +479,10 @@ export async function POST(request: NextRequest) {
       { status: 409 }
     );
   }
+
+  // ── 7c. Marca do pedido, na mesma requisição (04/12/2026, caso 26144) ──────
+  const marca = await gravarMarcaNaCriacaoDaCobranca(supabase, idInt, caixaSistemaAntigo);
+  if (marca.erro) console.warn(`[usar-credito] marca is_sistema_antigo nao gravada no pedido ${idInt}:`, marca.erro);
 
   console.info(`[usar-credito] Concluído: proposta=#${idInt}, pagamento=${novoPagamento.id}, pendencias=${JSON.stringify(slicesConsumidos)}`);
 
