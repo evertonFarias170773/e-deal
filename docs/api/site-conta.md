@@ -43,13 +43,16 @@ Resposta (200):
   "expira_em": "2027-01-01T12:00:00.000Z",
   "clientes": [
     { "id_cliente": 58613, "nome": "Teste Testando", "cnpj": "00.000.000/0001-00" }
-  ]
+  ],
+  "nome": "Teste Testando",
+  "cadastro_completo": true
 }
 ```
 
 - A sessão vale **30 dias** e pode ser encerrada com "sair".
+- `nome` e `cadastro_completo` são os mesmos de "meus dados" (seção 7). Com `cadastro_completo: false`, mande a pessoa para o cadastro (seção 6) antes de qualquer pedido.
 - `clientes` são todos os cadastros em que o e-mail aparece: e-mail principal, de contato ou financeiro do cliente, ou e-mail de um contato **ativo** do cliente. Um mesmo e-mail pode estar em vários clientes (ex.: contador), e o login vê todos, cada um com o seu CNPJ.
-- Lista vazia é normal: a conta existe, mas ainda não há cliente com esse e-mail (o cadastro vem na etapa 2).
+- Lista vazia é normal: a conta existe, mas ainda não há cliente com esse e-mail. Mande para o cadastro (seção 6).
 - **E-mail de quem trabalha no Vibe** (conta da equipe no Supabase Auth ou em `usuarios`) nunca liga a cliente, mesmo que esteja num cadastro: o login entra como conta sem cliente (desde 03/12/2026). Ele vê só os orçamentos que ele mesmo criou pelo site.
 - Erros específicos: `CODIGO_INVALIDO` (401, com `tentativas_restantes`), `CODIGO_BLOQUEADO` (403, depois de 5 erros nem o código certo vale mais; peça outro), `CODIGO_EXPIRADO` (401, também quando não há código pedido).
 
@@ -136,7 +139,8 @@ Resposta (201):
 **Cliente**
 
 - Login **ligado** a cliente(s): o orçamento é de um deles. Com um só, `id_cliente` pode faltar; com mais de um, é obrigatório. `id_cliente` de outro cliente: **403 `CLIENTE_NAO_LIGADO`**. Mandar `cliente` nesse caso: **422 `CLIENTE_JA_LIGADO`**.
-- Login **sem cliente**: mande `cliente` em vez de `id_cliente`:
+- Login **sem cliente** que já fez o cadastro (seção 6) com um documento que já era de outro cliente (ou login da equipe): mande o pedido **sem** `cliente` e sem `id_cliente`. Vale o documento guardado na conta, com a regra de documento já cadastrado logo abaixo. `entrega` é opcional: sem ela, vale o endereço do cadastro do site.
+- Login **sem cliente** e sem cadastro (caminho antigo, continua aceito até a tela nova): mande `cliente` em vez de `id_cliente`:
 
   ```json
   "cliente": { "documento": "123.456.789-09", "nome": "Nome ou razão social", "telefone": "(51) 99999-0000" }
@@ -178,6 +182,50 @@ Authorization: Bearer <token>
 
 Resposta (200): `{ "ok": true }`. Encerra a sessão desse token. Pode ser chamada mais de uma vez.
 
+## 6. Completar cadastro
+
+Logo depois do login, para a conta sem cliente ligado (`cadastro_completo: false`), antes de qualquer pedido.
+
+```
+POST /api/v1/site/conta/cadastro
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "documento": "123.456.789-09",
+  "nome": "Nome ou razão social",
+  "telefone": "(51) 99999-0000",
+  "entrega": { "cep": "90010-000", "endereco": "Rua dos Andradas", "numero": "1000", "complemento": null,
+               "bairro": "Centro Histórico", "cidade": "Porto Alegre", "uf": "RS" }
+}
+```
+
+Resposta (200): `{ "ok": true, "cadastro_completo": true, "nome": "Nome ou razão social" }`
+
+- Documento novo: o cliente é cadastrado na hora, com o vendedor do rodízio, o e-mail do login e o endereço (que vale para entrega e faturamento). Do próximo login em diante a conta já vem ligada a ele.
+- Documento que já é de um cliente: nada é criado nem alterado nesse cliente. O documento fica guardado na conta, e os pedidos dela vão para esse cliente, com o aviso de e-mail não confirmado para o vendedor.
+- A resposta é **a mesma nos dois casos**, inclusive no tempo (cerca de 6,5 s), para não revelar quem já é cliente. Mostre uma espera na tela.
+- Só uma vez por conta: conta já ligada a cliente, ou que já completou, recebe **409 `CADASTRO_JA_COMPLETO`**.
+- CPF/CNPJ com dígito errado, nome com menos de 2 letras, telefone sem DDD ou endereço incompleto: **400 `DADOS_INVALIDOS`**.
+- Limite: 5 por conta por hora e 100 por hora no total.
+
+## 7. Meus dados
+
+```
+GET /api/v1/site/conta/eu
+Authorization: Bearer <token>
+```
+
+Resposta (200):
+
+```json
+{ "ok": true, "email": "cliente@empresa.com.br", "nome": "Nome para a saudação", "cadastro_completo": true,
+  "clientes": [{ "id_cliente": 58613, "nome": "Teste Testando", "cnpj": "00.000.000/0001-00" }] }
+```
+
+- `nome` é para chamar o cliente na tela. No primeiro cliente ligado: o nome do contato quando o e-mail está só num contato; senão o nome fantasia, ou a razão social. Conta sem cliente ligado: o nome digitado no cadastro do site. Sem nada disso: `null` (use o e-mail).
+- `cadastro_completo` é `true` quando a conta tem cliente ligado ou já completou o cadastro.
+
 ## Erros
 
 | Status | `codigo` | Quando |
@@ -190,6 +238,7 @@ Resposta (200): `{ "ok": true }`. Encerra a sessão desse token. Pode ser chamad
 | 401 | `CODIGO_EXPIRADO` | Código vencido ou não pedido |
 | 403 | `CODIGO_BLOQUEADO` | 5 erros no mesmo código |
 | 403 | `CLIENTE_NAO_LIGADO` | `id_cliente` não é ligado ao e-mail da sessão |
+| 409 | `CADASTRO_JA_COMPLETO` | Completar cadastro numa conta já ligada a cliente ou que já completou |
 | 422 | `CLIENTE_JA_LIGADO` | Criar orçamento com `cliente` num login que já tem cliente ligado |
 | 422 | `CLIENTE_OBRIGATORIO` | Criar orçamento sem dizer o cliente (`id_cliente` com mais de um ligado; `cliente` sem nenhum) |
 | 422 | `ENTREGA_OBRIGATORIA` | `cliente` sem `entrega`, ou cliente do login sem endereço e sem `entrega` |
@@ -208,6 +257,7 @@ Resposta (200): `{ "ok": true }`. Encerra a sessão desse token. Pode ser chamad
 | Pedir código | 10 por IP a cada 10 minutos; 5 por e-mail por hora; 300 por hora no total |
 | Confirmar código | 30 por IP a cada 10 minutos; e 5 erros por código |
 | Criar orçamento | 10 por conta por hora; 200 por hora no total (conta também a tentativa recusada) |
+| Completar cadastro | 5 por conta por hora; 100 por hora no total |
 
 O IP não é gravado (só um balde do HMAC da rede, como na rota de frete), e o e-mail entra no contador também só como HMAC.
 

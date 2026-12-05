@@ -4,10 +4,12 @@
  */
 import { criarClientServiceRole, ipDaRequisicao } from "@/features/cadastros/services/cadastro-online.server";
 import { normalizarCodigo, normalizarEmail } from "@/features/site/lib/conta-site";
+import { meusDados } from "@/features/site/services/cadastro-site.server";
 import {
   confirmarCodigo,
   ipDentroDoLimiteDoConfirmar,
-  LIMITE_CONFIRMAR_IP
+  LIMITE_CONFIRMAR_IP,
+  sessaoDoToken
 } from "@/features/site/services/conta-site.server";
 import {
   erroConta,
@@ -48,7 +50,17 @@ export async function POST(request: Request) {
       return erroConta(403, "CODIGO_BLOQUEADO", "Código bloqueado depois de 5 tentativas. Peça um novo código.");
     }
     if (r.tipo === "expirado") return erroConta(401, "CODIGO_EXPIRADO", "Código expirado ou inexistente. Peça um novo código.");
-    return responderConta({ ok: true, token: r.token, expira_em: r.expira_em, clientes: r.clientes });
+    // Nome para a saudação e situação do cadastro (05/12/2026), os mesmos de GET /conta/eu.
+    const sessao = await sessaoDoToken(service, r.token);
+    const dados = sessao ? await meusDados(service, sessao) : null;
+    return responderConta({
+      ok: true,
+      token: r.token,
+      expira_em: r.expira_em,
+      clientes: r.clientes,
+      nome: dados?.nome ?? null,
+      cadastro_completo: dados?.cadastro_completo ?? r.clientes.length > 0
+    });
   } catch (erro) {
     console.error("[site-conta-confirmar]", erro instanceof Error ? erro.message : erro);
     return indisponivelConta();

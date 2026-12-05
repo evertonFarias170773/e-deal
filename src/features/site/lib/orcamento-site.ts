@@ -62,7 +62,7 @@ type Resultado<T> = { ok: true; valor: T } | { ok: false; erro: string };
 
 const texto = (v: unknown, max = 200): string => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
-function lerCliente(bruto: unknown): Resultado<ClienteNovoDaEntrada> {
+export function lerCliente(bruto: unknown): Resultado<ClienteNovoDaEntrada> {
   const c = (bruto && typeof bruto === "object" ? bruto : {}) as Record<string, unknown>;
   const digitos = texto(c.documento, 30).replace(/\D/g, "");
   const tipoPessoa = digitos.length === 11 ? "FISICA" : "JURIDICA";
@@ -75,7 +75,7 @@ function lerCliente(bruto: unknown): Resultado<ClienteNovoDaEntrada> {
   return { ok: true, valor: { tipoPessoa, documentoDigitos: validacao.digits, nome, telefone } };
 }
 
-function lerEntrega(bruto: unknown): Resultado<EntregaDaEntrada> {
+export function lerEntrega(bruto: unknown): Resultado<EntregaDaEntrada> {
   const e = (bruto && typeof bruto === "object" ? bruto : {}) as Record<string, unknown>;
   const cep = texto(e.cep, 12).replace(/\D/g, "");
   if (cep.length !== 8) return { ok: false, erro: "Informe o CEP da entrega com 8 dígitos." };

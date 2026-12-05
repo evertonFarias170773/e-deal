@@ -169,7 +169,7 @@ export async function idsDosClientesDoEmail(service: SupabaseClient, email: stri
   return Array.isArray(data) ? data.map(Number).filter((n) => Number.isInteger(n) && n > 0) : [];
 }
 
-async function clientesLigados(service: SupabaseClient, ids: number[]): Promise<ClienteLigado[]> {
+export async function clientesLigados(service: SupabaseClient, ids: number[]): Promise<ClienteLigado[]> {
   if (ids.length === 0) return [];
   const { data, error } = await service
     .from("clientes")

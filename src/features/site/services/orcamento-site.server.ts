@@ -41,6 +41,7 @@ import {
   type LinhaTipoVariacao,
   type LinhaVariacao
 } from "@/features/site/lib/orcamento-site";
+import { clienteGuardadoNaConta, dadosDaConta } from "@/features/site/services/cadastro-site.server";
 import { consumir, idsDosClientesDoEmail, type SessaoSite } from "@/features/site/services/conta-site.server";
 import { carregarProdutos, cotarFreteDoSite } from "@/features/site/services/frete-site.server";
 
@@ -85,7 +86,7 @@ async function vendedorDoCodigo(service: SupabaseClient, idVendedor: string): Pr
 }
 
 /** Próximo do rodízio (atômico no banco) com o código e o nome comercial dele. */
-async function vendedorDoRodizio(service: SupabaseClient): Promise<Vendedor & { idVendedor: string }> {
+export async function vendedorDoRodizio(service: SupabaseClient): Promise<Vendedor & { idVendedor: string }> {
   const { data: userId, error } = await service.rpc("site_cliente_proximo_vendedor");
   if (error || !userId) throw new Error(`rodizio indisponivel: ${error?.message ?? "sem vendedor"}`);
   const { data: u, error: erroUsuario } = await service
@@ -159,8 +160,9 @@ const ehRetira = (f: { transportadora: string }) =>
 export async function criarOrcamentoDoSite(
   service: SupabaseClient,
   sessao: SessaoSite,
-  entrada: EntradaOrcamentoSite
+  entradaRecebida: EntradaOrcamentoSite
 ): Promise<ResultadoCriarOrcamento> {
+  let entrada = entradaRecebida;
   if (!(await consumir(service, `login-orc:${sessao.id_conta}`, LIMITE_ORCAMENTO_CONTA))) {
     return { tipo: "limite", segundos: LIMITE_ORCAMENTO_CONTA.segundos };
   }
@@ -181,6 +183,14 @@ export async function criarOrcamentoDoSite(
     modo = "ligado";
   } else {
     if (entrada.idCliente !== null) return recusa(403, "CLIENTE_NAO_LIGADO", "Este cliente não está ligado ao seu e-mail.");
+    // Conta que já completou o cadastro (05/12/2026) e não tem cliente ligado (documento
+    // que já era de um cliente, ou e-mail da equipe): usa o documento guardado na conta.
+    // O corpo com `cliente` continua valendo, como antes.
+    if (!entrada.cliente) {
+      const conta = await dadosDaConta(service, sessao.id_conta);
+      const guardado = clienteGuardadoNaConta(conta);
+      if (guardado) entrada = { ...entrada, cliente: guardado, entrega: entrada.entrega ?? conta.entrega };
+    }
     if (!entrada.cliente) return recusa(422, "CLIENTE_OBRIGATORIO", "Informe CPF ou CNPJ, nome e telefone.");
     // Exigida ANTES de procurar o documento: a resposta não pode contar se ele já existe.
     if (!entrada.entrega) return recusa(422, "ENTREGA_OBRIGATORIA", "Informe o endereço de entrega.");
