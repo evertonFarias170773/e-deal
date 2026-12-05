@@ -100,6 +100,7 @@ Authorization: Bearer <token>
 
 - Vêm os orçamentos dos clientes ligados ao e-mail **e** os que esta conta criou pela seção 4. Num cliente que não é ligado (documento já cadastrado), só os que a conta criou.
 - `id_cliente` é opcional: sem ele vêm todos. Cliente que não é ligado ao e-mail e onde a conta não criou orçamento recebe **403 `CLIENTE_NAO_LIGADO`**.
+- `grupo` é opcional (desde 05/12/2026): `orcamentos` (não pagos), `pedidos` (pagos ou liberados, da arte à entrega), `cancelados` ou `todos` (o mesmo que não mandar). Proposta sem status no Vibe só aparece em `todos`. Cada linha traz `etapa` (seção 8).
 - `pagina` é opcional (começa em 1). 50 orçamentos por página, do mais novo para o mais antigo. `tem_mais` diz se há próxima página.
 
 Resposta (200):
@@ -118,7 +119,8 @@ Resposta (200):
       "itens": [{ "produto": "Ingresso", "quantidade": 1000, "subtotal": 150.0 }],
       "total": 150.0,
       "link_pagamento": "https://vibe.ai-ideal.com.br/p/22336-...",
-      "criado_no_site": false
+      "criado_no_site": false,
+      "etapa": { "codigo": "AGUARDANDO_PAGAMENTO", "rotulo": "Aguardando pagamento" }
     }
   ],
   "pagina": 1,
@@ -261,6 +263,96 @@ Resposta (200):
 - `nome` é para chamar o cliente na tela. No primeiro cliente ligado: o nome do contato quando o e-mail está só num contato; senão o nome fantasia, ou a razão social. Conta sem cliente ligado: o nome digitado no cadastro do site. Sem nada disso: `null` (use o e-mail).
 - `cadastro_completo` é `true` quando a conta tem cliente ligado ou já completou o cadastro.
 
+## 8. Painel do cliente: resumo, detalhe e nota fiscal (05/12/2026)
+
+Só leitura. Mesma sessão e mesmo escopo de "meus orçamentos": a proposta precisa ser de um cliente ligado ao e-mail **ou** ter sido criada por esta conta (seção 4). Fora disso, **403 `PEDIDO_NAO_LIGADO`**, inclusive para número que não existe (a resposta não diz qual dos dois).
+
+### Etapa (status do Vibe → etapa do cliente)
+
+| Status do Vibe (`propostas.status_interno`) | `etapa.codigo` | `etapa.rotulo` |
+|---|---|---|
+| NOVO, NOVO / EM ARTE, NOVO_ARTE_APROVADA, AGUARDANDO, AGUARDANDO / EM ARTE, AGUARDANDO_ARTE_APROVADA, AGUARDANDO / PENDENTE | `AGUARDANDO_PAGAMENTO` | Aguardando pagamento |
+| APROVADO, LIBERADO, LIBERADO / EM ARTE | `AGUARDANDO_ARTE` | Aguardando arte |
+| REVISAO ATENDENTE, REVISAO PRODUCAO, EM PRODUCAO, EM IMPRESSAO(/ PENDENTE), EM ACABAMENTO(/ PENDENTE), EXPEDICAO | `EM_PRODUCAO` | Em produção |
+| A RETIRAR | `PRONTO_RETIRADA` | Pronto para retirada |
+| EM TRANSITO | `ENVIADO` | Enviado |
+| ENTREGUE | `ENTREGUE` | Entregue |
+| CANCELADO (e grafias) | `CANCELADO` | Cancelado |
+| vazio ou fora da lista oficial | `EM_ANALISE` | Em análise |
+
+A lista oficial é a do §3 de `docs/business/FLUXO-OFICIAL-STATUS-PROPOSTAS.md`; o teste `scripts/testes/painel-site.test.mts` falha se um status oficial ficar sem etapa.
+
+### Resumo
+
+```
+GET /api/v1/site/conta/resumo
+Authorization: Bearer <token>
+```
+
+```json
+{
+  "ok": true,
+  "clientes": [{ "id_cliente": 8469, "nome": "...", "cnpj": "..." }],
+  "contagens": { "a_pagar": 113, "em_producao": 7, "enviados": 2, "entregues": 300, "cancelados": 16 },
+  "a_pagar": [{ "numero": 25988, "data": "...", "id_cliente": 8469, "etapa": { "codigo": "AGUARDANDO_PAGAMENTO", "rotulo": "Aguardando pagamento" }, "total": 270, "a_pagar": 270, "link_pagamento": "https://vibe.ai-ideal.com.br/p/25988-..." }],
+  "em_producao": [{ "numero": 22761, "...": "..." }],
+  "enviados": [{ "numero": 20464, "...": "...", "rastreio": { "codigo": "AD808641055BR", "link": "https://rastreamento.correios.com.br/app/index.php?objetos=AD808641055BR", "...": "..." } }],
+  "entregues_recentes": [{ "numero": 26177, "...": "...", "rastreio": null }]
+}
+```
+
+- Listas com até 5, da mais nova para a mais antiga. `em_producao` junta Aguardando arte, Em produção e Pronto para retirada.
+- `a_pagar` de cada cartão é o que falta pela mesma conta da trava de quitação do Vibe. Some do cartão quando não deu para calcular, e nesse caso vale só o `total`.
+
+### Detalhe
+
+```
+GET /api/v1/site/conta/orcamentos/<numero>
+Authorization: Bearer <token>
+```
+
+```json
+{
+  "ok": true,
+  "pedido": {
+    "numero": 24261, "data": "...", "id_cliente": 8469, "cliente": "DSEG IMPRESSOS", "status": "ENTREGUE",
+    "etapa": { "codigo": "ENTREGUE", "rotulo": "Entregue" }, "criado_no_site": false,
+    "itens": [{ "ref": 9000, "produto": "Dseg - Triband", "descricao": "Pulseira lisa...", "opcoes": [{ "grupo": "Cor", "opcao": "Azul" }],
+                "quantidade": 4, "unitario": 65, "total": 260 }],
+    "frete": { "modalidade": "Entrega contratada pela gráfica", "transportadora": "SEDEX", "servico": "SEDEX", "prazo": "3 dias úteis", "valor": 29.73 },
+    "rastreio": { "codigo": "AE082464918BR", "transportadora": "SEDEX", "link": "https://rastreamento.correios.com.br/app/index.php?objetos=AE082464918BR",
+                  "enviado_em": "...", "entregue_em": "...", "ultimo_evento": null, "ultimo_evento_em": null },
+    "valores": { "total": 289.73, "pago": 289.73, "a_pagar": 0 },
+    "pagamentos": [{ "forma": "PIX", "valor": 260, "data": "...", "vencimento": "2026-10-29", "situacao": "Pago", "situacao_codigo": "PAGO", "link": null }],
+    "link_pagamento": null, "aviso_pagamento": null,
+    "notas": [{ "tipo": "NF-e", "numero": "49060", "data": "...", "valor": 500,
+                "pdf": "/api/v1/site/conta/orcamentos/24261/nota?ref=NFE-...&arquivo=pdf", "xml": "/api/v1/site/conta/orcamentos/24261/nota?ref=NFE-...&arquivo=xml" }],
+    "link_arte": null
+  }
+}
+```
+
+- `itens`: `ref` é o código do produto (o "Ref." do site). As `opcoes` vêm pelo nome. `unitario` é o total do item dividido pela quantidade, então o fixo de preparação já vem diluído. Item cancelado não entra.
+- `frete.modalidade`: "Entrega contratada pela gráfica" (CIF), "Frete por conta do cliente" (FOB) ou "Retirada na gráfica". `prazo` e `servico` vêm da cotação escolhida. A transportadora é a do despacho; sem despacho, a escolhida no pedido.
+- `rastreio`: o código confirmado no despacho, senão o objeto da prepostagem, senão o registro antigo da OS. `link` só existe quando o despacho é dos Correios; transportadora e motoboy vêm sem link. `null` quando ainda não há código.
+- `pagamentos`: sem cobrança cancelada, estornada ou recusada. `situacao_codigo` pode ser `PAGO`, `EM_CONFERENCIA` (pago, à espera da conferência), `A_VENCER`, `VENCIDO` ou `A_PAGAR`. `link` é a página da cobrança no banco e só vem em cobrança aberta e não vencida.
+- `valores`: o total e o pago seguem a mesma conta da área do cliente `/p/`. Em pedido cancelado, `a_pagar` é 0.
+- `link_pagamento`: a área do cliente `/p/`, só quando o pedido espera pagamento e há saldo. Quando há saldo mas não há link (valor em revisão, pedido avulso, cadastro sem CPF/CNPJ...), `aviso_pagamento` traz o motivo em texto para o cliente.
+- `notas`: NF-e, NF-e de remessa e NFS-e **autorizadas, de produção e não canceladas**, o mesmo filtro do portal do parceiro. `pdf` e `xml` são caminhos desta API, `null` quando o arquivo não foi guardado.
+- `link_arte`: o link ativo do portal de aprovação de arte do pedido, o mesmo do botão da lista do Vibe. `null` quando não há link.
+- Nunca vêm: custo, margem, comissão, observações, chat, vendedor, dados do pagador ou faturado, PIX copia-e-cola.
+
+### Nota fiscal (download)
+
+```
+GET /api/v1/site/conta/orcamentos/<numero>/nota?ref=<ref>&arquivo=pdf|xml
+Authorization: Bearer <token>
+```
+
+- O arquivo vem no corpo da resposta, com `Content-Disposition: attachment; filename="NF-e-49060-Pedido-26289.pdf"` (cabeçalho exposto no CORS).
+- O caminho exige o Bearer, então não serve como `<a href>`. O site busca com `fetch` e salva o arquivo (por exemplo, com `URL.createObjectURL(await r.blob())`).
+- Pedido de outro cliente: **403 `PEDIDO_NAO_LIGADO`**. Ref que não é de nota autorizada **deste** pedido: **404 `NOTA_NAO_ENCONTRADA`**.
+
 ## Erros
 
 | Status | `codigo` | Quando |
@@ -273,6 +365,8 @@ Resposta (200):
 | 401 | `CODIGO_EXPIRADO` | Código vencido ou não pedido |
 | 403 | `CODIGO_BLOQUEADO` | 5 erros no mesmo código |
 | 403 | `CLIENTE_NAO_LIGADO` | `id_cliente` não é ligado ao e-mail da sessão |
+| 403 | `PEDIDO_NAO_LIGADO` | Detalhe ou nota de pedido fora do escopo da conta (ou inexistente) |
+| 404 | `NOTA_NAO_ENCONTRADA` | Ref que não é nota autorizada deste pedido, ou arquivo não guardado |
 | 404 | `NAO_ENCONTRADO` | Identificação sem cliente ativo com e-mail válido, ou opção que não é daquele identificador: "Não encontramos. Fale com o seu vendedor." |
 | 409 | `CADASTRO_JA_COMPLETO` | Completar cadastro numa conta já ligada a cliente ou que já completou |
 | 422 | `CLIENTE_JA_LIGADO` | Criar orçamento com `cliente` num login que já tem cliente ligado |
@@ -306,4 +400,5 @@ O IP não é gravado (só um balde do HMAC da rede, como na rota de frete), e o 
 - A ligação e-mail → clientes é calculada a cada chamada (`site_cliente_ids_do_email`), então um e-mail novo no cadastro vale já no próximo acesso, e um e-mail removido deixa de ver aquele cliente.
 - Etapa 2 (migration `20261202c_site_cliente_orcamento`): a proposta é gravada por `saveProposta` (o Salvar da tela, como o Maestro no servidor) com a chave de serviço e o `user_id` do vendedor; empresa = `empresa_padrao` do cliente, senão "Ideal Grafica"; status NOVO. Origem e ligação com a conta em `site_cliente_propostas`; anexos em `site_cliente_anexos` + bucket privado `site-anexos` (`proposta/<número>/<uuid>.<ext>`). Cliente novo pela mesma função do cadastro online.
 - Rodízio: `site_cliente_rodizio` (posição, `user_id`, ativo; edite a ordem ali) e `site_cliente_rodizio_vez` (última posição). `site_cliente_proximo_vendedor()` trava a linha da vez, então dois pedidos ao mesmo tempo nunca pegam o mesmo vendedor. Só cliente novo (ou cliente sem vendedor válido) usa o rodízio.
+- Painel (seção 8): `src/features/site/services/painel-site.server.ts` (escopo, resumo, detalhe) e `nota-site.server.ts` (arquivo da nota); regras puras em `src/features/site/lib/painel-site.ts`. O painel só lê, sem migration. As fontes são as do Vibe: rastreio na precedência de `rastreio-lista.service`, saldo por `montarSituacaoAreaCliente`, notas no filtro de `link_cliente_notas_fiscais` e arquivo no bucket privado `nfe-documentos` (`<ref>/danfe.pdf`, `<ref>/nfe.xml`), baixado pela chave de serviço e entregue pela rota. Nenhuma URL do Storage sai e nada de fora é chamado.
 - No Vibe, o quadro **Pedido do site** (aba Geral) lê por `/api/orcamentos/pedido-do-site/{id_int}` e abre o anexo por `/api/orcamentos/pedido-do-site/anexo/{id}` (link de 60 s), para quem enxerga a proposta pela própria sessão.

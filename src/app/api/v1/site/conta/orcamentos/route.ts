@@ -2,13 +2,15 @@
  * /api/v1/site/conta/orcamentos (02/12/2026). Contrato em docs/api/site-conta.md.
  *
  *   GET  — "meus orçamentos": propostas dos clientes ligados ao e-mail da sessão
- *          e as que a conta criou pelo site.
+ *          e as que a conta criou pelo site. `grupo` (05/12/2026) filtra por
+ *          orcamentos | pedidos | cancelados; cada linha traz a `etapa`.
  *   POST — cria um orçamento (etapa 2): entra no Vibe como proposta nova comum,
  *          pelo Salvar do vendedor, com origem "site".
  */
 import { criarClientServiceRole } from "@/features/cadastros/services/cadastro-online.server";
 import { tokenDoCabecalho } from "@/features/site/lib/conta-site";
 import { lerEntradaOrcamento } from "@/features/site/lib/orcamento-site";
+import { lerGrupo } from "@/features/site/lib/painel-site";
 import { orcamentosDaConta, sessaoDoToken } from "@/features/site/services/conta-site.server";
 import { criarOrcamentoDoSite } from "@/features/site/services/orcamento-site.server";
 import {
@@ -39,6 +41,8 @@ export async function GET(request: Request) {
   const brutoPagina = params.get("pagina");
   if (brutoCliente !== null && !/^\d{1,9}$/.test(brutoCliente)) return erroConta(400, "DADOS_INVALIDOS", "id_cliente inválido.");
   if (brutoPagina !== null && !/^\d{1,4}$/.test(brutoPagina)) return erroConta(400, "DADOS_INVALIDOS", "pagina inválida.");
+  const grupo = lerGrupo(params.get("grupo"));
+  if (grupo === "invalido") return erroConta(400, "DADOS_INVALIDOS", "grupo inválido (orcamentos, pedidos, cancelados ou todos).");
   const idCliente = brutoCliente !== null ? Number(brutoCliente) : null;
   const pagina = Math.max(1, brutoPagina !== null ? Number(brutoPagina) : 1);
 
@@ -48,7 +52,7 @@ export async function GET(request: Request) {
     const sessao = await sessaoDoToken(service, token);
     if (!sessao) return erroConta(401, "SESSAO_INVALIDA", "Sessão expirada ou encerrada. Entre de novo.");
 
-    const r = await orcamentosDaConta(service, sessao, { idCliente, pagina });
+    const r = await orcamentosDaConta(service, sessao, { idCliente, pagina, grupo });
     if (r.tipo === "cliente_nao_ligado") {
       return erroConta(403, "CLIENTE_NAO_LIGADO", "Este cliente não está ligado ao seu e-mail.");
     }

@@ -18,6 +18,7 @@ import {
   SESSAO_VALIDADE_DIAS
 } from "@/features/site/lib/conta-site";
 import { enviarEmail } from "@/features/site/services/email-envio.server";
+import { etapaDoStatus, STATUS_DO_GRUPO, type Etapa, type GrupoLista } from "@/features/site/lib/painel-site";
 
 type Limite = { maximo: number; segundos: number };
 /** Pedir código: por IP, por e-mail e no total (o total protege a cota do serviço de e-mail). */
@@ -280,6 +281,8 @@ export type OrcamentoSite = {
   link_pagamento: string | null;
   /** Criado por esta conta pela rota de criar orçamento do site. */
   criado_no_site: boolean;
+  /** Etapa em linguagem de cliente (05/12/2026; ver lib/painel-site). */
+  etapa: Etapa;
 };
 export type ResultadoOrcamentos =
   | { tipo: "ok"; clientes: ClienteLigado[]; orcamentos: OrcamentoSite[]; pagina: number; tem_mais: boolean }
@@ -310,7 +313,7 @@ async function itensDasPropostas(service: SupabaseClient, numeros: number[]) {
 export async function orcamentosDaConta(
   service: SupabaseClient,
   sessao: { email: string; id_conta: number },
-  opcoes: { idCliente: number | null; pagina: number }
+  opcoes: { idCliente: number | null; pagina: number; grupo?: GrupoLista | null }
 ): Promise<ResultadoOrcamentos> {
   const ids = await idsDosClientesDoEmail(service, sessao.email);
   const ligados = new Set(ids);
@@ -341,10 +344,12 @@ export async function orcamentosDaConta(
     ...(criadas.length ? [`id_int.in.(${criadas.join(",")})`] : [])
   ];
   const inicio = (opcoes.pagina - 1) * ORCAMENTOS_POR_PAGINA;
-  const { data, error } = await service
+  let consulta = service
     .from("propostas")
     .select("id_int, created_at, status_interno, valor_total, id_cliente, is_avulso")
-    .or(condicoes.join(","))
+    .or(condicoes.join(","));
+  if (opcoes.grupo) consulta = consulta.in("status_interno", [...STATUS_DO_GRUPO[opcoes.grupo]]);
+  const { data, error } = await consulta
     .order("created_at", { ascending: false })
     .order("id_int", { ascending: false })
     .range(inicio, inicio + ORCAMENTOS_POR_PAGINA); // uma a mais para saber se há próxima página
@@ -383,7 +388,8 @@ export async function orcamentosDaConta(
       itens: itensPorProposta.get(numero) ?? [],
       total: Number(p.valor_total ?? 0),
       link_pagamento: token ? `${URL_PAGAMENTO}/p/${token}` : null,
-      criado_no_site: criadasSet.has(numero)
+      criado_no_site: criadasSet.has(numero),
+      etapa: etapaDoStatus(p.status_interno)
     };
   });
   return { tipo: "ok", clientes, orcamentos, pagina: opcoes.pagina, tem_mais };
