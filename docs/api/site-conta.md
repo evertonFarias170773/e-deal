@@ -88,6 +88,7 @@ Resposta (200):
 - `clientes` são todos os cadastros em que o e-mail aparece: e-mail principal, de contato ou financeiro do cliente, ou e-mail de um contato **ativo** do cliente. Um mesmo e-mail pode estar em vários clientes (ex.: contador), e o login vê todos, cada um com o seu CNPJ.
 - Lista vazia é normal: a conta existe, mas ainda não há cliente com esse e-mail. Mande para o cadastro (seção 6).
 - **E-mail de quem trabalha no Vibe** (conta da equipe no Supabase Auth ou em `usuarios`) nunca liga a cliente, mesmo que esteja num cadastro: o login entra como conta sem cliente (desde 03/12/2026). Ele vê só os orçamentos que ele mesmo criou pelo site.
+  - **Exceção** (05/12/2026): pares e-mail × cliente em `site_cliente_excecoes_equipe` (só service_role). Para o par, a ligação normal volta a valer **só naquele cliente**, e o e-mail vira opção de envio quando a identificação acha aquele cliente. Hoje há um par: everton.prd@gmail.com × 8469 (Lisiton), para teste. Incluir ou tirar par é escrita no banco, com autorização.
 - Erros específicos: `CODIGO_INVALIDO` (401, com `tentativas_restantes`), `CODIGO_BLOQUEADO` (403, depois de 5 erros nem o código certo vale mais; peça outro), `CODIGO_EXPIRADO` (401, também quando não há código pedido).
 
 ## 3. Meus orçamentos

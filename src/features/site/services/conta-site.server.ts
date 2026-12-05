@@ -161,12 +161,30 @@ export async function emailEhDaEquipe(service: SupabaseClient, email: string): P
   return (await emailsDaEquipe(service)).has(email.trim().toLowerCase());
 }
 
+/**
+ * Clientes em que um e-mail da EQUIPE pode ligar mesmo assim (05/12/2026):
+ * `site_cliente_excecoes_equipe`, par e-mail × cliente, só service_role. A exceção
+ * não cria ligação: só deixa valer a ligação normal para aquele cliente.
+ */
+export async function clientesLiberadosParaEquipe(service: SupabaseClient, email: string): Promise<Set<number>> {
+  const { data, error } = await service
+    .from("site_cliente_excecoes_equipe")
+    .select("id_cliente")
+    .eq("email", email.trim().toLowerCase());
+  if (error) throw new Error(`falha ao ler as excecoes da equipe: ${error.message}`);
+  return new Set((data ?? []).map((r) => Number(r.id_cliente)));
+}
+
 export async function idsDosClientesDoEmail(service: SupabaseClient, email: string): Promise<number[]> {
-  // E-mail de conta da equipe não liga a nenhum cliente (conta sem cliente).
-  if (await emailEhDaEquipe(service, email)) return [];
   const { data, error } = await service.rpc("site_cliente_ids_do_email", { p_email: email });
   if (error) throw new Error(`falha ao ligar o e-mail aos clientes: ${error.message}`);
-  return Array.isArray(data) ? data.map(Number).filter((n) => Number.isInteger(n) && n > 0) : [];
+  const ids = Array.isArray(data) ? data.map(Number).filter((n) => Number.isInteger(n) && n > 0) : [];
+  // E-mail de conta da equipe não liga a cliente (conta sem cliente), exceto nos pares liberados.
+  if (await emailEhDaEquipe(service, email)) {
+    const liberados = await clientesLiberadosParaEquipe(service, email);
+    return ids.filter((id) => liberados.has(id));
+  }
+  return ids;
 }
 
 export async function clientesLigados(service: SupabaseClient, ids: number[]): Promise<ClienteLigado[]> {

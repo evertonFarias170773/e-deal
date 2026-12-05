@@ -15,7 +15,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizarEmail } from "@/features/site/lib/conta-site";
 import { redeDoIp } from "@/features/site/lib/frete-site";
 import { MAX_OPCOES, mascararEmail, type Identificador } from "@/features/site/lib/identificar-site";
-import { consumir, emailEhDaEquipe, hmac, segredo } from "@/features/site/services/conta-site.server";
+import { clientesLiberadosParaEquipe, consumir, emailEhDaEquipe, hmac, segredo } from "@/features/site/services/conta-site.server";
 
 type Limite = { maximo: number; segundos: number };
 /** Qualquer identificação, por IP. */
@@ -71,24 +71,30 @@ async function emailsDosClientes(service: SupabaseClient, ids: number[]): Promis
   if (ids.length === 0) return [];
   const [{ data: clientes, error: e1 }, { data: contatos, error: e2 }] = await Promise.all([
     service.from("clientes").select("id_cliente, email, email_contato, email_financeiro").in("id_cliente", ids),
-    service.from("contatos").select("e_mail, ativo").in("id_cliente", ids)
+    service.from("contatos").select("id_cliente, e_mail, ativo").in("id_cliente", ids)
   ]);
   if (e1 || e2) throw new Error(`falha ao ler os e-mails do cadastro: ${(e1 ?? e2)?.message}`);
-  const candidatos = new Set<string>();
-  for (const c of clientes ?? []) {
-    for (const e of [c.email, c.email_contato, c.email_financeiro]) {
-      const n = normalizarEmail(e);
-      if (n) candidatos.add(n);
-    }
-  }
-  for (const c of contatos ?? []) {
-    if (c.ativo === false) continue;
-    const n = normalizarEmail(c.e_mail);
-    if (n) candidatos.add(n);
-  }
+  // e-mail -> clientes (achados) em cujo cadastro ele está
+  const candidatos = new Map<string, Set<number>>();
+  const anotar = (email: unknown, idCliente: unknown) => {
+    const n = normalizarEmail(email);
+    if (!n) return;
+    const de = candidatos.get(n) ?? new Set<number>();
+    de.add(Number(idCliente));
+    candidatos.set(n, de);
+  };
+  for (const c of clientes ?? []) for (const e of [c.email, c.email_contato, c.email_financeiro]) anotar(e, c.id_cliente);
+  for (const c of contatos ?? []) if (c.ativo !== false) anotar(c.e_mail, c.id_cliente);
+
   const validos: string[] = [];
-  for (const e of [...candidatos].sort()) {
-    if (!(await emailEhDaEquipe(service, e))) validos.push(e);
+  for (const [e, de] of [...candidatos].sort(([a], [b]) => a.localeCompare(b))) {
+    if (!(await emailEhDaEquipe(service, e))) {
+      validos.push(e);
+      continue;
+    }
+    // E-mail da equipe: só quando um cliente achado é par liberado para ele (site_cliente_excecoes_equipe).
+    const liberados = await clientesLiberadosParaEquipe(service, e);
+    if ([...de].some((id) => liberados.has(id))) validos.push(e);
   }
   return validos.slice(0, MAX_OPCOES);
 }
