@@ -5,6 +5,7 @@
 import { criarClientServiceRole, ipDaRequisicao } from "@/features/cadastros/services/cadastro-online.server";
 import { normalizarCodigo, normalizarEmail } from "@/features/site/lib/conta-site";
 import { meusDados } from "@/features/site/services/cadastro-site.server";
+import { emailDaRef } from "@/features/site/services/identificar-site.server";
 import {
   confirmarCodigo,
   ipDentroDoLimiteDoConfirmar,
@@ -37,8 +38,15 @@ export async function POST(request: Request) {
 
     const corpo = await lerCorpoConta(request);
     if (!corpo) return erroConta(400, "DADOS_INVALIDOS", "Corpo inválido.");
-    const email = normalizarEmail(corpo.email);
-    if (!email) return erroConta(400, "EMAIL_INVALIDO", "Informe um e-mail válido.");
+    // { email, codigo } como antes, ou { ref, codigo } com a referência do "pedir código" (05/12/2026).
+    let email: string | null;
+    if (corpo.ref !== undefined) {
+      email = emailDaRef(corpo.ref);
+      if (!email) return erroConta(401, "CODIGO_EXPIRADO", "Código expirado ou inexistente. Peça um novo código.");
+    } else {
+      email = normalizarEmail(corpo.email);
+      if (!email) return erroConta(400, "EMAIL_INVALIDO", "Informe um e-mail válido.");
+    }
     const codigo = normalizarCodigo(corpo.codigo);
     if (!codigo) return erroConta(400, "DADOS_INVALIDOS", "O código tem 6 dígitos.");
 

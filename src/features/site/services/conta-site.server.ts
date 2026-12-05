@@ -29,13 +29,13 @@ export const LIMITE_CONFIRMAR_IP: Limite = { maximo: 30, segundos: 600 };
 
 const URL_PAGAMENTO = (process.env.AREA_CLIENTE_URL_BASE || "https://vibe.ai-ideal.com.br").replace(/\/+$/, "");
 
-function segredo(): string {
+export function segredo(): string {
   const valor = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
   if (!valor) throw new Error("segredo do servidor ausente");
   return valor;
 }
 
-function hmac(texto: string): string {
+export function hmac(texto: string): string {
   return crypto.createHmac("sha256", segredo()).update(texto).digest("hex");
 }
 

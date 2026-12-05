@@ -1,4 +1,4 @@
-# Conta do cliente do site (login por e-mail + código)
+# Conta do cliente do site (login por e-mail, celular, ID ou CPF/CNPJ + código)
 
 Área do cliente do site de vendas (02/12/2026). Etapa 1: o cliente entra com o e-mail e um código de 6 dígitos que recebe por e-mail, e vê os orçamentos dos clientes ligados a esse e-mail. Etapa 2: o cliente cria o orçamento (seção 4), que entra no Vibe como proposta nova comum.
 
@@ -10,16 +10,48 @@
 https://vibe.ai-ideal.com.br/api/v1/site/conta/...
 ```
 
+## 0. Identificar (e-mail, celular, ID do cliente ou CPF/CNPJ)
+
+Desde 05/12/2026 o cliente pode se identificar de quatro jeitos. A identificação só **acha** o cliente; o acesso continua dependendo do código.
+
+```
+POST /api/v1/site/conta/identificar
+Content-Type: application/json
+
+{ "tipo": "celular", "valor": "(79) 92610-8825" }
+```
+
+`tipo`: `email`, `celular`, `id` (ID do cliente no Vibe) ou `documento` (CPF/CNPJ, com ou sem pontuação, dígito conferido).
+
+Resposta (200):
+
+```json
+{ "ok": true, "opcoes": [{ "id": "eb5a4d9183976b68", "canal": "email", "destino": "te***@webin.com" }] }
+```
+
+- As opções são os e-mails do cadastro do cliente achado (principal, de contato, financeiro e de contatos ativos), **mascarados**, sem nome e sem dado completo. Valores vazios, `null`, inválidos e e-mails de quem trabalha no Vibe nunca viram opção. Até 6 opções.
+- Celular: casa pelo DDD + 8 últimos dígitos (com ou sem o 9, com ou sem 55) em WhatsApp 1, WhatsApp 2, telefone do cliente e WhatsApp de contato ativo. Só cliente ativo. Número de quem trabalha no Vibe não acha ninguém.
+- `tipo: "email"`: a opção é o próprio e-mail (como o caminho antigo, com ou sem cliente).
+- Não achou, cliente inativo ou cadastro sem e-mail válido: **404 `NAO_ENCONTRADO`** com o texto "Não encontramos. Fale com o seu vendedor." — sempre a mesma resposta, num tempo mínimo fixo.
+- **WhatsApp ainda não é opção** (`canal` só `email` por enquanto). O ChatGuru da Ideal é WABA: texto livre só chega dentro da janela de 24 h, e fora dela só um diálogo com modelo aprovado. Quando existir o diálogo do código, as opções ganham `canal: "whatsapp"` com `destino` do tipo "WhatsApp final 7694".
+- Limites: 20 por IP a cada 10 minutos; em celular, ID e documento também 10 por IP por hora, 5 por identificador por hora e 300 por hora no total (**429 `LIMITE`**).
+
 ## 1. Pedir código
 
 ```
 POST /api/v1/site/conta/codigo
 Content-Type: application/json
 
-{ "email": "cliente@empresa.com.br" }
+{ "tipo": "celular", "valor": "(79) 92610-8825", "opcao": "eb5a4d9183976b68" }
 ```
 
-Resposta (200): `{ "ok": true, "validade_segundos": 600 }`
+ou, pelo caminho antigo, `{ "email": "cliente@empresa.com.br" }`.
+
+Resposta (200): `{ "ok": true, "validade_segundos": 600, "destino": "te***@webin.com", "ref": "<referência>" }`
+
+- Com `opcao`, mande o mesmo `tipo` e `valor` da identificação: a opção é refeita no servidor e o código vai **só** para ela. Opção que não é daquele identificador: a mesma resposta genérica (404 `NAO_ENCONTRADO`).
+- Guarde o `ref` e mande no "confirmar" no lugar do e-mail (vale 15 minutos). O site nunca recebe o e-mail completo.
+- A conta é do e-mail de destino: a ligação com clientes, a sessão, "meus orçamentos", o cadastro e o orçamento funcionam como antes.
 
 - O código vale **10 minutos** e aceita **5 tentativas**. Pedir de novo substitui o anterior.
 - A resposta é a mesma para e-mail cadastrado ou não: a rota não revela se o e-mail é cliente.
@@ -31,8 +63,10 @@ Resposta (200): `{ "ok": true, "validade_segundos": 600 }`
 POST /api/v1/site/conta/confirmar
 Content-Type: application/json
 
-{ "email": "cliente@empresa.com.br", "codigo": "123456" }
+{ "ref": "<referência do pedir código>", "codigo": "123456" }
 ```
+
+ou `{ "email": "cliente@empresa.com.br", "codigo": "123456" }` (caminho antigo). `ref` vencida ou adulterada: **401 `CODIGO_EXPIRADO`**.
 
 Resposta (200):
 
@@ -238,6 +272,7 @@ Resposta (200):
 | 401 | `CODIGO_EXPIRADO` | Código vencido ou não pedido |
 | 403 | `CODIGO_BLOQUEADO` | 5 erros no mesmo código |
 | 403 | `CLIENTE_NAO_LIGADO` | `id_cliente` não é ligado ao e-mail da sessão |
+| 404 | `NAO_ENCONTRADO` | Identificação sem cliente ativo com e-mail válido, ou opção que não é daquele identificador: "Não encontramos. Fale com o seu vendedor." |
 | 409 | `CADASTRO_JA_COMPLETO` | Completar cadastro numa conta já ligada a cliente ou que já completou |
 | 422 | `CLIENTE_JA_LIGADO` | Criar orçamento com `cliente` num login que já tem cliente ligado |
 | 422 | `CLIENTE_OBRIGATORIO` | Criar orçamento sem dizer o cliente (`id_cliente` com mais de um ligado; `cliente` sem nenhum) |
@@ -254,6 +289,7 @@ Resposta (200):
 
 | Rota | Limite |
 |---|---|
+| Identificar | 20 por IP a cada 10 minutos; celular, ID e documento: também 10 por IP por hora, 5 por identificador por hora, 300 por hora no total |
 | Pedir código | 10 por IP a cada 10 minutos; 5 por e-mail por hora; 300 por hora no total |
 | Confirmar código | 30 por IP a cada 10 minutos; e 5 erros por código |
 | Criar orçamento | 10 por conta por hora; 200 por hora no total (conta também a tentativa recusada) |
