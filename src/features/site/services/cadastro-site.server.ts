@@ -91,12 +91,100 @@ async function nomeParaSaudacao(service: SupabaseClient, email: string, ids: num
   return texto(cliente.fantasia) || texto(cliente.nome) || conta.nome;
 }
 
-export type MeusDados = { email: string; nome: string | null; cadastro_completo: boolean; clientes: ClienteLigado[] };
+/** Endereço para "meus dados": só os campos de endereço, sem obs, recebedor nem documento do recebedor. */
+export type EnderecoSite = {
+  id: string | null;
+  id_cliente: number | null;
+  tipo: "principal" | "entrega";
+  rua: string;
+  numero: string;
+  complemento: string | null;
+  bairro: string;
+  cidade: string;
+  uf: string;
+  cep: string;
+};
+
+const TETO_ENDERECOS_POR_CLIENTE = 50;
+const nulo = (v: unknown) => texto(v) || null;
+function cepFormatado(v: unknown): string {
+  const d = String(v ?? "").replace(/\D/g, "");
+  return d.length === 8 ? `${d.slice(0, 5)}-${d.slice(5)}` : texto(v);
+}
+
+/**
+ * Endereços PRINCIPAL e ENTREGA dos clientes ligados (05/12/2026), só leitura. Tipo vazio ou
+ * outro fica de fora. Ordem: por cliente, principal antes de entrega, mais antigo primeiro.
+ */
+async function enderecosDosClientes(service: SupabaseClient, ids: number[]): Promise<EnderecoSite[]> {
+  if (ids.length === 0) return [];
+  const listas = await Promise.all(
+    [...ids].sort((a, b) => a - b).map(async (idCliente) => {
+      const { data, error } = await service
+        .from("enderecos")
+        .select("id, tipo_endereco, cep, endereco, numero, complemento, bairro, cidade, uf, data_criacao")
+        .eq("id_cliente", idCliente)
+        .order("data_criacao", { ascending: true })
+        .limit(TETO_ENDERECOS_POR_CLIENTE * 2);
+      if (error) throw new Error(`falha ao ler os enderecos: ${error.message}`);
+      const linhas = (data ?? []).flatMap((e): EnderecoSite[] => {
+        const tipo = normal(e.tipo_endereco);
+        if (tipo !== "principal" && tipo !== "entrega") return [];
+        return [{
+          id: String(e.id),
+          id_cliente: idCliente,
+          tipo,
+          rua: texto(e.endereco),
+          numero: texto(e.numero),
+          complemento: nulo(e.complemento),
+          bairro: texto(e.bairro),
+          cidade: texto(e.cidade),
+          uf: texto(e.uf).toUpperCase(),
+          cep: cepFormatado(e.cep)
+        }];
+      });
+      return [...linhas.filter((e) => e.tipo === "principal"), ...linhas.filter((e) => e.tipo === "entrega")].slice(0, TETO_ENDERECOS_POR_CLIENTE);
+    })
+  );
+  return listas.flat();
+}
+
+/** Conta sem cliente ligado: só o endereço que a própria pessoa digitou no cadastro do site. */
+function enderecoDigitadoNaConta(conta: DadosDaConta): EnderecoSite[] {
+  const e = conta.entrega;
+  if (!e) return [];
+  return [{
+    id: null,
+    id_cliente: null,
+    tipo: "entrega",
+    rua: texto(e.endereco),
+    numero: texto(e.numero),
+    complemento: nulo(e.complemento),
+    bairro: texto(e.bairro),
+    cidade: texto(e.cidade),
+    uf: texto(e.uf).toUpperCase(),
+    cep: cepFormatado(e.cep)
+  }];
+}
+
+export type MeusDados = {
+  email: string;
+  nome: string | null;
+  cadastro_completo: boolean;
+  clientes: ClienteLigado[];
+  enderecos: EnderecoSite[];
+};
 
 export async function meusDados(service: SupabaseClient, sessao: SessaoSite): Promise<MeusDados> {
   const [ids, conta] = await Promise.all([idsDosClientesDoEmail(service, sessao.email), dadosDaConta(service, sessao.id_conta)]);
-  const [clientes, nome] = await Promise.all([clientesLigados(service, ids), nomeParaSaudacao(service, sessao.email, ids, conta)]);
-  return { email: sessao.email, nome, cadastro_completo: ids.length > 0 || Boolean(conta.cadastro_completo_em), clientes };
+  const [clientes, nome, doCadastro] = await Promise.all([
+    clientesLigados(service, ids),
+    nomeParaSaudacao(service, sessao.email, ids, conta),
+    enderecosDosClientes(service, ids)
+  ]);
+  // Documento já cadastrado guardado na conta NÃO liga: os endereços daquele cliente não saem.
+  const enderecos = ids.length > 0 ? doCadastro : enderecoDigitadoNaConta(conta);
+  return { email: sessao.email, nome, cadastro_completo: ids.length > 0 || Boolean(conta.cadastro_completo_em), clientes, enderecos };
 }
 
 export type ResultadoCadastro =

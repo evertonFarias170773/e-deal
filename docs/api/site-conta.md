@@ -257,9 +257,16 @@ Resposta (200):
 
 ```json
 { "ok": true, "email": "cliente@empresa.com.br", "nome": "Nome para a saudação", "cadastro_completo": true,
-  "clientes": [{ "id_cliente": 58613, "nome": "Teste Testando", "cnpj": "00.000.000/0001-00" }] }
+  "clientes": [{ "id_cliente": 58613, "nome": "Teste Testando", "cnpj": "00.000.000/0001-00" }],
+  "enderecos": [
+    { "id": "fcd6c97d-…", "id_cliente": 58613, "tipo": "principal", "rua": "Travessa Canoas", "numero": "39",
+      "complemento": "casa", "bairro": "Centro", "cidade": "Santa Cruz do Sul", "uf": "RS", "cep": "96810-400" },
+    { "id": "6602eea8-…", "id_cliente": 58613, "tipo": "entrega", "rua": "Av. Mário Simões Lopes", "numero": "867",
+      "complemento": null, "bairro": "centro", "cidade": "Pinheiro Machado", "uf": "RS", "cep": "96470-000" }
+  ] }
 ```
 
+- `enderecos` (05/12/2026, só leitura): endereço principal e de entrega de cada cliente ligado, por cliente, principal antes de entrega (até 50 por cliente). Só os campos de endereço: sem observação, recebedor ou documento do recebedor. Conta **sem** cliente ligado recebe só o endereço que digitou no cadastro do site (`id` e `id_cliente` nulos), nunca o do cliente cujo documento foi informado. Para trocar endereço, o caminho continua sendo o pedido (`entrega` em criar orçamento) ou a equipe.
 - `nome` é para chamar o cliente na tela. No primeiro cliente ligado: o nome do contato quando o e-mail está só num contato; senão o nome fantasia, ou a razão social. Conta sem cliente ligado: o nome digitado no cadastro do site. Sem nada disso: `null` (use o e-mail).
 - `cadastro_completo` é `true` quando a conta tem cliente ligado ou já completou o cadastro.
 
