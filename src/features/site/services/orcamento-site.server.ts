@@ -35,6 +35,7 @@ import type { SupabaseProdutoRow } from "@/features/produtos/types.supabase";
 import { avaliarItem } from "@/features/site/lib/frete-site";
 import {
   ANEXOS_BUCKET,
+  mesmoEnderecoDoSite,
   montarItemDoSite,
   validarCoresDoItem,
   type EntradaOrcamentoSite,
@@ -43,7 +44,7 @@ import {
   type LinhaTipoVariacao,
   type LinhaVariacao
 } from "@/features/site/lib/orcamento-site";
-import { clienteGuardadoNaConta, dadosDaConta } from "@/features/site/services/cadastro-site.server";
+import { clienteGuardadoNaConta, dadosDaConta, idDoEnderecoParaConta } from "@/features/site/services/cadastro-site.server";
 import { consumir, idsDosClientesDoEmail, type SessaoSite } from "@/features/site/services/conta-site.server";
 import { carregarProdutos, cotarFreteDoSite } from "@/features/site/services/frete-site.server";
 
@@ -111,9 +112,8 @@ const soDigitos = (v: unknown) => String(v ?? "").replace(/\D/g, "");
 
 /** Endereço de entrega digitado, num cliente do próprio login: reaproveita o igual (CEP + número) ou cria. */
 async function enderecoDeEntrega(service: SupabaseClient, idCliente: number, cadastro: Cadastro, e: EntregaDaEntrada): Promise<string> {
-  const igual = (cadastro.enderecos ?? []).find(
-    (x) => soDigitos(x.cep) === e.cep && String(x.numero ?? "").trim().toLowerCase() === e.numero.toLowerCase()
-  );
+  // Igual = CEP + número + rua, sem caixa, acento, espaço nem pontuação (06/12/2026).
+  const igual = (cadastro.enderecos ?? []).find((x) => mesmoEnderecoDoSite(e, x));
   if (igual) return igual.id;
   const { data, error } = await service
     .from("enderecos")
@@ -185,6 +185,8 @@ export async function criarOrcamentoDoSite(
     modo = "ligado";
   } else {
     if (entrada.idCliente !== null) return recusa(403, "CLIENTE_NAO_LIGADO", "Este cliente não está ligado ao seu e-mail.");
+    // Conta sem cliente ligado não recebe código de endereço do cadastro.
+    if (entrada.idEndereco !== null) return recusa(403, "ENDERECO_NAO_LIGADO", "Este endereço não é de um cliente ligado ao seu e-mail.");
     // Conta que já completou o cadastro (05/12/2026) e não tem cliente ligado (documento
     // que já era de um cliente, ou e-mail da equipe): usa o documento guardado na conta.
     // O corpo com `cliente` continua valendo, como antes.
@@ -255,7 +257,13 @@ export async function criarOrcamentoDoSite(
     cepEntrega = entrada.entrega!.cep;
   } else {
     cadastro = await carregarCadastro(service, idCliente!);
-    if (modo === "ligado" && entrada.entrega) {
+    if (modo === "ligado" && entrada.idEndereco !== null) {
+      // TRAVA: o código só casa com endereço DESTE cliente e desta conta; usado como está.
+      const escolhido = (cadastro.enderecos ?? []).find((e) => idDoEnderecoParaConta(sessao.id_conta, e.id) === entrada.idEndereco);
+      if (!escolhido) return recusa(403, "ENDERECO_NAO_LIGADO", "Este endereço não é do cliente escolhido.");
+      enderecoId = escolhido.id;
+      cepEntrega = soDigitos(escolhido.cep);
+    } else if (modo === "ligado" && entrada.entrega) {
       cepEntrega = entrada.entrega.cep; // o endereço é gravado no passo 5
     } else {
       const endereco = enderecoDaTela(cadastro);

@@ -59,6 +59,8 @@ export type EntradaOrcamentoSite = {
   idCliente: number | null;
   cliente: ClienteNovoDaEntrada | null;
   entrega: EntregaDaEntrada | null;
+  /** Código de `GET conta/eu` (enderecos[].id): endereço do cadastro usado como está. */
+  idEndereco: string | null;
   itens: ItemDaEntrada[];
   /** Mesma posição de `itens`; `null` = o item não mandou cores. */
   cores: Array<CorDaEntrada[] | null>;
@@ -147,6 +149,13 @@ export function lerEntradaOrcamento(corpo: unknown): Resultado<EntradaOrcamentoS
     if (!r.ok) return r;
     entrega = r.valor;
   }
+  let idEndereco: string | null = null;
+  if (c.id_endereco !== undefined && c.id_endereco !== null) {
+    const id = typeof c.id_endereco === "string" ? c.id_endereco.trim().toLowerCase() : "";
+    if (!/^[0-9a-f]{32}$/.test(id)) return { ok: false, erro: "id_endereco inválido: use o id de enderecos em GET conta/eu." };
+    idEndereco = id;
+  }
+  if (idEndereco !== null && entrega !== null) return { ok: false, erro: "Mande id_endereco ou entrega, não os dois." };
 
   const itens = lerItens(c.itens);
   if (!itens.ok) return itens;
@@ -181,6 +190,7 @@ export function lerEntradaOrcamento(corpo: unknown): Resultado<EntradaOrcamentoS
       idCliente,
       cliente,
       entrega,
+      idEndereco,
       itens: itens.valor,
       cores,
       frete,
@@ -188,6 +198,34 @@ export function lerEntradaOrcamento(corpo: unknown): Resultado<EntradaOrcamentoS
       anexos: anexos.valor
     }
   };
+}
+
+/** Sem acento, sem caixa, sem espaço nem pontuação: "Av. Mário  Simões" = "av mario simoes". */
+function comparavel(v: unknown): string {
+  return String(v ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "");
+}
+
+/**
+ * Endereço digitado no site igual a um do cadastro (06/12/2026): mesmo CEP, número e
+ * rua, sem diferenciar maiúscula, acento, espaço e pontuação. O igual é usado como
+ * está, sem gravar linha nova.
+ */
+export function mesmoEnderecoDoSite(
+  digitado: { cep: string; endereco: string; numero: string },
+  doCadastro: { cep?: string | null; endereco?: string | null; numero?: string | null }
+): boolean {
+  const cep = (v: unknown) => String(v ?? "").replace(/\D/g, "");
+  return (
+    cep(digitado.cep) !== "" &&
+    cep(digitado.cep) === cep(doCadastro.cep) &&
+    comparavel(digitado.numero) === comparavel(doCadastro.numero) &&
+    comparavel(digitado.endereco) !== "" &&
+    comparavel(digitado.endereco) === comparavel(doCadastro.endereco)
+  );
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

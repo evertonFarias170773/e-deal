@@ -20,6 +20,7 @@ import type { ClienteNovoDaEntrada, EntregaDaEntrada } from "@/features/site/lib
 import {
   clientesLigados,
   consumir,
+  hmac,
   idsDosClientesDoEmail,
   type ClienteLigado,
   type SessaoSite
@@ -91,6 +92,15 @@ async function nomeParaSaudacao(service: SupabaseClient, email: string, ids: num
   return texto(cliente.fantasia) || texto(cliente.nome) || conta.nome;
 }
 
+/**
+ * Código do endereço para o site (06/12/2026): HMAC do id interno com a conta, nunca o
+ * id cru. Só vale para a conta que o recebeu; criar orçamento acha o endereço refazendo
+ * o código de cada endereço do cliente escolhido.
+ */
+export function idDoEnderecoParaConta(idConta: number, idEndereco: string): string {
+  return hmac(`site-endereco:${idConta}:${idEndereco}`).slice(0, 32);
+}
+
 /** Endereço para "meus dados": só os campos de endereço, sem obs, recebedor nem documento do recebedor. */
 export type EnderecoSite = {
   id: string | null;
@@ -116,7 +126,7 @@ function cepFormatado(v: unknown): string {
  * Endereços PRINCIPAL e ENTREGA dos clientes ligados (05/12/2026), só leitura. Tipo vazio ou
  * outro fica de fora. Ordem: por cliente, principal antes de entrega, mais antigo primeiro.
  */
-async function enderecosDosClientes(service: SupabaseClient, ids: number[]): Promise<EnderecoSite[]> {
+async function enderecosDosClientes(service: SupabaseClient, ids: number[], idConta: number): Promise<EnderecoSite[]> {
   if (ids.length === 0) return [];
   const listas = await Promise.all(
     [...ids].sort((a, b) => a - b).map(async (idCliente) => {
@@ -131,7 +141,7 @@ async function enderecosDosClientes(service: SupabaseClient, ids: number[]): Pro
         const tipo = normal(e.tipo_endereco);
         if (tipo !== "principal" && tipo !== "entrega") return [];
         return [{
-          id: String(e.id),
+          id: idDoEnderecoParaConta(idConta, String(e.id)),
           id_cliente: idCliente,
           tipo,
           rua: texto(e.endereco),
@@ -180,7 +190,7 @@ export async function meusDados(service: SupabaseClient, sessao: SessaoSite): Pr
   const [clientes, nome, doCadastro] = await Promise.all([
     clientesLigados(service, ids),
     nomeParaSaudacao(service, sessao.email, ids, conta),
-    enderecosDosClientes(service, ids)
+    enderecosDosClientes(service, ids, sessao.id_conta)
   ]);
   // Documento já cadastrado guardado na conta NÃO liga: os endereços daquele cliente não saem.
   const enderecos = ids.length > 0 ? doCadastro : enderecoDigitadoNaConta(conta);

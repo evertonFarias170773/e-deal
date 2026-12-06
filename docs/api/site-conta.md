@@ -190,7 +190,8 @@ Resposta (201):
 
 **Entrega**
 
-- Opcional para cliente que já existe: sem ela, vale o endereço do cadastro (o de entrega; senão o principal). Num cliente do próprio login, o endereço enviado é gravado como endereço de entrega (ou reaproveitado, se já existe com o mesmo CEP e número).
+- **Escolher um endereço do cadastro (06/12/2026):** mande `"id_endereco": "<enderecos[].id de GET conta/eu>"` no lugar de `entrega`. O endereço é usado como está, sem gravar nada no cadastro. O código só vale para a conta que o recebeu e para o cliente do orçamento; de outro cliente ou de outra conta: **403 `ENDERECO_NAO_LIGADO`**. `id_endereco` junto com `entrega`, ou fora do formato: **400**.
+- Opcional para cliente que já existe: sem `entrega` nem `id_endereco`, vale o endereço do cadastro (o de entrega; senão o principal). Num cliente do próprio login, o endereço digitado em `entrega` é gravado como endereço de entrega, a não ser que o cliente já tenha um igual (mesmo CEP, número e rua, sem diferenciar maiúscula, acento, espaço e pontuação): aí usa o que existe, sem duplicar.
 - Em documento já cadastrado, o endereço enviado não entra no cadastro: o vendedor vê o que foi digitado.
 
 **Itens:** os mesmos da cotação de frete (até 20; `opcoes` = `site_produto(slug).variacoes[].opcoes[].id`). Produto não publicado, abaixo do mínimo, opção inativa ou não ligada, grupo obrigatório vazio: **422 `RECUSADO`**.
@@ -274,14 +275,15 @@ Resposta (200):
 { "ok": true, "email": "cliente@empresa.com.br", "nome": "Nome para a saudação", "cadastro_completo": true,
   "clientes": [{ "id_cliente": 58613, "nome": "Teste Testando", "cnpj": "00.000.000/0001-00" }],
   "enderecos": [
-    { "id": "fcd6c97d-…", "id_cliente": 58613, "tipo": "principal", "rua": "Travessa Canoas", "numero": "39",
+    { "id": "b43dde03e3a4ed44f96dc717bee4868a", "id_cliente": 58613, "tipo": "principal", "rua": "Travessa Canoas", "numero": "39",
       "complemento": "casa", "bairro": "Centro", "cidade": "Santa Cruz do Sul", "uf": "RS", "cep": "96810-400" },
-    { "id": "6602eea8-…", "id_cliente": 58613, "tipo": "entrega", "rua": "Av. Mário Simões Lopes", "numero": "867",
+    { "id": "8be48fa8b35e423a5a60edd84e650ebe", "id_cliente": 58613, "tipo": "entrega", "rua": "Av. Mário Simões Lopes", "numero": "867",
       "complemento": null, "bairro": "centro", "cidade": "Pinheiro Machado", "uf": "RS", "cep": "96470-000" }
   ] }
 ```
 
 - `enderecos` (05/12/2026, só leitura): endereço principal e de entrega de cada cliente ligado, por cliente, principal antes de entrega (até 50 por cliente). Só os campos de endereço: sem observação, recebedor ou documento do recebedor. Conta **sem** cliente ligado recebe só o endereço que digitou no cadastro do site (`id` e `id_cliente` nulos), nunca o do cliente cujo documento foi informado. Para trocar endereço, o caminho continua sendo o pedido (`entrega` em criar orçamento) ou a equipe.
+- `id` (06/12/2026) é um código opaco de 32 caracteres, não o id interno: serve só para mandar em `id_endereco` ao criar orçamento, e só nesta conta (outra conta recebe outro código para o mesmo endereço). O código não muda entre sessões da mesma conta.
 - `nome` é para chamar o cliente na tela. No primeiro cliente ligado: o nome do contato quando o e-mail está só num contato; senão o nome fantasia, ou a razão social. Conta sem cliente ligado: o nome digitado no cadastro do site. Sem nada disso: `null` (use o e-mail).
 - `cadastro_completo` é `true` quando a conta tem cliente ligado ou já completou o cadastro.
 
@@ -387,6 +389,7 @@ Authorization: Bearer <token>
 | 401 | `CODIGO_EXPIRADO` | Código vencido ou não pedido |
 | 403 | `CODIGO_BLOQUEADO` | 5 erros no mesmo código |
 | 403 | `CLIENTE_NAO_LIGADO` | `id_cliente` não é ligado ao e-mail da sessão |
+| 403 | `ENDERECO_NAO_LIGADO` | `id_endereco` que não é de um endereço do cliente do orçamento, recebido por esta conta |
 | 403 | `PEDIDO_NAO_LIGADO` | Detalhe ou nota de pedido fora do escopo da conta (ou inexistente) |
 | 404 | `NOTA_NAO_ENCONTRADA` | Ref que não é nota autorizada deste pedido, ou arquivo não guardado |
 | 404 | `NAO_ENCONTRADO` | Identificação sem cliente ativo com e-mail válido, ou opção que não é daquele identificador: "Não encontramos. Fale com o seu vendedor." |
