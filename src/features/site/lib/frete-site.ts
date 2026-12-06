@@ -27,6 +27,8 @@ export type ProdutoDoSite = {
     multipla: boolean;
     opcoes: Array<{ id: number; nome: string | null; extra: number; peso_g: number }>;
   }>;
+  /** Cores do formato quando o produto vende por cor (aba Site); vazio nos outros. O frete não usa. */
+  modelos_cores?: Array<{ id: string; nome: string | null; cor: string | null }>;
 };
 
 type Resultado<T> = { ok: true; valor: T } | { ok: false; erro: string };

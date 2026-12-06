@@ -48,11 +48,20 @@ export type EntregaDaEntrada = {
   uf: string;
 };
 export type AnexoDaEntrada = { nome: string; extensao: string; tipo: string; tamanho: number };
+/** Uma parte do item numa cor (06/12/2026): id de `site_produto(slug).modelos_cores[].id`. */
+export type CorDaEntrada = { id: string; quantidade: number };
+/** O que `site_produto` publica em `modelos_cores` (cores de `producao_cores` do formato do produto). */
+export type CorDoProduto = { id: string; nome: string | null; cor?: string | null };
+/** A divisão conferida: vira um lote por cor na aba Pedido, com o nome da cor em `padrao`. */
+export type LoteDeCor = { id: string; nome: string; quantidade: number };
+export const MAX_CORES_POR_ITEM = 30;
 export type EntradaOrcamentoSite = {
   idCliente: number | null;
   cliente: ClienteNovoDaEntrada | null;
   entrega: EntregaDaEntrada | null;
   itens: ItemDaEntrada[];
+  /** Mesma posição de `itens`; `null` = o item não mandou cores. */
+  cores: Array<CorDaEntrada[] | null>;
   frete: { transportadora: string; servico: string } | null;
   orientacoes: string | null;
   anexos: AnexoDaEntrada[];
@@ -141,6 +150,12 @@ export function lerEntradaOrcamento(corpo: unknown): Resultado<EntradaOrcamentoS
 
   const itens = lerItens(c.itens);
   if (!itens.ok) return itens;
+  const cores: EntradaOrcamentoSite["cores"] = [];
+  for (const [posicao, bruto] of (c.itens as unknown[]).entries()) {
+    const r = lerCoresDoItem((bruto as Record<string, unknown>).cores, posicao);
+    if (!r.ok) return r;
+    cores.push(r.valor);
+  }
 
   let frete: EntradaOrcamentoSite["frete"] = null;
   if (c.frete !== undefined && c.frete !== null) {
@@ -167,11 +182,73 @@ export function lerEntradaOrcamento(corpo: unknown): Resultado<EntradaOrcamentoS
       cliente,
       entrega,
       itens: itens.valor,
+      cores,
       frete,
       orientacoes: orientacoesBrutas || null,
       anexos: anexos.valor
     }
   };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Formato de `itens[].cores`; o que a cor é (e se o produto tem cor) é conferido em `validarCoresDoItem`. */
+export function lerCoresDoItem(bruto: unknown, posicao: number): Resultado<CorDaEntrada[] | null> {
+  if (bruto === undefined || bruto === null) return { ok: true, valor: null };
+  const onde = `Item ${posicao + 1}`;
+  if (!Array.isArray(bruto)) return { ok: false, erro: `${onde}: cores deve ser uma lista de { id, quantidade }.` };
+  if (bruto.length > MAX_CORES_POR_ITEM) return { ok: false, erro: `${onde}: no máximo ${MAX_CORES_POR_ITEM} cores.` };
+  const lista: CorDaEntrada[] = [];
+  for (const parte of bruto) {
+    const p = (parte && typeof parte === "object" ? parte : {}) as Record<string, unknown>;
+    const id = typeof p.id === "string" ? p.id.trim().toLowerCase() : "";
+    if (!UUID.test(id)) return { ok: false, erro: `${onde}: cor sem id válido (use o id de modelos_cores).` };
+    const quantidade = p.quantidade;
+    if (typeof quantidade !== "number" || !Number.isSafeInteger(quantidade) || quantidade <= 0) {
+      return { ok: false, erro: `${onde}: a quantidade de cada cor precisa ser um número inteiro maior que zero.` };
+    }
+    lista.push({ id, quantidade });
+  }
+  return { ok: true, valor: lista };
+}
+
+/**
+ * Divisão do item entre cores (06/12/2026, decisão do Everton): o cliente reparte a
+ * quantidade do item entre quantas cores quiser; a cor não muda o preço, que é o da
+ * quantidade total. Produto com cor publicada (`modelos_cores` não vazio) exige a
+ * lista; cada cor tem de ser do formato do produto, sem repetir, e a soma tem de dar
+ * a quantidade do item. Não existe mínimo por cor no Vibe (conferido em 06/12/2026).
+ */
+export function validarCoresDoItem(
+  item: ItemDaEntrada,
+  cores: CorDaEntrada[] | null,
+  doProduto: readonly CorDoProduto[] | null | undefined
+): Resultado<LoteDeCor[]> {
+  const publicadas = (doProduto ?? []).filter((c) => String(c.nome ?? "").trim() !== "");
+  const produto = `Produto ${item.idProduto}`;
+  if (publicadas.length === 0) {
+    if (cores && cores.length > 0) return { ok: false, erro: `${produto} não tem escolha de cor: mande o item sem cores.` };
+    return { ok: true, valor: [] };
+  }
+  if (!cores || cores.length === 0) {
+    return {
+      ok: false,
+      erro: `${produto} é vendido por cor: informe em cores a cor e a quantidade de cada uma (a soma precisa dar ${item.quantidade}).`
+    };
+  }
+  const porId = new Map(publicadas.map((c) => [String(c.id).toLowerCase(), String(c.nome).trim()]));
+  const lotes: LoteDeCor[] = [];
+  for (const parte of cores) {
+    const nome = porId.get(parte.id);
+    if (!nome) return { ok: false, erro: `${produto}: a cor ${parte.id} não existe para este produto.` };
+    if (lotes.some((l) => l.id === parte.id)) return { ok: false, erro: `${produto}: a cor ${nome} aparece mais de uma vez.` };
+    lotes.push({ id: parte.id, nome, quantidade: parte.quantidade });
+  }
+  const soma = lotes.reduce((s, l) => s + l.quantidade, 0);
+  if (soma !== item.quantidade) {
+    return { ok: false, erro: `${produto}: as cores somam ${soma}, mas a quantidade do item é ${item.quantidade}.` };
+  }
+  return { ok: true, valor: lotes };
 }
 
 export type LinhaTipoVariacao = {

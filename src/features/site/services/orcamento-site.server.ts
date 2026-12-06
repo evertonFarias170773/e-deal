@@ -29,14 +29,16 @@ import type { Cadastro, CadastroEndereco } from "@/features/cadastros/types";
 import { OPCAO_RETIRA_BALCAO, type OpcaoFrete } from "@/features/maestro/core/agent/maestro-agent-frete.server";
 import { getClienteVendedorPadrao } from "@/features/orcamentos/orcamento-utils";
 import { saveProposta } from "@/features/orcamentos/services/orcamentos.service";
-import type { PropostaFormState, PropostaFrete, PropostaItem } from "@/features/orcamentos/types";
+import type { PedidoModeloState, PropostaFormState, PropostaFrete, PropostaItem } from "@/features/orcamentos/types";
 import { mapSupabaseProdutoRowToProduto } from "@/features/produtos/mappers";
 import type { SupabaseProdutoRow } from "@/features/produtos/types.supabase";
 import { avaliarItem } from "@/features/site/lib/frete-site";
 import {
   ANEXOS_BUCKET,
   montarItemDoSite,
+  validarCoresDoItem,
   type EntradaOrcamentoSite,
+  type LoteDeCor,
   type EntregaDaEntrada,
   type LinhaTipoVariacao,
   type LinhaVariacao
@@ -218,6 +220,13 @@ export async function criarOrcamentoDoSite(
     const r = avaliarItem(item, doSite.get(item.idProduto));
     if (!r.ok) return recusa(422, "RECUSADO", r.erro);
   }
+  // Divisão por cor (06/12/2026): conferida aqui, antes de qualquer escrita.
+  const lotesPorItem: LoteDeCor[][] = [];
+  for (const [posicao, item] of entrada.itens.entries()) {
+    const r = validarCoresDoItem(item, entrada.cores?.[posicao] ?? null, doSite.get(item.idProduto)?.modelos_cores);
+    if (!r.ok) return recusa(422, "CORES_INVALIDAS", r.erro);
+    lotesPorItem.push(r.valor);
+  }
   const idsOpcao = [...new Set(entrada.itens.flatMap((i) => i.opcoes))];
   const [produtosRes, tiposRes] = await Promise.all([
     service.from("produtos").select("*").in("id_produto", idsProduto),
@@ -358,6 +367,25 @@ export async function criarOrcamentoDoSite(
     });
   });
 
+  // Um lote por cor na aba Pedido, como o vendedor registra (e a integração da
+  // Lisiton): `pedidos_modelos` ligado ao item, com o nome da cor em `padrao`.
+  // Gravado pelo próprio Salvar (C.2 de gravarLotesDoItem); arte e produção leem dali.
+  const pedidosModelos: PedidoModeloState[] = itens.flatMap((item, posicao) =>
+    lotesPorItem[posicao].map((lote, ordem) => ({
+      isPersisted: false,
+      tempId: `site_lote_${posicao + 1}_${ordem + 1}`,
+      item_temp_id: item.id,
+      nome_modelo: item.nome,
+      padrao: lote.nome,
+      quantidade: lote.quantidade,
+      tipo_numeracao: null,
+      numeracao_inicio: null,
+      numeracao_fim: null,
+      verso_tipo: null,
+      ordem: ordem + 1
+    }))
+  );
+
   // ── 7. A proposta, pelo Salvar do Vibe ────────────────────────────────────
   const empresaDoCliente = String(cadastro!.empresaPadrao ?? "").trim();
   const frete = freteDaProposta(cartao, pesoUsado);
@@ -372,7 +400,7 @@ export async function criarOrcamentoDoSite(
     compradorId: String(idCliente),
     itens,
     deletedProdutoPropostaIds: [],
-    pedidosModelos: [],
+    pedidosModelos,
     fretes: [frete],
     freteEscolhidoId: frete.id,
     modalidadeFrete: modalidade,

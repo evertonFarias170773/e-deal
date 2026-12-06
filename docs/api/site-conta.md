@@ -195,6 +195,21 @@ Resposta (201):
 
 **Itens:** os mesmos da cotação de frete (até 20; `opcoes` = `site_produto(slug).variacoes[].opcoes[].id`). Produto não publicado, abaixo do mínimo, opção inativa ou não ligada, grupo obrigatório vazio: **422 `RECUSADO`**.
 
+**Cores (06/12/2026):** produto vendido por cor (`site_produto(slug).modelos_cores` não vazio; hoje Triband, ColorBand e Pulseira Botão) exige `cores` no item: a quantidade do item dividida entre quantas cores o cliente quiser.
+
+```json
+"itens": [{ "id_produto": 101, "quantidade": 1000, "opcoes": [],
+            "cores": [{ "id": "4157f4df-a82f-4422-95cc-8e42cae3fe82", "quantidade": 600 },
+                      { "id": "526b4d9d-2f79-4f68-a815-771fa6964586", "quantidade": 300 },
+                      { "id": "3c0cde23-a547-4e12-889c-912564d2c9ee", "quantidade": 100 }] }]
+```
+
+- `id` = `modelos_cores[].id` do próprio produto; `quantidade` inteira maior que zero; cada cor uma vez só; a soma tem de dar a `quantidade` do item. Fora disso: **422 `CORES_INVALIDAS`** (quantidade zero, negativa ou quebrada: **400 `DADOS_INVALIDOS`**). Até 30 cores por item.
+- Produto vendido por cor sem `cores`: **422 `CORES_INVALIDAS`**. Produto sem cor com `cores`: também 422.
+- A cor **não muda o preço**: vale o da quantidade total do item, que continua um item só na proposta. Não existe mínimo por cor.
+- Cada cor vira um lote da aba Pedido da proposta (`pedidos_modelos` do item, nome da cor em "Cor papel"), o mesmo lugar onde o vendedor divide o item; arte e produção leem dali. O vendedor ajusta o nome do modelo e a numeração na própria aba.
+- A cotação de frete não usa `cores` (o peso é o da quantidade total); pode mandar o mesmo item nas duas rotas.
+
 **Frete:** opcional. Mande `transportadora` e `servico` exatamente como vieram de `POST /api/v1/site/frete`. O servidor cota de novo para o CEP da entrega e usa o valor dele; opção que a cotação não trouxe: **422 `FRETE_INDISPONIVEL`** (cote de novo). Sem `frete`, ou com "Retira no Balcão", o orçamento entra como retirada no balcão e o vendedor ajusta.
 
 **Anexos:** até 10 arquivos de até 50 MB: PDF, PNG, JPG, WEBP, GIF, TIFF, AI, CDR ou ZIP (pela extensão do nome). O corpo traz só `nome` e `tamanho`; o arquivo vai **direto para o armazenamento**, depois do 201, com o link de cada anexo:
@@ -381,6 +396,7 @@ Authorization: Bearer <token>
 | 422 | `ENTREGA_OBRIGATORIA` | `cliente` sem `entrega`, ou cliente do login sem endereço e sem `entrega` |
 | 422 | `ENTREGA_INDISPONIVEL` | Documento já cadastrado cujo cadastro não tem endereço |
 | 422 | `FRETE_INDISPONIVEL` | O frete escolhido não veio na cotação para o CEP da entrega |
+| 422 | `CORES_INVALIDAS` | Produto vendido por cor sem `cores`, soma das cores diferente da quantidade, cor que não é do produto, cor repetida, ou `cores` num produto sem cor |
 | 422 | `RECUSADO` | Item fora do que o site publica, ou o Vibe recusou o orçamento; o texto está em `erro` |
 | 429 | `LIMITE` | Limite atingido; `Retry-After` em segundos (tabela abaixo) |
 | 502 | `ENVIO_FALHOU` | O serviço de e-mail recusou o envio; o código não fica valendo |
