@@ -37,6 +37,7 @@ import { avaliarItem } from "@/features/site/lib/frete-site";
 import {
   ANEXOS_BUCKET,
   mesmoEnderecoDoSite,
+  modelosNaPrateleira,
   montarItemDoSite,
   validarDivisaoDoItem,
   type EntradaOrcamentoSite,
@@ -71,6 +72,31 @@ export type ResultadoCriarOrcamento =
 const recusa = (status: number, codigo: string, erro: string): ResultadoCriarOrcamento => ({ tipo: "recusado", status, codigo, erro });
 
 type Vendedor = { userId: string; nome: string };
+
+/**
+ * Cor com que o lote novo nasce na aba Pedido (`padroesDeNovoLote` da tela): a cor do
+ * formato do produto cujo número é `produtos.id_modelo_cor`. Sem ela, nenhuma.
+ */
+async function coresPadraoDosProdutos(
+  service: SupabaseClient,
+  produtos: Array<{ id_produto: number; id_formato?: number | null; id_modelo_cor?: number | null }>
+): Promise<Map<number, string>> {
+  const comPadrao = produtos.filter((p) => p.id_formato != null && p.id_modelo_cor != null);
+  const mapa = new Map<number, string>();
+  if (comPadrao.length === 0) return mapa;
+  const { data, error } = await service
+    .from("producao_formatos")
+    .select("id_formato_num, producao_cores(name, id_modelo_cor_num)")
+    .in("id_formato_num", [...new Set(comPadrao.map((p) => Number(p.id_formato)))]);
+  if (error) throw new Error(`falha ao ler as cores dos formatos: ${error.message}`);
+  const formatos = (data ?? []) as Array<{ id_formato_num: number; producao_cores: Array<{ name: string | null; id_modelo_cor_num: number | null }> | null }>;
+  for (const p of comPadrao) {
+    const cores = formatos.filter((f) => Number(f.id_formato_num) === Number(p.id_formato)).flatMap((f) => f.producao_cores ?? []);
+    const nome = cores.find((c) => Number(c.id_modelo_cor_num) === Number(p.id_modelo_cor))?.name?.trim();
+    if (nome) mapa.set(Number(p.id_produto), nome);
+  }
+  return mapa;
+}
 
 /**
  * Pessoa do código de vendedor do cliente. Código de um usuário só: a escolha do
@@ -250,14 +276,6 @@ export async function criarOrcamentoDoSite(
     const r = avaliarItem(item, doSite.get(item.idProduto));
     if (!r.ok) return recusa(422, "RECUSADO", r.erro);
   }
-  // Divisão por modelo (nome + cor + quantidade) ou só por cor, conferida aqui,
-  // antes de qualquer escrita (06/12/2026).
-  const lotesPorItem: LoteDeCor[][] = [];
-  for (const [posicao, item] of entrada.itens.entries()) {
-    const r = validarDivisaoDoItem(item, entrada.cores?.[posicao] ?? null, entrada.modelos?.[posicao] ?? null, doSite.get(item.idProduto)?.modelos_cores);
-    if (!r.ok) return recusa(422, "CORES_INVALIDAS", r.erro);
-    lotesPorItem.push(r.valor);
-  }
   const idsOpcao = [...new Set(entrada.itens.flatMap((i) => i.opcoes))];
   const [produtosRes, tiposRes] = await Promise.all([
     service.from("produtos").select("*").in("id_produto", idsProduto),
@@ -277,6 +295,29 @@ export async function criarOrcamentoDoSite(
   const produtos = new Map(
     ((produtosRes.data ?? []) as SupabaseProdutoRow[]).map((row) => [Number(row.id_produto), mapSupabaseProdutoRowToProduto(row, {})])
   );
+
+  // Divisão do item em modelos (lotes da aba Pedido), conferida aqui, antes de
+  // qualquer escrita (06/12/2026). Prateleira e cor padrão vêm do cadastro do produto.
+  const linhasProduto = new Map(
+    ((produtosRes.data ?? []) as Array<{ id_produto: number; is_estoque?: boolean | null; id_formato?: number | null; id_modelo_cor?: number | null }>).map(
+      (row) => [Number(row.id_produto), row]
+    )
+  );
+  const coresPadrao = await coresPadraoDosProdutos(service, [...linhasProduto.values()]);
+  const lotesPorItem: LoteDeCor[][] = [];
+  for (const [posicao, item] of entrada.itens.entries()) {
+    const linha = linhasProduto.get(item.idProduto);
+    const prateleira = linha?.is_estoque === true;
+    const modelos = entrada.modelos?.[posicao] ?? null;
+    if (prateleira && modelos !== null) return recusa(400, "MODELOS_NAO_ACEITOS", modelosNaPrateleira(item.idProduto));
+    const r = validarDivisaoDoItem(item, entrada.cores?.[posicao] ?? null, modelos, {
+      publicadas: doSite.get(item.idProduto)?.modelos_cores,
+      corPadrao: coresPadrao.get(item.idProduto) ?? null,
+      prateleira
+    });
+    if (!r.ok) return recusa(422, "CORES_INVALIDAS", r.erro);
+    lotesPorItem.push(r.valor);
+  }
 
   // ── 3. Cadastro e endereço (clientes que já existem) ─────────────────────
   let cadastro: Cadastro | null = null;

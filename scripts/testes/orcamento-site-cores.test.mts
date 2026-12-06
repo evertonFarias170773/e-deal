@@ -92,7 +92,7 @@ const item35 = { idProduto: 101, quantidade: 3500, opcoes: [] };
 const lidos = lerModelosDoItem([{ nome: "  VIP ", id_cor: AMARELO.toUpperCase(), quantidade: 1500 }, { nome: "Camarote", id_cor: LARANJA, quantidade: 2000 }], 0);
 assert.deepEqual(lidos, { ok: true, valor: [{ nome: "VIP", idCor: AMARELO, quantidade: 1500 }, { nome: "Camarote", idCor: LARANJA, quantidade: 2000 }] });
 assert.ok(lidos.ok);
-assert.deepEqual(validarModelosDoItem(item35, lidos.valor, CORES2), {
+assert.deepEqual(validarModelosDoItem(item35, lidos.valor, { publicadas: CORES2, corPadrao: null }), {
   ok: true,
   valor: [
     { id: AMARELO, nome: "Amarelo Fluor", quantidade: 1500, modelo: "VIP" },
@@ -100,15 +100,15 @@ assert.deepEqual(validarModelosDoItem(item35, lidos.valor, CORES2), {
   ]
 });
 // Mesma cor em modelos diferentes: vale
-assert.equal(validarModelosDoItem(item35, [{ nome: "VIP", idCor: AMARELO, quantidade: 1500 }, { nome: "Staff", idCor: AMARELO, quantidade: 2000 }], CORES2).ok, true);
+assert.equal(validarModelosDoItem(item35, [{ nome: "VIP", idCor: AMARELO, quantidade: 1500 }, { nome: "Staff", idCor: AMARELO, quantidade: 2000 }], { publicadas: CORES2, corPadrao: null }).ok, true);
 // Nome repetido (sem caixa/acento/espaço), soma errada, cor de fora: recusados
-const rep = validarModelosDoItem(item35, [{ nome: "VIP", idCor: AMARELO, quantidade: 1500 }, { nome: "vip", idCor: LARANJA, quantidade: 2000 }], CORES2);
+const rep = validarModelosDoItem(item35, [{ nome: "VIP", idCor: AMARELO, quantidade: 1500 }, { nome: "vip", idCor: LARANJA, quantidade: 2000 }], { publicadas: CORES2, corPadrao: null });
 assert.ok(!rep.ok && /mais de uma vez/.test(rep.erro));
-const soma2 = validarModelosDoItem(item35, [{ nome: "VIP", idCor: AMARELO, quantidade: 1500 }, { nome: "Camarote", idCor: LARANJA, quantidade: 1000 }], CORES2);
+const soma2 = validarModelosDoItem(item35, [{ nome: "VIP", idCor: AMARELO, quantidade: 1500 }, { nome: "Camarote", idCor: LARANJA, quantidade: 1000 }], { publicadas: CORES2, corPadrao: null });
 assert.ok(!soma2.ok && /somam 2500/.test(soma2.erro));
-assert.equal(validarModelosDoItem(item35, [{ nome: "VIP", idCor: OUTRA, quantidade: 3500 }], CORES2).ok, false);
-assert.equal(validarModelosDoItem(item35, [], CORES2).ok, false);
-assert.equal(validarModelosDoItem({ ...item35, idProduto: 3001 }, [{ nome: "VIP", idCor: AMARELO, quantidade: 3500 }], []).ok, false);
+assert.equal(validarModelosDoItem(item35, [{ nome: "VIP", idCor: OUTRA, quantidade: 3500 }], { publicadas: CORES2, corPadrao: null }).ok, false);
+assert.equal(validarModelosDoItem(item35, [], { publicadas: CORES2, corPadrao: null }).ok, false);
+assert.equal(validarModelosDoItem({ ...item35, idProduto: 3001 }, [{ nome: "VIP", idCor: AMARELO, quantidade: 3500 }], { publicadas: [], corPadrao: null }).ok, false);
 // Formato: nome vazio, nome longo, id_cor inválido, quantidade zero
 for (const ruim of [
   [{ nome: "  ", id_cor: AMARELO, quantidade: 1 }],
@@ -122,9 +122,9 @@ for (const ruim of [
 }
 assert.equal(lerModelosDoItem([{ nome: "x".repeat(120), id_cor: AMARELO, quantidade: 1 }], 0).ok, true);
 // Escolha do formato: modelos manda; sem nenhum dos dois em produto com cor, 422 com a mensagem nova
-assert.equal(validarDivisaoDoItem(item35, null, null, CORES2).ok, false);
-assert.equal(validarDivisaoDoItem(item, [{ id: PRETA, quantidade: 1000 }], null, CORES_TRIBAND).ok, true);
-const div = validarDivisaoDoItem(item35, null, [{ nome: "VIP", idCor: AMARELO, quantidade: 3500 }], CORES2);
+assert.equal(validarDivisaoDoItem(item35, null, null, { publicadas: CORES2, corPadrao: null }).ok, false);
+assert.equal(validarDivisaoDoItem(item, [{ id: PRETA, quantidade: 1000 }], null, { publicadas: CORES_TRIBAND, corPadrao: null }).ok, true);
+const div = validarDivisaoDoItem(item35, null, [{ nome: "VIP", idCor: AMARELO, quantidade: 3500 }], { publicadas: CORES2, corPadrao: null });
 assert.ok(div.ok && div.valor[0].modelo === "VIP");
 // Entrada: modelos e cores juntos no mesmo item → 400
 assert.equal(lerEntradaOrcamento({ itens: [{ id_produto: 101, quantidade: 3500, cores: [{ id: AMARELO, quantidade: 3500 }], modelos: [{ nome: "VIP", id_cor: AMARELO, quantidade: 3500 }] }] }).ok, false);

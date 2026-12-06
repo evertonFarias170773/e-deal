@@ -29,6 +29,8 @@ export type ProdutoDoSite = {
   }>;
   /** Cores do formato quando o produto vende por cor (aba Site); vazio nos outros. O frete não usa. */
   modelos_cores?: Array<{ id: string; nome: string | null; cor: string | null }>;
+  /** Não é de prateleira: o fechamento divide o item em modelos (20261206a). */
+  pede_modelos?: boolean;
 };
 
 type Resultado<T> = { ok: true; valor: T } | { ok: false; erro: string };

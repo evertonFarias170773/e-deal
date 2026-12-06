@@ -52,13 +52,13 @@ export type AnexoDaEntrada = { nome: string; extensao: string; tipo: string; tam
 export type CorDaEntrada = { id: string; quantidade: number };
 /** O que `site_produto` publica em `modelos_cores` (cores de `producao_cores` do formato do produto). */
 export type CorDoProduto = { id: string; nome: string | null; cor?: string | null };
-/** Um modelo do item (06/12/2026): nome do modelo, cor de `modelos_cores` e quantidade. */
-export type ModeloDaEntrada = { nome: string; idCor: string; quantidade: number };
+/** Um modelo do item (06/12/2026): nome do modelo, cor de `modelos_cores` (se o produto tiver escolha) e quantidade. */
+export type ModeloDaEntrada = { nome: string; idCor: string | null; quantidade: number };
 /**
  * A divisão conferida: vira um lote na aba Pedido, com o nome da cor em `padrao` e
  * `modelo` no nome do lote (sem `modelo`, o lote leva o nome do produto).
  */
-export type LoteDeCor = { id: string; nome: string; quantidade: number; modelo?: string };
+export type LoteDeCor = { id: string | null; nome: string | null; quantidade: number; modelo?: string };
 export const MAX_CORES_POR_ITEM = 30;
 export const MAX_MODELOS_POR_ITEM = 50;
 /** O campo do banco é texto sem limite; o maior nome já gravado tem 112 caracteres. */
@@ -307,7 +307,7 @@ const semDivisao = (item: ItemDaEntrada) =>
 /** Nome do modelo como gravado: sem espaço nas pontas e sem espaço repetido. */
 const nomeLimpo = (v: string) => v.replace(/\s+/g, " ").trim();
 /** Para "não repetir no item": sem caixa, acento nem espaço extra ("VIP" = "vip" = " Vip "). */
-const nomeComparavel = (v: string) => nomeLimpo(v).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const nomeComparavel = (v: string) => nomeLimpo(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 /** Formato de `itens[].modelos`; cor e soma são conferidas em `validarModelosDoItem`. */
 export function lerModelosDoItem(bruto: unknown, posicao: number): Resultado<ModeloDaEntrada[] | null> {
@@ -321,8 +321,12 @@ export function lerModelosDoItem(bruto: unknown, posicao: number): Resultado<Mod
     const nome = typeof p.nome === "string" ? nomeLimpo(p.nome) : "";
     if (!nome) return { ok: false, erro: `${onde}: todo modelo precisa de nome.` };
     if (nome.length > MAX_NOME_MODELO) return { ok: false, erro: `${onde}: o nome do modelo tem no máximo ${MAX_NOME_MODELO} caracteres.` };
-    const idCor = typeof p.id_cor === "string" ? p.id_cor.trim().toLowerCase() : "";
-    if (!UUID.test(idCor)) return { ok: false, erro: `${onde}: modelo "${nome}" sem id_cor válido (use o id de modelos_cores).` };
+    // id_cor é opcional no formato; se é exigido depende das cores do produto (validarModelosDoItem).
+    let idCor: string | null = null;
+    if (p.id_cor !== undefined && p.id_cor !== null) {
+      idCor = typeof p.id_cor === "string" ? p.id_cor.trim().toLowerCase() : "";
+      if (!UUID.test(idCor)) return { ok: false, erro: `${onde}: modelo "${nome}" com id_cor inválido (use o id de modelos_cores).` };
+    }
     const quantidade = p.quantidade;
     if (typeof quantidade !== "number" || !Number.isSafeInteger(quantidade) || quantidade <= 0) {
       return { ok: false, erro: `${onde}: a quantidade de cada modelo precisa ser um número inteiro maior que zero.` };
@@ -333,34 +337,57 @@ export function lerModelosDoItem(bruto: unknown, posicao: number): Resultado<Mod
 }
 
 /**
+ * Como o produto trata a cor no site:
+ *   - `publicadas` (modelos_cores) com mais de uma: o cliente escolhe a cor de cada modelo;
+ *   - exatamente uma: a cor é ela, sem perguntar;
+ *   - nenhuma: o lote leva `corPadrao` (a cor com que o lote novo nasce na aba Pedido,
+ *     `produtos.id_modelo_cor` no formato do produto), ou fica sem cor.
+ */
+export type CorDoLoteDoProduto = { publicadas: readonly CorDoProduto[] | null | undefined; corPadrao: string | null };
+
+const coresPublicadas = (c: CorDoLoteDoProduto) => (c.publicadas ?? []).filter((x) => String(x.nome ?? "").trim() !== "");
+
+/**
  * Divisão do item por MODELO (06/12/2026, decisão do Everton), como a aba Pedido:
- * cada modelo tem nome, cor e quantidade. Nome obrigatório e sem repetir no item; a
- * cor tem de ser do formato do produto e pode repetir em modelos diferentes (VIP e
- * Staff na mesma cor); a soma tem de dar a quantidade do item. O preço continua o da
- * quantidade total.
+ * cada modelo tem nome, quantidade e, quando o produto tem escolha de cor, a cor.
+ * Nome obrigatório e sem repetir no item; a cor pode repetir em modelos diferentes
+ * (VIP e Staff na mesma cor); a soma tem de dar a quantidade do item. O preço
+ * continua o da quantidade total.
  */
 export function validarModelosDoItem(
   item: ItemDaEntrada,
   modelos: ModeloDaEntrada[] | null,
-  doProduto: readonly CorDoProduto[] | null | undefined
+  cor: CorDoLoteDoProduto
 ): Resultado<LoteDeCor[]> {
-  const publicadas = (doProduto ?? []).filter((c) => String(c.nome ?? "").trim() !== "");
+  const publicadas = coresPublicadas(cor);
   const produto = `Produto ${item.idProduto}`;
-  if (publicadas.length === 0) {
-    if (modelos && modelos.length > 0) return { ok: false, erro: `${produto} não tem escolha de cor: mande o item sem modelos.` };
-    return { ok: true, valor: [] };
+  if (!modelos || modelos.length === 0) {
+    return { ok: false, erro: `${produto}: informe em modelos o nome e a quantidade de cada modelo (a soma precisa dar ${item.quantidade}).` };
   }
-  if (!modelos || modelos.length === 0) return { ok: false, erro: semDivisao(item) };
   const porId = new Map(publicadas.map((c) => [String(c.id).toLowerCase(), String(c.nome).trim()]));
+  const unica = publicadas.length === 1 ? { id: String(publicadas[0].id).toLowerCase(), nome: String(publicadas[0].nome).trim() } : null;
   const lotes: LoteDeCor[] = [];
   const nomes = new Set<string>();
   for (const m of modelos) {
-    const cor = porId.get(m.idCor);
-    if (!cor) return { ok: false, erro: `${produto}: a cor ${m.idCor} do modelo "${m.nome}" não existe para este produto.` };
+    let idCor: string | null = null;
+    let nomeCor: string | null = null;
+    if (publicadas.length === 0) {
+      if (m.idCor !== null) return { ok: false, erro: `${produto} não tem escolha de cor: mande o modelo "${m.nome}" sem id_cor.` };
+      nomeCor = cor.corPadrao;
+    } else if (m.idCor === null) {
+      if (!unica) return { ok: false, erro: `${produto} tem mais de uma cor: informe o id_cor do modelo "${m.nome}".` };
+      idCor = unica.id;
+      nomeCor = unica.nome;
+    } else {
+      const achada = porId.get(m.idCor);
+      if (!achada) return { ok: false, erro: `${produto}: a cor ${m.idCor} do modelo "${m.nome}" não existe para este produto.` };
+      idCor = m.idCor;
+      nomeCor = achada;
+    }
     const chave = nomeComparavel(m.nome);
     if (nomes.has(chave)) return { ok: false, erro: `${produto}: o modelo "${m.nome}" aparece mais de uma vez.` };
     nomes.add(chave);
-    lotes.push({ id: m.idCor, nome: cor, quantidade: m.quantidade, modelo: m.nome });
+    lotes.push({ id: idCor, nome: nomeCor, quantidade: m.quantidade, modelo: m.nome });
   }
   const soma = lotes.reduce((s, l) => s + l.quantidade, 0);
   if (soma !== item.quantidade) {
@@ -369,14 +396,43 @@ export function validarModelosDoItem(
   return { ok: true, valor: lotes };
 }
 
-/** `modelos` (formato novo) ou `cores` (formato de antes, sem nome: o lote leva o nome do produto). */
+/** Recusa de `modelos` em produto de prateleira: o servidor responde 400 com este texto. */
+export const modelosNaPrateleira = (idProduto: number) =>
+  `Produto ${idProduto} é de prateleira: vai pronto, sem modelos. Mande o item sem modelos.`;
+
+/**
+ * A divisão do item em lotes da aba Pedido (06/12/2026):
+ *   - prateleira: `modelos` não vale (quem chama recusa antes, com 400); `cores` segue a
+ *     regra de antes; sem nada, nenhum lote (vai pronto, como na aba Pedido);
+ *   - `modelos`: um lote por modelo (`validarModelosDoItem`);
+ *   - `cores` (formato anterior, sem nome): um lote por cor com o nome do produto;
+ *   - nada: produto com mais de uma cor publicada é recusado; os outros ganham UM lote com
+ *     o nome do produto e a quantidade toda (a cor única, ou a cor padrão), e o vendedor
+ *     divide depois.
+ */
 export function validarDivisaoDoItem(
   item: ItemDaEntrada,
   cores: CorDaEntrada[] | null,
   modelos: ModeloDaEntrada[] | null,
-  doProduto: readonly CorDoProduto[] | null | undefined
+  cor: CorDoLoteDoProduto & { prateleira?: boolean }
 ): Resultado<LoteDeCor[]> {
-  return modelos !== null ? validarModelosDoItem(item, modelos, doProduto) : validarCoresDoItem(item, cores, doProduto);
+  if (cor.prateleira) {
+    if (modelos !== null) return { ok: false, erro: modelosNaPrateleira(item.idProduto) };
+    return validarCoresDoItem(item, cores, cor.publicadas);
+  }
+  if (modelos !== null) return validarModelosDoItem(item, modelos, cor);
+  if (cores !== null) return validarCoresDoItem(item, cores, cor.publicadas);
+  const publicadas = coresPublicadas(cor);
+  if (publicadas.length > 1) return { ok: false, erro: semDivisao(item) };
+  const unica = publicadas[0];
+  return {
+    ok: true,
+    valor: [{
+      id: unica ? String(unica.id).toLowerCase() : null,
+      nome: unica ? String(unica.nome).trim() : cor.corPadrao,
+      quantidade: item.quantidade
+    }]
+  };
 }
 
 export type LinhaTipoVariacao = {

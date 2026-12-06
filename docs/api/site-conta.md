@@ -196,18 +196,26 @@ Resposta (201):
 
 **Itens:** os mesmos da cotação de frete (até 20; `opcoes` = `site_produto(slug).variacoes[].opcoes[].id`). Produto não publicado, abaixo do mínimo, opção inativa ou não ligada, grupo obrigatório vazio: **422 `RECUSADO`**.
 
-**Modelos e cores (06/12/2026):** produto vendido por cor (`site_produto(slug).modelos_cores` não vazio; hoje Triband, ColorBand e Pulseira Botão) exige a divisão do item, como a aba Pedido do Vibe: cada **modelo** tem nome, cor e quantidade.
+**Modelos (06/12/2026):** todo produto que **não é de prateleira** é dividido em modelos no fechamento, como os lotes da aba Pedido do Vibe: cada modelo tem nome, quantidade e, quando o produto tem escolha de cor, a cor. `site_produto(slug)` diz quem pede: `pede_modelos: true` (não é prateleira) ou `false` (prateleira, vai pronto). As cores para escolher continuam em `modelos_cores`.
 
 ```json
-"itens": [{ "id_produto": 101, "quantidade": 3500, "opcoes": [],
+"itens": [{ "id_produto": 104, "quantidade": 100, "opcoes": [],
+            "modelos": [{ "nome": "VIP", "quantidade": 50 }, { "nome": "Camarote", "quantidade": 50 }] },
+          { "id_produto": 101, "quantidade": 3500, "opcoes": [],
             "modelos": [{ "nome": "VIP", "id_cor": "84d98643-31b3-4de4-975e-237ec6b75933", "quantidade": 1500 },
                         { "nome": "Camarote", "id_cor": "3d5391e2-60cc-4dd2-b4c3-7e421d4266f1", "quantidade": 2000 }] }]
 ```
 
-- `nome` obrigatório, até 120 caracteres, sem repetir no item (sem diferenciar maiúscula, acento e espaço: "VIP" e " vip " são o mesmo). `id_cor` = `modelos_cores[].id` do próprio produto; a mesma cor pode aparecer em modelos diferentes (VIP e Staff em Amarelo Fluor). `quantidade` inteira maior que zero. A soma tem de dar a `quantidade` do item. Até 50 modelos por item.
-- Cada modelo vira um lote da aba Pedido da proposta (`pedidos_modelos` do item): o nome do modelo no nome do lote e a cor em "Cor papel". Arte e produção leem dali; o vendedor acerta a numeração na própria aba.
-- **Formato anterior, ainda aceito:** `"cores": [{ "id": "<modelos_cores[].id>", "quantidade": 600 }, ...]` (cada cor uma vez só, soma = quantidade do item, até 30). Cada cor vira um lote com o **nome do produto** no nome do lote. Não mande `modelos` e `cores` no mesmo item (**400**).
-- Erros: produto vendido por cor sem `modelos` nem `cores`, soma diferente da quantidade, cor que não é do produto, nome de modelo repetido, cor repetida em `cores`, ou `modelos`/`cores` num produto sem cor: **422 `CORES_INVALIDAS`** (texto em `erro`). Nome vazio ou longo demais, `id_cor` fora do formato, quantidade zero, negativa ou quebrada: **400 `DADOS_INVALIDOS`**.
+- **Cor de cada modelo**, pelo `modelos_cores` do produto:
+  - mais de uma cor: `id_cor` obrigatório (`modelos_cores[].id`); a mesma cor pode aparecer em modelos diferentes;
+  - uma cor só: `id_cor` opcional; o modelo leva essa cor;
+  - nenhuma: não mande `id_cor`; o modelo leva a cor com que o lote novo nasce na aba Pedido (a cor padrão do produto, ex.: "Bracelete", "Mobi"). Se o checklist do produto não tem cor, fica sem cor, como na tela.
+- `nome` obrigatório, até 120 caracteres, sem repetir no item (sem diferenciar maiúscula, acento e espaço: "VIP" e " vip " são o mesmo). `quantidade` inteira maior que zero; a soma tem de dar a `quantidade` do item. Até 50 modelos por item.
+- Cada modelo vira um lote da aba Pedido da proposta (`pedidos_modelos` do item): o nome do modelo no lote e a cor em "Cor papel". Arte e produção leem dali; o vendedor acerta a numeração na própria aba.
+- **Item sem `modelos`**: vira **um** lote com o nome do produto e a quantidade toda (a cor única ou a padrão), e o vendedor divide depois. Exceção: produto com mais de uma cor (Triband, ColorBand, Pulseira Botão) continua exigindo a divisão (422).
+- **Prateleira** (`pede_modelos: false`): `modelos` é recusado com **400 `MODELOS_NAO_ACEITOS`** e o item não ganha lote.
+- **Formato anterior, ainda aceito:** `"cores": [{ "id": "<modelos_cores[].id>", "quantidade": 600 }, ...]` (cada cor uma vez só, soma = quantidade do item, até 30). Cada cor vira um lote com o **nome do produto**. Não mande `modelos` e `cores` no mesmo item (**400**).
+- Erros de regra (soma diferente, cor que não é do produto, `id_cor` faltando quando há mais de uma cor ou sobrando quando não há escolha, nome repetido): **422 `CORES_INVALIDAS`** (texto em `erro`). Nome vazio ou longo demais, `id_cor` fora do formato, quantidade zero, negativa ou quebrada: **400 `DADOS_INVALIDOS`**.
 - A divisão **não muda o preço**: vale o da quantidade total do item, que continua um item só na proposta. Não existe mínimo por modelo nem por cor.
 - A cotação de frete não usa `modelos` nem `cores` (o peso é o da quantidade total); pode mandar o mesmo item nas duas rotas.
 
@@ -399,7 +407,8 @@ Authorization: Bearer <token>
 | 422 | `ENTREGA_OBRIGATORIA` | `cliente` sem `entrega`, ou cliente do login sem endereço e sem `entrega` |
 | 422 | `ENTREGA_INDISPONIVEL` | Documento já cadastrado cujo cadastro não tem endereço |
 | 422 | `FRETE_INDISPONIVEL` | O frete escolhido não veio na cotação para o CEP da entrega |
-| 422 | `CORES_INVALIDAS` | Produto vendido por cor sem `modelos` nem `cores`, soma diferente da quantidade, cor que não é do produto, nome de modelo repetido, cor repetida em `cores`, ou divisão num produto sem cor |
+| 400 | `MODELOS_NAO_ACEITOS` | `modelos` num produto de prateleira (`pede_modelos: false`) |
+| 422 | `CORES_INVALIDAS` | Divisão do item fora da regra: soma diferente da quantidade, cor que não é do produto, `id_cor` faltando ou sobrando, nome de modelo repetido, cor repetida em `cores`, ou produto com mais de uma cor sem divisão |
 | 422 | `RECUSADO` | Item fora do que o site publica, ou o Vibe recusou o orçamento; o texto está em `erro` |
 | 429 | `LIMITE` | Limite atingido; `Retry-After` em segundos (tabela abaixo) |
 | 502 | `ENVIO_FALHOU` | O serviço de e-mail recusou o envio; o código não fica valendo |
