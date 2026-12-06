@@ -8,7 +8,14 @@
  * Não chama banco.
  */
 import assert from "node:assert/strict";
-import { lerCoresDoItem, lerEntradaOrcamento, validarCoresDoItem } from "../../src/features/site/lib/orcamento-site.ts";
+import {
+  lerCoresDoItem,
+  lerEntradaOrcamento,
+  lerModelosDoItem,
+  validarCoresDoItem,
+  validarDivisaoDoItem,
+  validarModelosDoItem
+} from "../../src/features/site/lib/orcamento-site.ts";
 
 const AZUL = "4157f4df-a82f-4422-95cc-8e42cae3fe82";
 const VERDE = "526b4d9d-2f79-4f68-a815-771fa6964586";
@@ -76,5 +83,52 @@ assert.equal(validarCoresDoItem(item, [{ id: PRETA, quantidade: 1000 }], CORES_T
 assert.deepEqual(validarCoresDoItem({ ...item, idProduto: 3001 }, null, []), { ok: true, valor: [] });
 assert.deepEqual(validarCoresDoItem({ ...item, idProduto: 3001 }, null, undefined), { ok: true, valor: [] });
 assert.equal(validarCoresDoItem({ ...item, idProduto: 3001 }, [{ id: AZUL, quantidade: 1000 }], []).ok, false);
+
+// 4. Divisão por MODELO (nome + cor + quantidade)
+const AMARELO = "84d98643-31b3-4de4-975e-237ec6b75933";
+const LARANJA = "3d5391e2-60cc-4dd2-b4c3-7e421d4266f1";
+const CORES2 = [...CORES_TRIBAND, { id: AMARELO, nome: "Amarelo Fluor" }, { id: LARANJA, nome: "Laranja Fluor" }];
+const item35 = { idProduto: 101, quantidade: 3500, opcoes: [] };
+const lidos = lerModelosDoItem([{ nome: "  VIP ", id_cor: AMARELO.toUpperCase(), quantidade: 1500 }, { nome: "Camarote", id_cor: LARANJA, quantidade: 2000 }], 0);
+assert.deepEqual(lidos, { ok: true, valor: [{ nome: "VIP", idCor: AMARELO, quantidade: 1500 }, { nome: "Camarote", idCor: LARANJA, quantidade: 2000 }] });
+assert.ok(lidos.ok);
+assert.deepEqual(validarModelosDoItem(item35, lidos.valor, CORES2), {
+  ok: true,
+  valor: [
+    { id: AMARELO, nome: "Amarelo Fluor", quantidade: 1500, modelo: "VIP" },
+    { id: LARANJA, nome: "Laranja Fluor", quantidade: 2000, modelo: "Camarote" }
+  ]
+});
+// Mesma cor em modelos diferentes: vale
+assert.equal(validarModelosDoItem(item35, [{ nome: "VIP", idCor: AMARELO, quantidade: 1500 }, { nome: "Staff", idCor: AMARELO, quantidade: 2000 }], CORES2).ok, true);
+// Nome repetido (sem caixa/acento/espaço), soma errada, cor de fora: recusados
+const rep = validarModelosDoItem(item35, [{ nome: "VIP", idCor: AMARELO, quantidade: 1500 }, { nome: "vip", idCor: LARANJA, quantidade: 2000 }], CORES2);
+assert.ok(!rep.ok && /mais de uma vez/.test(rep.erro));
+const soma2 = validarModelosDoItem(item35, [{ nome: "VIP", idCor: AMARELO, quantidade: 1500 }, { nome: "Camarote", idCor: LARANJA, quantidade: 1000 }], CORES2);
+assert.ok(!soma2.ok && /somam 2500/.test(soma2.erro));
+assert.equal(validarModelosDoItem(item35, [{ nome: "VIP", idCor: OUTRA, quantidade: 3500 }], CORES2).ok, false);
+assert.equal(validarModelosDoItem(item35, [], CORES2).ok, false);
+assert.equal(validarModelosDoItem({ ...item35, idProduto: 3001 }, [{ nome: "VIP", idCor: AMARELO, quantidade: 3500 }], []).ok, false);
+// Formato: nome vazio, nome longo, id_cor inválido, quantidade zero
+for (const ruim of [
+  [{ nome: "  ", id_cor: AMARELO, quantidade: 1 }],
+  [{ id_cor: AMARELO, quantidade: 1 }],
+  [{ nome: "x".repeat(121), id_cor: AMARELO, quantidade: 1 }],
+  [{ nome: "VIP", id_cor: "amarelo", quantidade: 1 }],
+  [{ nome: "VIP", id_cor: AMARELO, quantidade: 0 }],
+  "VIP"
+]) {
+  assert.equal(lerModelosDoItem(ruim, 0).ok, false, JSON.stringify(ruim).slice(0, 60));
+}
+assert.equal(lerModelosDoItem([{ nome: "x".repeat(120), id_cor: AMARELO, quantidade: 1 }], 0).ok, true);
+// Escolha do formato: modelos manda; sem nenhum dos dois em produto com cor, 422 com a mensagem nova
+assert.equal(validarDivisaoDoItem(item35, null, null, CORES2).ok, false);
+assert.equal(validarDivisaoDoItem(item, [{ id: PRETA, quantidade: 1000 }], null, CORES_TRIBAND).ok, true);
+const div = validarDivisaoDoItem(item35, null, [{ nome: "VIP", idCor: AMARELO, quantidade: 3500 }], CORES2);
+assert.ok(div.ok && div.valor[0].modelo === "VIP");
+// Entrada: modelos e cores juntos no mesmo item → 400
+assert.equal(lerEntradaOrcamento({ itens: [{ id_produto: 101, quantidade: 3500, cores: [{ id: AMARELO, quantidade: 3500 }], modelos: [{ nome: "VIP", id_cor: AMARELO, quantidade: 3500 }] }] }).ok, false);
+const comModelos = lerEntradaOrcamento({ itens: [{ id_produto: 101, quantidade: 3500, modelos: [{ nome: "VIP", id_cor: AMARELO, quantidade: 3500 }] }] });
+assert.ok(comModelos.ok && comModelos.valor.modelos?.[0]?.[0]?.nome === "VIP" && comModelos.valor.cores[0] === null);
 
 console.log("OK orcamento-site-cores");

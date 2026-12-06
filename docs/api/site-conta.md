@@ -196,20 +196,20 @@ Resposta (201):
 
 **Itens:** os mesmos da cotação de frete (até 20; `opcoes` = `site_produto(slug).variacoes[].opcoes[].id`). Produto não publicado, abaixo do mínimo, opção inativa ou não ligada, grupo obrigatório vazio: **422 `RECUSADO`**.
 
-**Cores (06/12/2026):** produto vendido por cor (`site_produto(slug).modelos_cores` não vazio; hoje Triband, ColorBand e Pulseira Botão) exige `cores` no item: a quantidade do item dividida entre quantas cores o cliente quiser.
+**Modelos e cores (06/12/2026):** produto vendido por cor (`site_produto(slug).modelos_cores` não vazio; hoje Triband, ColorBand e Pulseira Botão) exige a divisão do item, como a aba Pedido do Vibe: cada **modelo** tem nome, cor e quantidade.
 
 ```json
-"itens": [{ "id_produto": 101, "quantidade": 1000, "opcoes": [],
-            "cores": [{ "id": "4157f4df-a82f-4422-95cc-8e42cae3fe82", "quantidade": 600 },
-                      { "id": "526b4d9d-2f79-4f68-a815-771fa6964586", "quantidade": 300 },
-                      { "id": "3c0cde23-a547-4e12-889c-912564d2c9ee", "quantidade": 100 }] }]
+"itens": [{ "id_produto": 101, "quantidade": 3500, "opcoes": [],
+            "modelos": [{ "nome": "VIP", "id_cor": "84d98643-31b3-4de4-975e-237ec6b75933", "quantidade": 1500 },
+                        { "nome": "Camarote", "id_cor": "3d5391e2-60cc-4dd2-b4c3-7e421d4266f1", "quantidade": 2000 }] }]
 ```
 
-- `id` = `modelos_cores[].id` do próprio produto; `quantidade` inteira maior que zero; cada cor uma vez só; a soma tem de dar a `quantidade` do item. Fora disso: **422 `CORES_INVALIDAS`** (quantidade zero, negativa ou quebrada: **400 `DADOS_INVALIDOS`**). Até 30 cores por item.
-- Produto vendido por cor sem `cores`: **422 `CORES_INVALIDAS`**. Produto sem cor com `cores`: também 422.
-- A cor **não muda o preço**: vale o da quantidade total do item, que continua um item só na proposta. Não existe mínimo por cor.
-- Cada cor vira um lote da aba Pedido da proposta (`pedidos_modelos` do item, nome da cor em "Cor papel"), o mesmo lugar onde o vendedor divide o item; arte e produção leem dali. O vendedor ajusta o nome do modelo e a numeração na própria aba.
-- A cotação de frete não usa `cores` (o peso é o da quantidade total); pode mandar o mesmo item nas duas rotas.
+- `nome` obrigatório, até 120 caracteres, sem repetir no item (sem diferenciar maiúscula, acento e espaço: "VIP" e " vip " são o mesmo). `id_cor` = `modelos_cores[].id` do próprio produto; a mesma cor pode aparecer em modelos diferentes (VIP e Staff em Amarelo Fluor). `quantidade` inteira maior que zero. A soma tem de dar a `quantidade` do item. Até 50 modelos por item.
+- Cada modelo vira um lote da aba Pedido da proposta (`pedidos_modelos` do item): o nome do modelo no nome do lote e a cor em "Cor papel". Arte e produção leem dali; o vendedor acerta a numeração na própria aba.
+- **Formato anterior, ainda aceito:** `"cores": [{ "id": "<modelos_cores[].id>", "quantidade": 600 }, ...]` (cada cor uma vez só, soma = quantidade do item, até 30). Cada cor vira um lote com o **nome do produto** no nome do lote. Não mande `modelos` e `cores` no mesmo item (**400**).
+- Erros: produto vendido por cor sem `modelos` nem `cores`, soma diferente da quantidade, cor que não é do produto, nome de modelo repetido, cor repetida em `cores`, ou `modelos`/`cores` num produto sem cor: **422 `CORES_INVALIDAS`** (texto em `erro`). Nome vazio ou longo demais, `id_cor` fora do formato, quantidade zero, negativa ou quebrada: **400 `DADOS_INVALIDOS`**.
+- A divisão **não muda o preço**: vale o da quantidade total do item, que continua um item só na proposta. Não existe mínimo por modelo nem por cor.
+- A cotação de frete não usa `modelos` nem `cores` (o peso é o da quantidade total); pode mandar o mesmo item nas duas rotas.
 
 **Frete:** opcional. Mande `transportadora` e `servico` exatamente como vieram de `POST /api/v1/site/frete`. O servidor cota de novo para o CEP da entrega e usa o valor dele; opção que a cotação não trouxe: **422 `FRETE_INDISPONIVEL`** (cote de novo). Sem `frete`, ou com "Retira no Balcão", o orçamento entra como retirada no balcão e o vendedor ajusta.
 
@@ -399,7 +399,7 @@ Authorization: Bearer <token>
 | 422 | `ENTREGA_OBRIGATORIA` | `cliente` sem `entrega`, ou cliente do login sem endereço e sem `entrega` |
 | 422 | `ENTREGA_INDISPONIVEL` | Documento já cadastrado cujo cadastro não tem endereço |
 | 422 | `FRETE_INDISPONIVEL` | O frete escolhido não veio na cotação para o CEP da entrega |
-| 422 | `CORES_INVALIDAS` | Produto vendido por cor sem `cores`, soma das cores diferente da quantidade, cor que não é do produto, cor repetida, ou `cores` num produto sem cor |
+| 422 | `CORES_INVALIDAS` | Produto vendido por cor sem `modelos` nem `cores`, soma diferente da quantidade, cor que não é do produto, nome de modelo repetido, cor repetida em `cores`, ou divisão num produto sem cor |
 | 422 | `RECUSADO` | Item fora do que o site publica, ou o Vibe recusou o orçamento; o texto está em `erro` |
 | 429 | `LIMITE` | Limite atingido; `Retry-After` em segundos (tabela abaixo) |
 | 502 | `ENVIO_FALHOU` | O serviço de e-mail recusou o envio; o código não fica valendo |

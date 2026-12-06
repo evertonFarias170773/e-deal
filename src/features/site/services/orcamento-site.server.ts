@@ -38,7 +38,7 @@ import {
   ANEXOS_BUCKET,
   mesmoEnderecoDoSite,
   montarItemDoSite,
-  validarCoresDoItem,
+  validarDivisaoDoItem,
   type EntradaOrcamentoSite,
   type LoteDeCor,
   type EntregaDaEntrada,
@@ -250,10 +250,11 @@ export async function criarOrcamentoDoSite(
     const r = avaliarItem(item, doSite.get(item.idProduto));
     if (!r.ok) return recusa(422, "RECUSADO", r.erro);
   }
-  // Divisão por cor (06/12/2026): conferida aqui, antes de qualquer escrita.
+  // Divisão por modelo (nome + cor + quantidade) ou só por cor, conferida aqui,
+  // antes de qualquer escrita (06/12/2026).
   const lotesPorItem: LoteDeCor[][] = [];
   for (const [posicao, item] of entrada.itens.entries()) {
-    const r = validarCoresDoItem(item, entrada.cores?.[posicao] ?? null, doSite.get(item.idProduto)?.modelos_cores);
+    const r = validarDivisaoDoItem(item, entrada.cores?.[posicao] ?? null, entrada.modelos?.[posicao] ?? null, doSite.get(item.idProduto)?.modelos_cores);
     if (!r.ok) return recusa(422, "CORES_INVALIDAS", r.erro);
     lotesPorItem.push(r.valor);
   }
@@ -402,7 +403,7 @@ export async function criarOrcamentoDoSite(
       isPersisted: false,
       tempId: `site_lote_${posicao + 1}_${ordem + 1}`,
       item_temp_id: item.id,
-      nome_modelo: item.nome,
+      nome_modelo: lote.modelo ?? item.nome,
       padrao: lote.nome,
       quantidade: lote.quantidade,
       tipo_numeracao: null,

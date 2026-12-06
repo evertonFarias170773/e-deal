@@ -52,9 +52,17 @@ export type AnexoDaEntrada = { nome: string; extensao: string; tipo: string; tam
 export type CorDaEntrada = { id: string; quantidade: number };
 /** O que `site_produto` publica em `modelos_cores` (cores de `producao_cores` do formato do produto). */
 export type CorDoProduto = { id: string; nome: string | null; cor?: string | null };
-/** A divisão conferida: vira um lote por cor na aba Pedido, com o nome da cor em `padrao`. */
-export type LoteDeCor = { id: string; nome: string; quantidade: number };
+/** Um modelo do item (06/12/2026): nome do modelo, cor de `modelos_cores` e quantidade. */
+export type ModeloDaEntrada = { nome: string; idCor: string; quantidade: number };
+/**
+ * A divisão conferida: vira um lote na aba Pedido, com o nome da cor em `padrao` e
+ * `modelo` no nome do lote (sem `modelo`, o lote leva o nome do produto).
+ */
+export type LoteDeCor = { id: string; nome: string; quantidade: number; modelo?: string };
 export const MAX_CORES_POR_ITEM = 30;
+export const MAX_MODELOS_POR_ITEM = 50;
+/** O campo do banco é texto sem limite; o maior nome já gravado tem 112 caracteres. */
+export const MAX_NOME_MODELO = 120;
 export type EntradaOrcamentoSite = {
   idCliente: number | null;
   cliente: ClienteNovoDaEntrada | null;
@@ -64,6 +72,8 @@ export type EntradaOrcamentoSite = {
   itens: ItemDaEntrada[];
   /** Mesma posição de `itens`; `null` = o item não mandou cores. */
   cores: Array<CorDaEntrada[] | null>;
+  /** Mesma posição de `itens`; `null` = o item não mandou modelos. */
+  modelos?: Array<ModeloDaEntrada[] | null>;
   frete: { transportadora: string; servico: string } | null;
   orientacoes: string | null;
   anexos: AnexoDaEntrada[];
@@ -160,10 +170,16 @@ export function lerEntradaOrcamento(corpo: unknown): Resultado<EntradaOrcamentoS
   const itens = lerItens(c.itens);
   if (!itens.ok) return itens;
   const cores: EntradaOrcamentoSite["cores"] = [];
+  const modelos: NonNullable<EntradaOrcamentoSite["modelos"]> = [];
   for (const [posicao, bruto] of (c.itens as unknown[]).entries()) {
-    const r = lerCoresDoItem((bruto as Record<string, unknown>).cores, posicao);
+    const campos = bruto as Record<string, unknown>;
+    const r = lerCoresDoItem(campos.cores, posicao);
     if (!r.ok) return r;
+    const m = lerModelosDoItem(campos.modelos, posicao);
+    if (!m.ok) return m;
+    if (r.valor !== null && m.valor !== null) return { ok: false, erro: `Item ${posicao + 1}: mande modelos ou cores, não os dois.` };
     cores.push(r.valor);
+    modelos.push(m.valor);
   }
 
   let frete: EntradaOrcamentoSite["frete"] = null;
@@ -193,6 +209,7 @@ export function lerEntradaOrcamento(corpo: unknown): Resultado<EntradaOrcamentoS
       idEndereco,
       itens: itens.valor,
       cores,
+      modelos,
       frete,
       orientacoes: orientacoesBrutas || null,
       anexos: anexos.valor
@@ -268,12 +285,7 @@ export function validarCoresDoItem(
     if (cores && cores.length > 0) return { ok: false, erro: `${produto} não tem escolha de cor: mande o item sem cores.` };
     return { ok: true, valor: [] };
   }
-  if (!cores || cores.length === 0) {
-    return {
-      ok: false,
-      erro: `${produto} é vendido por cor: informe em cores a cor e a quantidade de cada uma (a soma precisa dar ${item.quantidade}).`
-    };
-  }
+  if (!cores || cores.length === 0) return { ok: false, erro: semDivisao(item) };
   const porId = new Map(publicadas.map((c) => [String(c.id).toLowerCase(), String(c.nome).trim()]));
   const lotes: LoteDeCor[] = [];
   for (const parte of cores) {
@@ -287,6 +299,84 @@ export function validarCoresDoItem(
     return { ok: false, erro: `${produto}: as cores somam ${soma}, mas a quantidade do item é ${item.quantidade}.` };
   }
   return { ok: true, valor: lotes };
+}
+
+const semDivisao = (item: ItemDaEntrada) =>
+  `Produto ${item.idProduto} é vendido por cor: informe em modelos o nome, a cor e a quantidade de cada modelo (a soma precisa dar ${item.quantidade}).`;
+
+/** Nome do modelo como gravado: sem espaço nas pontas e sem espaço repetido. */
+const nomeLimpo = (v: string) => v.replace(/\s+/g, " ").trim();
+/** Para "não repetir no item": sem caixa, acento nem espaço extra ("VIP" = "vip" = " Vip "). */
+const nomeComparavel = (v: string) => nomeLimpo(v).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+/** Formato de `itens[].modelos`; cor e soma são conferidas em `validarModelosDoItem`. */
+export function lerModelosDoItem(bruto: unknown, posicao: number): Resultado<ModeloDaEntrada[] | null> {
+  if (bruto === undefined || bruto === null) return { ok: true, valor: null };
+  const onde = `Item ${posicao + 1}`;
+  if (!Array.isArray(bruto)) return { ok: false, erro: `${onde}: modelos deve ser uma lista de { nome, id_cor, quantidade }.` };
+  if (bruto.length > MAX_MODELOS_POR_ITEM) return { ok: false, erro: `${onde}: no máximo ${MAX_MODELOS_POR_ITEM} modelos.` };
+  const lista: ModeloDaEntrada[] = [];
+  for (const parte of bruto) {
+    const p = (parte && typeof parte === "object" ? parte : {}) as Record<string, unknown>;
+    const nome = typeof p.nome === "string" ? nomeLimpo(p.nome) : "";
+    if (!nome) return { ok: false, erro: `${onde}: todo modelo precisa de nome.` };
+    if (nome.length > MAX_NOME_MODELO) return { ok: false, erro: `${onde}: o nome do modelo tem no máximo ${MAX_NOME_MODELO} caracteres.` };
+    const idCor = typeof p.id_cor === "string" ? p.id_cor.trim().toLowerCase() : "";
+    if (!UUID.test(idCor)) return { ok: false, erro: `${onde}: modelo "${nome}" sem id_cor válido (use o id de modelos_cores).` };
+    const quantidade = p.quantidade;
+    if (typeof quantidade !== "number" || !Number.isSafeInteger(quantidade) || quantidade <= 0) {
+      return { ok: false, erro: `${onde}: a quantidade de cada modelo precisa ser um número inteiro maior que zero.` };
+    }
+    lista.push({ nome, idCor, quantidade });
+  }
+  return { ok: true, valor: lista };
+}
+
+/**
+ * Divisão do item por MODELO (06/12/2026, decisão do Everton), como a aba Pedido:
+ * cada modelo tem nome, cor e quantidade. Nome obrigatório e sem repetir no item; a
+ * cor tem de ser do formato do produto e pode repetir em modelos diferentes (VIP e
+ * Staff na mesma cor); a soma tem de dar a quantidade do item. O preço continua o da
+ * quantidade total.
+ */
+export function validarModelosDoItem(
+  item: ItemDaEntrada,
+  modelos: ModeloDaEntrada[] | null,
+  doProduto: readonly CorDoProduto[] | null | undefined
+): Resultado<LoteDeCor[]> {
+  const publicadas = (doProduto ?? []).filter((c) => String(c.nome ?? "").trim() !== "");
+  const produto = `Produto ${item.idProduto}`;
+  if (publicadas.length === 0) {
+    if (modelos && modelos.length > 0) return { ok: false, erro: `${produto} não tem escolha de cor: mande o item sem modelos.` };
+    return { ok: true, valor: [] };
+  }
+  if (!modelos || modelos.length === 0) return { ok: false, erro: semDivisao(item) };
+  const porId = new Map(publicadas.map((c) => [String(c.id).toLowerCase(), String(c.nome).trim()]));
+  const lotes: LoteDeCor[] = [];
+  const nomes = new Set<string>();
+  for (const m of modelos) {
+    const cor = porId.get(m.idCor);
+    if (!cor) return { ok: false, erro: `${produto}: a cor ${m.idCor} do modelo "${m.nome}" não existe para este produto.` };
+    const chave = nomeComparavel(m.nome);
+    if (nomes.has(chave)) return { ok: false, erro: `${produto}: o modelo "${m.nome}" aparece mais de uma vez.` };
+    nomes.add(chave);
+    lotes.push({ id: m.idCor, nome: cor, quantidade: m.quantidade, modelo: m.nome });
+  }
+  const soma = lotes.reduce((s, l) => s + l.quantidade, 0);
+  if (soma !== item.quantidade) {
+    return { ok: false, erro: `${produto}: os modelos somam ${soma}, mas a quantidade do item é ${item.quantidade}.` };
+  }
+  return { ok: true, valor: lotes };
+}
+
+/** `modelos` (formato novo) ou `cores` (formato de antes, sem nome: o lote leva o nome do produto). */
+export function validarDivisaoDoItem(
+  item: ItemDaEntrada,
+  cores: CorDaEntrada[] | null,
+  modelos: ModeloDaEntrada[] | null,
+  doProduto: readonly CorDoProduto[] | null | undefined
+): Resultado<LoteDeCor[]> {
+  return modelos !== null ? validarModelosDoItem(item, modelos, doProduto) : validarCoresDoItem(item, cores, doProduto);
 }
 
 export type LinhaTipoVariacao = {
