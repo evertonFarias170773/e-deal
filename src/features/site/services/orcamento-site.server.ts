@@ -22,6 +22,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { areaClienteFlagAtiva, derivarTokenAreaCliente } from "@/features/area-cliente/services/area-cliente.server";
 import { contatosParaEscolher } from "@/features/cadastros/lib/contatos-ativos";
 import { escolherPessoaDoCodigo, RECEITA_TIMEOUT_MS, type UsuarioDoCodigo } from "@/features/cadastros/services/cadastro-online.server";
+import { donoDoCodigoDividido } from "@/features/site/lib/vendedor-site";
 import { criarClienteDoCadastroOnline } from "@/features/cadastros/services/cadastro-online-cliente.server";
 import { getCadastroCompleto } from "@/features/cadastros/services/cadastros.service";
 import { consultarReceitaCnpj } from "@/features/cadastros/services/receita-cnpj.server";
@@ -71,8 +72,12 @@ const recusa = (status: number, codigo: string, erro: string): ResultadoCriarOrc
 
 type Vendedor = { userId: string; nome: string };
 
-/** Pessoa do código de vendedor, pela mesma escolha do cadastro online. */
-async function vendedorDoCodigo(service: SupabaseClient, idVendedor: string): Promise<Vendedor | null> {
+/**
+ * Pessoa do código de vendedor do cliente. Código de um usuário só: a escolha do
+ * cadastro online. Código DIVIDIDO (06/12/2026): o usuário cujo nome bate com
+ * `clientes.nome_vendedor`, senão o dono do código (`donoDoCodigoDividido`).
+ */
+async function vendedorDoCodigo(service: SupabaseClient, idVendedor: string, nomeDoCadastro: string | null): Promise<Vendedor | null> {
   const [{ data: doCodigo }, { data: pendentes }] = await Promise.all([
     service.from("usuarios").select("user_id,id_vendedor,nome_usuario,meu_vendedor,is_vendedor,id_perfil").eq("id_vendedor", idVendedor),
     service.from("perfis").select("id").eq("slug", "pendente_aprovacao")
@@ -82,13 +87,36 @@ async function vendedorDoCodigo(service: SupabaseClient, idVendedor: string): Pr
     ...u,
     perfil_pendente: u.id_perfil != null && idsPendentes.has(String(u.id_perfil))
   }));
-  const pessoa = escolherPessoaDoCodigo(linhas, idVendedor);
+  const pessoa = linhas.length > 1 ? donoDoCodigoDividido(linhas, idVendedor, nomeDoCadastro) : escolherPessoaDoCodigo(linhas, idVendedor);
   if (!pessoa?.user_id) return null;
   const nome = String(pessoa.meu_vendedor ?? "").trim() || String(pessoa.nome_usuario ?? "").trim();
   return nome ? { userId: pessoa.user_id, nome } : null;
 }
 
-/** Próximo do rodízio (atômico no banco) com o código e o nome comercial dele. */
+/**
+ * Dono da proposta do site para um cliente que já existe (só leitura). O código e o
+ * nome do vendedor lidos da TABELA: o detalhe do cadastro (`getCadastroCompleto`) não
+ * traz `id_vendedor`, e sem ele todo cliente cairia no rodízio. `null` = sem vendedor
+ * válido (quem chama usa o rodízio).
+ */
+export async function vendedorDoClienteParaOSite(service: SupabaseClient, idCliente: number): Promise<Vendedor | null> {
+  const { data: linhaCliente, error } = await service
+    .from("clientes")
+    .select("id_vendedor, nome_vendedor")
+    .eq("id_cliente", idCliente)
+    .maybeSingle();
+  if (error) throw new Error(`falha ao ler o vendedor do cliente: ${error.message}`);
+  const idVendedor = linhaCliente?.id_vendedor ? String(linhaCliente.id_vendedor) : null;
+  if (!idVendedor) return null;
+  return vendedorDoCodigo(service, idVendedor, String(linhaCliente?.nome_vendedor ?? "").trim() || null);
+}
+
+/**
+ * Próximo do rodízio (atômico no banco) com o código e o nome comercial dele.
+ * O rodízio guarda a PESSOA (user_id), não o código: o dono da proposta é ela, e o
+ * cliente novo recebe o código e o nome dela. Mesmo com código dividido, a regra
+ * do nome (`donoDoCodigoDividido`) aponta para essa mesma pessoa.
+ */
 export async function vendedorDoRodizio(service: SupabaseClient): Promise<Vendedor & { idVendedor: string }> {
   const { data: userId, error } = await service.rpc("site_cliente_proximo_vendedor");
   if (error || !userId) throw new Error(`rodizio indisponivel: ${error?.message ?? "sem vendedor"}`);
@@ -337,16 +365,7 @@ export async function criarOrcamentoDoSite(
     if (modo === "ligado" && entrada.entrega) {
       enderecoId = await enderecoDeEntrega(service, idCliente!, cadastro!, entrada.entrega);
     }
-    // O código do vendedor lido da TABELA: o detalhe do cadastro (`getCadastroCompleto`)
-    // não traz `id_vendedor`, e sem ele todo cliente cairia no rodízio.
-    const { data: linhaCliente, error: erroVendedor } = await service
-      .from("clientes")
-      .select("id_vendedor")
-      .eq("id_cliente", idCliente!)
-      .maybeSingle();
-    if (erroVendedor) throw new Error(`falha ao ler o vendedor do cliente: ${erroVendedor.message}`);
-    const idVendedorDoCliente = linhaCliente?.id_vendedor ? String(linhaCliente.id_vendedor) : null;
-    const doCliente = idVendedorDoCliente ? await vendedorDoCodigo(service, idVendedorDoCliente) : null;
+    const doCliente = await vendedorDoClienteParaOSite(service, idCliente!);
     if (doCliente) {
       const nomeDoCadastro = String(getClienteVendedorPadrao(cadastro!) ?? "").trim();
       vendedor = { userId: doCliente.userId, nome: nomeDoCadastro && nomeDoCadastro !== "Não informado" ? nomeDoCadastro : doCliente.nome };
