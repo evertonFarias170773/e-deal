@@ -108,6 +108,21 @@ confere("centavosDoValor de valor com 2 casas não muda", lib.centavosDoValor(54
   confere("desconto geral percentual + frete: 125,00 − 12,50 + 17,43 = 129,93; desconto mostrado fecha", c.totalCentavos === 12993 && c.descontoCentavos === 1250, c);
 }
 
+// ── A2. unitário com 4 casas (07/12/2026, pedido 26390) ─────────────────────
+console.log("== A2. unitário com 4 casas");
+{
+  const P26390: Linha[] = [[2000, 0.2229, 0], [5000, 0.2229, 0]];
+  const c = conta(P26390, 0);
+  confere("26390: 2.000 × 0,2229 + 5.000 × 0,2229 = 1.560,30", c.totalCentavos === 156030, c);
+  confere("26390: item de 5.000 = 1.114,50", lib.centavosDoItem({ quantidade: 5000, valorUnitario: 0.2229, valorFixo: 0, variacoesEscolhidas: [] }) === 111450);
+  confere("0,2229 não vira 0,223 (com 3 casas dava 1.115,00)", lib.centavosDoItem({ quantidade: 5000, valorUnitario: 0.2229, valorFixo: 0, variacoesEscolhidas: [] }) !== 111500);
+  confere("variação com 4 casas também conta", lib.centavosDoItem({ quantidade: 1000, valorUnitario: 0.1, valorFixo: 0, variacoesEscolhidas: [{ tipo: { v_extra: 0.0125 } }] as never }) === 11250);
+  confere("meio centavo para cima com 4 casas: 3 × 0,0005 = 0,0015 -> 0,00; 10 × 0,0005 = 0,005 -> 0,01",
+    lib.centavosDoItem({ quantidade: 3, valorUnitario: 0.0005, valorFixo: 0, variacoesEscolhidas: [] }) === 0 &&
+    lib.centavosDoItem({ quantidade: 10, valorUnitario: 0.0005, valorFixo: 0, variacoesEscolhidas: [] }) === 1);
+  confere("unitário de 2 casas continua igual (22302: 541,58)", conta(P22302, 10).totalCentavos === 54158);
+}
+
 // ── B. a tela ───────────────────────────────────────────────────────────────
 console.log("== B. a tela e o texto");
 {

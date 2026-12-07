@@ -13,6 +13,7 @@
  * A REGRA (a de `cc__total_soberano_proposta`):
  *   1. cada item: qtd × (valor unitário + variações) + fixo, arredondado ao
  *      centavo (meio centavo para cima) — como `produtos_proposta.valor_sub_total`;
+ *      unitário com até 4 casas (07/12/2026);
  *   2. soma dos itens ativos = subtotal bruto;
  *   3. bônus da tabela especial sai da soma, sem arredondar;
  *   4. desconto geral (percentual sobre o resultado, ou valor), limitado a ele;
@@ -71,14 +72,20 @@ export type ItemParaTotal = Pick<PropostaItem, "quantidade" | "valorUnitario" | 
   statusItem?: string | null;
 };
 
-/** Centavos de UM item: qtd × (unitário + variações) + fixo, ao centavo. */
+/**
+ * Centavos de UM item: qtd × (unitário + variações) + fixo, ao centavo.
+ *
+ * Unitário em 4 casas desde 07/12/2026 (migration 20261207a, pedido 26390:
+ * 5.000 × 0,2229 = 1.114,50; com 3 casas virava 0,223 e 1.115,00). É a escala
+ * de `produtos_proposta.valor_unt`, numeric(12,4).
+ */
 export function centavosDoItem(item: ItemParaTotal): number {
-  // Escala 6: quantidade (3 casas) × unitário (3 casas).
+  // Escala 7: quantidade (3 casas) × unitário (4 casas).
   const unitario =
-    escalar(item.valorUnitario, 3) +
-    (item.variacoesEscolhidas || []).reduce((soma, v) => soma + escalar(v.tipo?.v_extra ?? 0, 3), BigInt(0));
-  const bruto6 = escalar(item.quantidade, 3) * unitario + escalar(item.valorFixo, 6);
-  return Number(dividirArredondando(bruto6, potencia(4)));
+    escalar(item.valorUnitario, 4) +
+    (item.variacoesEscolhidas || []).reduce((soma, v) => soma + escalar(v.tipo?.v_extra ?? 0, 4), BigInt(0));
+  const bruto7 = escalar(item.quantidade, 3) * unitario + escalar(item.valorFixo, 7);
+  return Number(dividirArredondando(bruto7, potencia(5)));
 }
 
 export type EntradaDoTotal = {

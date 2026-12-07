@@ -1,6 +1,6 @@
 # Proposta: aba Orçamento (produtos)
 
-> **Última revisão:** 04/12/2026 (ao adicionar um produto, as opções marcadas como Trazer selecionado no cadastro já vêm escolhidas). 02/12/2026 (cada grupo de variação mostra só as opções ativas no produto; item gravado continua com a opção que tinha). 01/12/2026 (etiquetas de ingressos, pulseiras e cordões mostram o nome atual da categoria e trazem só os produtos dela). 15/11/2026 (proposta com desconto da gerência trava itens, quantidades, preços e frete para quem não tem a permissão de desconto). 10/11/2026 (motivo real quando a exclusão é recusada)
+> **Última revisão:** 07/12/2026 (valor unitário com até 4 casas decimais; antes era gravado com 3 e 0,2229 virava 0,223). 04/12/2026 (ao adicionar um produto, as opções marcadas como Trazer selecionado no cadastro já vêm escolhidas). 02/12/2026 (cada grupo de variação mostra só as opções ativas no produto; item gravado continua com a opção que tinha). 01/12/2026 (etiquetas de ingressos, pulseiras e cordões mostram o nome atual da categoria e trazem só os produtos dela). 15/11/2026 (proposta com desconto da gerência trava itens, quantidades, preços e frete para quem não tem a permissão de desconto). 10/11/2026 (motivo real quando a exclusão é recusada)
 > **Caminho no menu:** Pedidos → abrir um pedido → aba **Orçamento**
 > **Endereço:** `/orcamentos/<número>/editar?tab=produtos` (em proposta nova, `/orcamentos/novo`)
 
@@ -62,8 +62,8 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 ### Preencher o item
 
 1. **Quantidade**: digite a quantidade vendida. Ela não pode ficar abaixo da mínima do produto.
-2. **Valor Unitário (R$)** e **Fixo (R$)**: vêm do cadastro do produto. Só administrador altera.
-3. **Subtotal final**: é calculado pela tela. A conta é quantidade × (valor unitário + extras das variações) + valor fixo, menos o abatimento da tabela especial do cliente.
+2. **Valor Unitário (R$)** e **Fixo (R$)**: vêm do cadastro do produto. Só administrador altera. O unitário aceita até 4 casas decimais (por exemplo 0,2229), para fechar com a ordem de compra do cliente.
+3. **Subtotal final**: é calculado pela tela. A conta é quantidade × (valor unitário + extras das variações) + valor fixo, arredondada no centavo, menos o abatimento da tabela especial do cliente. Exemplo: 5.000 × 0,2229 = R$ 1.114,50. A nota fiscal sai com o mesmo subtotal e o mesmo unitário.
 4. **Descrição do produto**: detalhes, modelo, acabamento ou condições daquele item.
 5. **Configuração de Variações**: escolha uma opção em cada grupo. Grupo com asterisco é obrigatório. Cada opção mostra quanto soma ao preço unitário e ao peso.
 6. Grupo com a nota "pode escolher mais de uma" usa caixas de marcação. Valor e peso somam todas as marcadas.
