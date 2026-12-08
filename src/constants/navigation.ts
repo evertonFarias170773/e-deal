@@ -69,7 +69,7 @@ export const navigationItems: NavigationItem[] = [
     children: [
       { label: "Usuários e Perfis", href: "/configuracoes/usuarios" },
       { label: "Perfis e Permissões", href: "/configuracoes/perfis" },
-      { label: "Empresas", href: "/configuracoes/empresas", disabled: true },
+      { label: "Empresas", href: "/configuracoes/empresas" },
       { label: "Integrações", href: "/configuracoes/integracoes", disabled: true },
       { label: "Faturamento e Cobranças", href: "/configuracoes/faturamento", disabled: true },
       { label: "Parâmetros Fiscais", href: "/configuracoes/fiscal", disabled: true }
@@ -267,7 +267,10 @@ export const navigationSections: NavigationSection[] = [
     items: [
       { label: "Usuários e Perfis", href: "/configuracoes/usuarios", icon: UserCog },
       { label: "Perfis e Permissões", href: "/configuracoes/perfis", icon: KeyRound },
-      { label: "Empresas", href: "/configuracoes/empresas", icon: Building2, disabled: true },
+      // No ar desde 05/11/2026 (percentual do Simples da NFS-e, Lei 12.741). Mesma
+      // regra da tela: ADM ou "Emitir NFS-e" — quem tem so essa permissao ve a secao
+      // Configuracoes com este item apenas (abreSecaoConfig). 08/12/2026.
+      { label: "Empresas", href: "/configuracoes/empresas", icon: Building2, requiresPermissao: "fiscal.emit_nfse", abreSecaoConfig: true },
       // Mesma permissão da tela (30/11/2026): ADM ou "Configurar Integrações".
       { label: "Integração Lisiton", href: "/configuracoes/integracao-lisiton", icon: Cpu, requiresPermissao: "config.integracoes" },
       { label: "Integrações", href: "/configuracoes/integracoes", icon: Blocks, disabled: true },

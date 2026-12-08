@@ -1,6 +1,6 @@
 # Notas fiscais: NFS-e (nota de serviço)
 
-> **Última revisão:** 30/11/2026 (a **Descrição do serviço** usa o **Nome na nota fiscal** do produto, quando o item tem). 16/11/2026 (no **Histórico**, o menu da NFS-e autorizada ganhou **Copiar chave de acesso**, que copia a chave de 50 dígitos). 12/11/2026 (a descrição do serviço fecha com "Total: R$ X", igual ao **Valor da nota** e acompanhando quando ele é alterado; o rascunho é recusado se não bater). 11/11/2026 (as informações complementares abrem com a **Observação para a nota fiscal** do pedido; selos **Obs. para a NF** e **Obs. interna** no cabeçalho da janela). 10/11/2026 (item com valor fixo: o valor unitário da tabela e da descrição é o subtotal dividido pela quantidade, como na NF-e, e cada linha da descrição termina com "- Subtotal R$ …"). 05/11/2026 (percentual do Simples da Lei 12.741 por empresa e mês, em Configurações → Empresas; sem o mês cadastrado a NFS-e não sai. A descrição do serviço termina nos itens e no frete: saíram a condição de pagamento e a natureza da operação). 04/11/2026: frete na nota integral; endereço do tomador fixo, sem lista; tomador é o pagador do pedido; histórico da NFS-e em aba própria
+> **Última revisão:** 08/12/2026 (no menu lateral, **Configurações** → **Empresas** abre a tela do percentual; antes o item aparecia apagado, com "em breve"). 30/11/2026 (a **Descrição do serviço** usa o **Nome na nota fiscal** do produto, quando o item tem). 16/11/2026 (no **Histórico**, o menu da NFS-e autorizada ganhou **Copiar chave de acesso**, que copia a chave de 50 dígitos). 12/11/2026 (a descrição do serviço fecha com "Total: R$ X", igual ao **Valor da nota** e acompanhando quando ele é alterado; o rascunho é recusado se não bater). 11/11/2026 (as informações complementares abrem com a **Observação para a nota fiscal** do pedido; selos **Obs. para a NF** e **Obs. interna** no cabeçalho da janela). 10/11/2026 (item com valor fixo: o valor unitário da tabela e da descrição é o subtotal dividido pela quantidade, como na NF-e, e cada linha da descrição termina com "- Subtotal R$ …"). 05/11/2026 (percentual do Simples da Lei 12.741 por empresa e mês, em Configurações → Empresas; sem o mês cadastrado a NFS-e não sai. A descrição do serviço termina nos itens e no frete: saíram a condição de pagamento e a natureza da operação). 04/11/2026: frete na nota integral; endereço do tomador fixo, sem lista; tomador é o pagador do pedido; histórico da NFS-e em aba própria
 > **Caminho no menu:** Financeiro → Notas fiscais → aba **Fila Faturamento** → **NFS-e**
 > **Endereço:** `/notas-fiscais`
 
@@ -15,7 +15,7 @@ A nota de produtos (NF-e), a fila, o histórico e tudo o que vem depois da nota 
 - Emite quem tem a permissão **Emitir NFS-e (Serviço)** no perfil, além de Administrador e Super Administrador.
 - O campo **NBS** do rascunho e o botão de salvá-lo aparecem só para administrador e super administrador.
 - Quem vê a tela de Notas fiscais vê o histórico das notas de serviço, mesmo sem poder emitir.
-- O percentual do Simples (Configurações → **Empresas**) é lançado por quem tem a permissão **Emitir NFS-e (Serviço)**, além de Administrador e Super Administrador. Para essas pessoas o item **Configurações** aparece no menu lateral.
+- O percentual do Simples (Configurações → **Empresas**) é lançado por quem tem a permissão **Emitir NFS-e (Serviço)**, além de Administrador e Super Administrador. Para essas pessoas o menu lateral mostra **Configurações** → **Empresas**; quem tem só a permissão **Emitir NFS-e** vê nessa seção apenas o item **Empresas**.
 
 ## Botões e ações da tela
 
@@ -86,7 +86,7 @@ Se a resposta não chegar (demora ou queda de conexão), a janela não conclui q
 
 A NFS-e leva o total aproximado dos tributos como o percentual do Simples Nacional da empresa emissora. O número muda por empresa e por mês e vem do contador. Lance o mês antes da primeira nota dele.
 
-1. No menu lateral, abra **Configurações** e clique no cartão **Empresas**.
+1. No menu lateral, abra **Configurações** e clique em **Empresas**. (Na página **Configurações**, o cartão **Empresas** leva à mesma tela.)
 2. Em **Lançar ou corrigir um mês**, escolha a **Empresa**, confira o **Mês (MM/AAAA)** (vem o mês atual) e digite o **Percentual (%)**, por exemplo 15,20. A **Observação** é opcional.
 3. Clique em **Gravar percentual**. Se o mês já tinha valor, aparece "Este mês já tem 15,20%. Gravar corrige o valor; o anterior fica registrado." e o botão é **Corrigir percentual**.
 4. Embaixo, cada empresa mostra o histórico dos meses, do mais novo para o mais antigo, com quem alterou por último, e diz se o mês atual está cadastrado.
@@ -224,4 +224,5 @@ Cadastro inicial: **BIRÔ IDEAL**, outubro/2026 e novembro/2026 com 15,20%. O de
 - `src/features/nfse/services/percentual-simples.server.ts`
 - `src/features/configuracoes/PercentualSimplesPage.tsx`
 - `src/app/(erp)/configuracoes/empresas/page.tsx`
+- `src/constants/navigation.ts` (item **Empresas** do menu)
 - `src/app/api/configuracoes/percentual-simples/route.ts`

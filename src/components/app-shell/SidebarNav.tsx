@@ -137,15 +137,19 @@ export function SidebarNav({ isCollapsed, onToggleCollapse }: SidebarNavProps) {
       (!item.requiresAlgumaDe || item.requiresAlgumaDe.some((chave) => hasPermissao(user, chave))));
 
   // Secao com itens, mas nenhum visivel para o usuario, some do menu (Relatorios).
+  // Secao de Configuracoes sem a permissao dela: so os itens `abreSecaoConfig`
+  // que o usuario pode ver (Empresas para quem emite NFS-e, 08/12/2026).
+  const visibleItems = (section: NavigationSection) =>
+    section.items.filter(
+      (item) => canSeeItem(item) && (!section.requiresConfigPerm || canViewConfig || Boolean(item.abreSecaoConfig))
+    );
+
   const visibleSections = navigationSections.filter(
     (section) =>
-      !(section.requiresConfigPerm && !canViewConfig) &&
       !(section.sellerOnly && !podeVerSecaoVendedor) &&
       !(section.hiddenForSeller && isVendedor) &&
-      !(section.items.length > 0 && !section.items.some(canSeeItem))
+      !(section.items.length > 0 && visibleItems(section).length === 0)
   );
-
-  const visibleItems = (section: NavigationSection) => section.items.filter(canSeeItem);
 
   const renderItem = (item: NavigationItem) => {
     const Icon = item.icon;

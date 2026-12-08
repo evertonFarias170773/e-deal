@@ -101,6 +101,12 @@ export type NavigationItem = {
    * relatorio dela. Admin e super admin passam sempre.
    */
   requiresAlgumaDe?: string[];
+  /**
+   * Em secao `requiresConfigPerm` (08/12/2026): quem nao tem a permissao da
+   * secao, mas passa em `requiresPermissao` deste item, ve a secao com SO os
+   * itens marcados assim (Configuracoes > Empresas para quem emite NFS-e).
+   */
+  abreSecaoConfig?: boolean;
   children?: {
     label: string;
     href: string;
