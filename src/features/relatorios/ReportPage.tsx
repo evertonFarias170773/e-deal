@@ -55,12 +55,20 @@ function alinhamentoDe(coluna: ColunaDef) {
 
 function textoDaCelula(coluna: ColunaDef, valor: string | number | null | undefined) {
   if (valor === null || valor === undefined || valor === "") return "—";
+  if (coluna.formatar) return typeof valor === "number" ? coluna.formatar(valor) : String(valor);
   if (coluna.tipo === "moeda") return formatCurrency(Number(valor));
   if (coluna.tipo === "percentual") {
     return `${Number(valor).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
   }
   if (coluna.tipo === "data") return formatDataCivil(String(valor));
   return String(valor);
+}
+
+/** Célula em destaque (`ColunaDef.realce`): cor de retrabalho e negrito, nunca só a cor. */
+function estiloDoRealce(coluna: ColunaDef, valor: string | number | null | undefined) {
+  return coluna.realce && typeof valor === "number" && coluna.realce(valor)
+    ? { color: "var(--retrabalho)", fontWeight: 700 }
+    : undefined;
 }
 
 function comparar(a: string | number | null, b: string | number | null, direcao: "asc" | "desc") {
@@ -581,22 +589,20 @@ function ReportPageCorpo({ base }: { base: RelatorioDef }) {
         <Subtotais subtotais={resultado.subtotais} />
       ) : null}
 
-      {resultado?.resumo && resultado.linhas.length > 0 ? (
-        <section
-          className="overflow-hidden rounded-2xl"
-          style={{ background: "var(--card)", border: "1px solid var(--border)" }}
-        >
-          <h2 className="px-3 pt-3 text-sm font-semibold" style={{ color: "var(--foreground)" }}>
-            {resultado.resumo.titulo}
-          </h2>
-          <TabelaRelatorio
-            colunas={resultado.resumo.colunas}
-            linhas={resultado.resumo.linhas}
-            total={resultado.resumo.total}
-            ordem={ordem}
-          />
-        </section>
-      ) : null}
+      {resultado && resultado.linhas.length > 0
+        ? [...(resultado.resumo ? [resultado.resumo] : []), ...(resultado.resumos ?? [])].map((resumo) => (
+            <section
+              key={resumo.titulo}
+              className="overflow-hidden rounded-2xl"
+              style={{ background: "var(--card)", border: "1px solid var(--border)" }}
+            >
+              <h2 className="px-3 pt-3 text-sm font-semibold" style={{ color: "var(--foreground)" }}>
+                {resumo.titulo}
+              </h2>
+              <TabelaRelatorio colunas={resumo.colunas} linhas={resumo.linhas} total={resumo.total} ordem={ordem} />
+            </section>
+          ))
+        : null}
 
       {agruparPor && resultado && resultado.linhas.length > 0 ? (
         separarEmBlocos(resultado.linhas, linhasOrdenadas, agruparPor).map((bloco) => (
@@ -834,7 +840,7 @@ function TabelaRelatorio({
                 <td
                   key={coluna.id}
                   className={coluna.tipo === "texto" ? "min-w-[8rem] px-3 py-2" : "whitespace-nowrap px-3 py-2"}
-                  style={{ textAlign: alinhamentoDe(coluna) }}
+                  style={{ textAlign: alinhamentoDe(coluna), ...estiloDoRealce(coluna, linha[coluna.id]) }}
                 >
                   {textoDaCelula(coluna, linha[coluna.id])}
                 </td>

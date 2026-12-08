@@ -7,6 +7,7 @@ import { fretesDespachadosLista } from "./definicoes/fretes-despachados-lista";
 import { notasFiscais } from "./definicoes/notas-fiscais";
 import { pagamentoComissao } from "./definicoes/pagamento-comissao";
 import { produtosPorCategoria } from "./definicoes/produtos-por-categoria";
+import { retrabalhos } from "./definicoes/retrabalhos";
 import { vendasPagas } from "./definicoes/vendas-pagas";
 import { vendasPorCidade } from "./definicoes/vendas-por-cidade";
 import type { AreaDef, AreaRelatorio, RelatorioDef } from "./types";
@@ -20,6 +21,7 @@ export const RELATORIOS: RelatorioDef[] = [
   curvaAbcClientes,
   vendasPorCidade,
   pagamentoComissao,
+  retrabalhos,
   contaCorrenteCreditos,
   conferenciaPagamentos,
   contasAReceber,

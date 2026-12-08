@@ -262,6 +262,26 @@ export async function liberarPrateleiraAutomaticamente(
           id_cliente: null
         });
       }
+      // Cobertura incompleta (08/12/2026, caso 25612: liberado sozinho com
+      // R$ 4.500 de R$ 6.500): mesmo aviso no chat, mesmo status, com quanto
+      // falta conferir.
+      if (liberacao.code === "COBERTURA_INCOMPLETA") {
+        await sendPropostaChatMessage({
+          id_int: idInt,
+          mensagem:
+            "Liberação automática para Produção RECUSADA: as cobranças conferidas não cobrem o total do pedido.\n" +
+            `${liberacao.errorMessage}\nA proposta segue em [REVISAO ATENDENTE]. Confira o restante e libere pelo botão de sempre.`,
+          tipo: "SISTEMA",
+          autor_uid: usuario.uid || null,
+          autor_nome: LIBERADOR_AUTOMATICO,
+          autor_email: usuario.email || null,
+          setor: "AUTO_FINANCEIRO",
+          avatar: null,
+          visivel_externo: false,
+          anexos: null,
+          id_cliente: null
+        });
+      }
       // Sem contato do ChatGuru (14/11/2026): mesmo aviso no chat, mesmo status.
       if (liberacao.code === "SEM_CONTATO_CHATGURU") {
         await sendPropostaChatMessage({

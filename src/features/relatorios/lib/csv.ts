@@ -4,6 +4,7 @@ import type { ColunaDef, LinhaRelatorio } from "../types";
 /** Texto de uma célula como o Excel em português lê: vírgula decimal, data dd/mm/aaaa. */
 function celulaCsv(coluna: ColunaDef, valor: string | number | null | undefined) {
   if (valor === null || valor === undefined || valor === "") return "";
+  if (coluna.formatar && typeof valor === "number") return coluna.formatar(valor);
   // Texto na célula de número (ex.: "1224 vendas" no total) segue como está.
   if (typeof valor === "string" && (coluna.tipo === "moeda" || coluna.tipo === "inteiro" || coluna.tipo === "percentual")) return valor;
   if (coluna.tipo === "moeda" || coluna.tipo === "percentual") return Number(valor).toFixed(2).replace(".", ",");

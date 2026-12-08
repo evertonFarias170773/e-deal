@@ -88,6 +88,11 @@ function cenario(itens: unknown[], lotes: unknown, erroLotes = false, contatosCh
     error: null
   });
   falso.responder("pagamentos_v2:select", { data: [{ status: "PAID", confirmado: true }], error: null });
+  // Cobertura integral (08/12/2026): coberta, para isolar a trava dos lotes.
+  falso.responder("rpc:cobertura_integral_conferida", {
+    data: [{ total_centavos: 10000, conferido_centavos: 10000, falta_centavos: 0, cobre: true }],
+    error: null
+  });
   falso.responder("pedidos_artes:select", { data: [{ status: "APROVADO" }], error: null });
   // Contato do pedido pelo ChatGuru (14/11/2026): obrigatório antes dos lotes.
   falso.responder("propostas_contatos_chatguru:select", { data: null, count: contatosChatGuru, error: null } as never);

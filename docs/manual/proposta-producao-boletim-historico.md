@@ -1,6 +1,6 @@
 # Proposta: abas Produção / Expedição / Notas, Boletim e Histórico
 
-> **Última revisão:** 25/11/2026 (escaninho liberado quando o último setor fica pronto). 19/11/2026 (tarja do escaninho verde com o nome, vermelha sem escaninho livre). 17/11/2026 (escaninho de encontro do pedido composto no PDF da OS). 14/11/2026 (Liberar para Produção recusa pedido sem contato do ChatGuru). 11/11/2026 (a aba passou a se chamar **Produção / Expedição / Notas** e ganhou o quadro **Notas fiscais**, com a **Observação para a nota fiscal**). 10/11/2026 (Liberar e enviar manda o aviso para a conversa do cliente; fim do "em ajuste" e da homologação)
+> **Última revisão:** 08/12/2026 (o pedido só avança e só é liberado para a produção quando as cobranças conferidas cobrem o total, ao centavo, com uma cobrança ou várias; caso 26226). 25/11/2026 (escaninho liberado quando o último setor fica pronto). 19/11/2026 (tarja do escaninho verde com o nome, vermelha sem escaninho livre). 17/11/2026 (escaninho de encontro do pedido composto no PDF da OS). 14/11/2026 (Liberar para Produção recusa pedido sem contato do ChatGuru). 11/11/2026 (a aba passou a se chamar **Produção / Expedição / Notas** e ganhou o quadro **Notas fiscais**, com a **Observação para a nota fiscal**). 10/11/2026 (Liberar e enviar manda o aviso para a conversa do cliente; fim do "em ajuste" e da homologação)
 > **Caminho no menu:** Pedidos → abrir um pedido → Editar proposta → aba Produção / Expedição / Notas ou aba Histórico. Não existe aba Boletim na barra de abas: a OS (boletim) abre pelo menu Produção → clicar no pedido.
 > **Endereço:** `/orcamentos/[número]/editar?tab=producao` e `/orcamentos/[número]/editar?tab=historico`. A aba se chamava **Produção** até 09/10/2026 e **Produção / Expedição** até 11/11/2026; só o nome mudou, o endereço `?tab=producao` é o mesmo. A OS fica em `/pedidos/boletim?id_int=[número]&modo=edicao`.
 
@@ -93,7 +93,7 @@ O texto vai para as **Informações Complementares** da NF-e (rascunho criado pe
 
 O pedido passa sozinho para **REVISAO ATENDENTE** quando duas coisas estão resolvidas:
 
-1. O pagamento confirmado cobre o valor total do pedido.
+1. As cobranças conferidas cobrem o valor total do pedido, **ao centavo**, com uma cobrança só ou várias. Contam a cobrança paga e a faturada já conferida; cancelada não conta. Conferir uma cobrança que paga só parte do pedido continua permitido, mas o pedido não anda com ela: um pedido de R$ 1.040,00 com R$ 1,00 conferido fica onde está.
 2. A arte de todos os modelos está aprovada. Em pedido só com produtos de prateleira a arte é dispensada, e basta o pagamento.
 
 REVISAO ATENDENTE é a conferência final de quem atende: cliente, produtos, quantidades, modelos, numeração, orientação técnica e frete.
@@ -103,13 +103,13 @@ REVISAO ATENDENTE é a conferência final de quem atende: cliente, produtos, qua
 1. Vá para a lista de Pedidos (menu **Pedidos**).
 2. Na linha do pedido, abra o menu **Ações** e clique em **Liberar para Produção**. O item só aparece em pedido em REVISAO ATENDENTE, que não seja avulso e ainda não tenha sido liberado.
 3. Leia a janela **Liberar proposta para Produção?**, confira para quem vai o aviso e clique em **Liberar e enviar** ou **Liberar sem enviar**. O aviso só sai depois de a liberação dar certo; se ele falhar, a liberação continua valendo e a janela mostra o motivo e o **Reenviar**. As regras do aviso estão na [lista de Pedidos](pedidos.md).
-4. O sistema confere, nesta ordem: o status (REVISAO ATENDENTE), os pagamentos, a arte e a soma dos modelos de cada produto.
+4. O sistema confere, nesta ordem: o status (REVISAO ATENDENTE), os pagamentos (todos conferidos e, desde 08/12/2026, cobrindo o total ao centavo), o contato do ChatGuru, a arte e a soma dos modelos de cada produto.
 5. Se tudo passar, aparece "Proposta liberada" e o pedido muda para **REVISAO PRODUCAO**. Ele entra na tela Produção, em destaque no topo da lista, e fica habilitado para a fila de faturamento.
 6. Se algo barrar, aparece "Erro de Validação" com o motivo. Veja "Erros comuns".
 
 Pedido marcado como teste (**Encerrar teste**) pode ser liberado, mas não entra no trabalho da produção: não aparece no painel de Produção, no Kanban, na fila de impressão nem no seletor do Boletim de Entrada, e o Boletim recusa abrir OS para ele ("Pedido de teste: não entra no Boletim de Entrada."), desde 07/11/2026.
 
-Pedido só com produtos de prateleira pode ser liberado pelo próprio sistema, no momento em que é confirmado o pagamento que o cobre por inteiro. As conferências são as mesmas.
+Pedido só com produtos de prateleira pode ser liberado pelo próprio sistema, no momento em que é confirmado o pagamento que o cobre por inteiro. As conferências são as mesmas. Se as cobranças conferidas não cobrem o total, a liberação automática é recusada e o chat do pedido diz quanto falta conferir.
 
 ### Passar de REVISAO PRODUCAO para EM PRODUCAO
 
@@ -216,6 +216,7 @@ As mensagens são internas: o cliente não vê.
 | "Escolha o contato do pedido na aba Geral (Conversas do WhatsApp). Cliente sem conversa: cadastre a conversa no ChatGuru." | Desde 14/11/2026 a liberação exige um contato do ChatGuru no pedido, e ele não tem. Com uma única conversa do cliente no ChatGuru a liberação a grava sozinha (16/11/2026); a recusa fica para cliente com duas ou mais conversas, ou nenhuma. | Marque a conversa no bloco **3. Contatos do pedido** da aba Geral. Sem conversa no ChatGuru, peça ao atendimento para abrir a conversa com o código do cliente no nome. |
 | "Status precisa ser REVISAO ATENDENTE." | O pedido mudou de status antes de você confirmar a liberação. | Atualize a lista e confira o status. |
 | "Pendências financeiras. Todos os pagamentos ativos precisam estar confirmados (Paid/A Vencer) e deve haver pelo menos um." | Há cobrança ativa ainda não confirmada, ou nenhuma cobrança confirmada. | Confirme o pagamento na Conferência ou cancele a cobrança que sobrou, e libere de novo. |
+| "Falta conferir R$ X de R$ Y (conferido R$ Z). O pedido só vai para a produção quando as cobranças conferidas cobrem o total." | Desde 08/12/2026 as cobranças conferidas precisam somar o total do pedido, ao centavo. Todas estarem conferidas não basta (caso 26226: R$ 1,00 conferido num pedido de R$ 1.040,00). | Gere e confira a cobrança do que falta, ou acerte o total do pedido, e libere de novo. |
 | "Pendências de arte. Todas as artes devem estar com status APROVADO." | O status da arte do pedido não é APROVADO. | Aguarde a aprovação da arte. Veja a aba **Artes**. |
 | "A quantidade vendida não bate com a soma dos lotes. Acerte os lotes antes de liberar para produção:" seguido de "Produto X: vendido N, lotes somam M" | A quantidade de um produto é diferente da soma dos modelos, ou o produto não tem modelo. | Acerte os modelos na aba **Pedido** e grave. |
 | "Proposta já está liberada para produção." | Outra pessoa (ou o sistema) já liberou. | Nada a fazer. O pedido já está na produção. |
@@ -295,3 +296,5 @@ O que fazer:
 > **Mudança desta revisão:** 19/11/2026 — a tarja do escaninho passou a ser **verde** quando mostra o nome do escaninho. Com **SEM ESCANINHO LIVRE** ela continua **vermelha**, como alerta. Texto, tamanhos e posição não mudaram.
 
 > **Mudança desta revisão:** 25/11/2026 — o escaninho de encontro passa a ser liberado quando o **último setor** do pedido fica **Pronto** na produção, sem esperar o despacho (a Expedição atrasava e o escaninho ficava preso vazio). Despacho e cancelamento continuam liberando, como reserva. Na mudança, os pedidos que já estavam com todos os setores prontos soltaram o escaninho: GIRAFA (25243), ANTA (25313), DRAGÃO DE KOMODO (25484) e HARPIA (25609).
+
+> **Mudança desta revisão:** 08/12/2026 — o pedido só passa a REVISAO ATENDENTE (e a APROVADO) e só é liberado para a produção quando as cobranças conferidas cobrem o total, **ao centavo**, com uma cobrança ou várias. Antes, com uma cobrança só, bastava ela estar conferida, qualquer que fosse o valor: o 26226 entrou na produção com R$ 1,00 conferido de R$ 1.040,00, e o 25612 foi liberado sozinho, como prateleira, com R$ 4.500 de R$ 6.500. A liberação recusada diz quanto falta conferir; a automática avisa no chat. Conferir cobrança parcial continua permitido. Pedidos já liberados não mudaram.

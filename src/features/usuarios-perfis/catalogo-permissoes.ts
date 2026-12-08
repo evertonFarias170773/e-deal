@@ -205,6 +205,7 @@ export const CATALOGO_PERMISSOES: Record<string, PermissionDefinition[]> = {
     { key: "relatorios.vendas_por_cidade", label: "Relatório: Vendas por cidade", desc: "Permite abrir o relatório de valor vendido por cidade no período e exportar em CSV.", critica: false },
     { key: "relatorios.conta_corrente_creditos", label: "Relatório: Conta Corrente e créditos", desc: "Permite abrir o extrato dos lançamentos de crédito dos clientes (por data do lançamento) e exportar em CSV.", critica: false },
     { key: "relatorios.produtos_por_categoria", label: "Relatório: Produtos por categoria", desc: "Permite abrir a lista dos produtos por categoria (ativos, inativos e anúncio no site, sem custo e sem preço), e baixar em PDF, imprimir ou exportar em CSV.", critica: false },
+    { key: "relatorios.retrabalhos", label: "Relatório: Retrabalhos", desc: "Permite abrir os retrabalhos (pedidos refeitos de cortesia) criados no período, com empresa, vendedor dono, cliente, produto, E-Retrabalho conferido e diferença, e baixar em PDF, imprimir ou exportar em CSV.", critica: false },
     { key: "relatorios.export",     label: "Exportar Dados (CSV / PDF)",    desc: "Permite exportar dados de relatórios em formato CSV ou PDF.",                      critica: false }
   ],
 

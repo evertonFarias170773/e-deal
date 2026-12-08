@@ -127,6 +127,11 @@ import {
   type ConsultaCobrancas
 } from "@/features/orcamentos/lib/filtro-cobranca-leitura";
 import { mensagensDaCopia, type MotivoDaCopia } from "@/features/orcamentos/lib/motivo-copia";
+import {
+  CODIGO_COBERTURA_INCOMPLETA,
+  lerCobertura,
+  mensagemCoberturaIncompleta
+} from "@/features/cobrancas/lib/cobertura-integral";
 import { recusaPorPedidoEntregue } from "@/features/orcamentos/services/pedido-entregue";
 import {
   COLUNAS_NOTA_DO_PEDIDO,
@@ -5950,8 +5955,12 @@ export async function cancelarProposta(idInt: number, motivo: string): Promise<C
 export type ResultadoLiberacao = {
   success: boolean;
   errorMessage?: string;
-  /** `LOTES_DIVERGENTES`: trava de quantidade. `SEM_CONTATO_CHATGURU`: pedido sem contato do ChatGuru (14/11/2026). */
-  code?: "LOTES_DIVERGENTES" | "SEM_CONTATO_CHATGURU";
+  /**
+   * `LOTES_DIVERGENTES`: trava de quantidade. `SEM_CONTATO_CHATGURU`: pedido sem
+   * contato do ChatGuru (14/11/2026). `COBERTURA_INCOMPLETA`: as cobranças
+   * conferidas não cobrem o total ao centavo (08/12/2026, caso 26226).
+   */
+  code?: "LOTES_DIVERGENTES" | "SEM_CONTATO_CHATGURU" | typeof CODIGO_COBERTURA_INCOMPLETA;
   /** Cada item cuja quantidade vendida não bate com a soma dos lotes. */
   divergencias?: DivergenciaDeLote[];
 };
@@ -6028,6 +6037,21 @@ export async function liberarPropostaParaProducao(
   
   if (!hasValid || hasInvalid) {
     return { success: false, errorMessage: "Pendências financeiras. Todos os pagamentos ativos precisam estar confirmados (Paid/A Vencer) e deve haver pelo menos um." };
+  }
+
+  // 2b. Cobertura integral conferida, ao centavo (08/12/2026, caso 26226: uma
+  //     E-Retrabalho de R$ 1,00 conferida liberou um pedido de R$ 1.040,00).
+  //     Todas conferidas não basta: têm de cobrir o total. A conta é a do banco
+  //     (`cobertura_integral_conferida`, a mesma dos gatilhos de status), e vale
+  //     para o botão, a janela de aviso e a liberação automática de prateleira,
+  //     que passam todos por aqui. Falha de leitura recusa: liberar sem conferir
+  //     a cobertura é o que deixou o 26226 entrar.
+  const { data: dadosCobertura, error: coberturaErr } = await client.rpc("cobertura_integral_conferida", { p_id_int: idInt });
+  if (coberturaErr) return { success: false, errorMessage: "Erro ao conferir a cobertura das cobranças do pedido." };
+  const cobertura = lerCobertura(dadosCobertura);
+  if (!cobertura) return { success: false, errorMessage: "Erro ao conferir a cobertura das cobranças do pedido." };
+  if (!cobertura.cobre) {
+    return { success: false, code: CODIGO_COBERTURA_INCOMPLETA, errorMessage: mensagemCoberturaIncompleta(cobertura) };
   }
 
   // 3. Validar artes

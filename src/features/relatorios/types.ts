@@ -53,6 +53,10 @@ export type ColunaDef = {
   tipo: TipoColuna;
   /** Padrão: texto à esquerda, número/moeda à direita. */
   alinhamento?: "left" | "right" | "center";
+  /** Opcional: texto do número na tela e no CSV (ex.: "falta R$ 10,00"). Ordena pelo número. */
+  formatar?: (valor: number) => string;
+  /** Opcional: a célula com este número aparece em destaque (cor de retrabalho, negrito). */
+  realce?: (valor: number) => boolean;
 };
 
 export type CardResumo = {
@@ -98,9 +102,13 @@ export type ResultadoRelatorio = {
     linhas: LinhaRelatorio[];
     total: Record<string, string | number | null>;
   };
+  /** Mais de uma tabela de resumo, uma depois da outra (ex.: por empresa, por vendedor). */
+  resumos?: ResumoRelatorio[];
   /** Só em relatório com `paginacao`: a página que a rota de dados devolveu. */
   paginacao?: PaginaDoRelatorio;
 };
+
+export type ResumoRelatorio = NonNullable<ResultadoRelatorio["resumo"]>;
 
 /** Página devolvida pela rota de dados. Total e cards continuam sendo do período inteiro. */
 export type PaginaDoRelatorio = {
