@@ -10,7 +10,7 @@ import { COBRANCAS_POR_PAGINA, LIMITE_DE_COBRANCAS_NA_CARGA, leituraBateuNoLimit
 import { webhookConsultaBoletoC6 } from "@/features/cobrancas/lib/banco-boleto-biro";
 import { lerPorIds, lerTodas, type ConsultaPaginavel } from "@/lib/supabase/ler-todas";
 import { STATUS_FORA_DAS_PARTES, ehParteViva } from "@/features/cobrancas/lib/partes-do-pedido";
-import { STATUS_DA_FILA, juntarPendentesDaFila } from "@/features/cobrancas/lib/fila-sem-janela";
+import { STATUS_DA_FILA, STATUS_FORA_DA_APROVACAO, juntarPendentesDaFila } from "@/features/cobrancas/lib/fila-sem-janela";
 
 export const PAGAMENTOS_V2_SELECT_COLUMNS = [
   "id",
@@ -251,6 +251,39 @@ async function fetchPendentesDaFilaRows(filters?: FiltrosDaCarga): Promise<Supab
   );
   if (leitura.error || !leitura.completo) {
     console.warn("[Cobrancas][FilaSemJanela] Leitura das pendentes da Fila falhou; a Fila fica só com o período:", leitura.error?.message);
+    return null;
+  }
+  return leitura.data;
+}
+
+/**
+ * Pendentes de AUTORIZAÇÃO de qualquer data (08/12/2026): família E- (e o
+ * FATURADO antigo), `confirmado` falso ou nulo, fora CANCELADO e PAID, com os
+ * filtros da tela que não são o período. A regra fina (`isPendenteAprovacao`,
+ * que também tira o A_VENCER já autorizado) é aplicada depois, em
+ * `juntarPendentesDaFila`. O filtro de tipo do banco é largo de propósito
+ * (`E*`): quem decide é a regra da tela, não uma segunda cópia dela aqui.
+ *
+ * `null` na falha: a carga do período segue sem elas, como era antes.
+ */
+async function fetchPendentesAprovacaoRows(filters?: FiltrosDaCarga): Promise<SupabasePagamentoV2Row[] | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  const leitura = await lerTodas<SupabasePagamentoV2Row>(
+    () =>
+      aplicarFiltrosSemData(
+        client
+          .from("pagamentos_v2")
+          .select(PAGAMENTOS_V2_SELECT)
+          .not("status", "in", `(${STATUS_FORA_DA_APROVACAO.join(",")})`)
+          .or("confirmado.is.null,confirmado.eq.false")
+          .or("tipo_cobranca.ilike.E*,tipo_cobranca.eq.FATURADO"),
+        filters
+      ) as unknown as ConsultaPaginavel<SupabasePagamentoV2Row>,
+    { chave: "id" }
+  );
+  if (leitura.error || !leitura.completo) {
+    console.warn("[Cobrancas][FilaSemJanela] Leitura das pendentes de aprovação falhou; a aba fica só com o período:", leitura.error?.message);
     return null;
   }
   return leitura.data;
@@ -569,13 +602,18 @@ export async function getCobrancasReadOnlyData(filters?: {
 }): Promise<CobrancasReadResult> {
   const inicioMs = Date.now();
   // Com período, a Fila de Conferência perderia o pendente criado antes dele
-  // (caso 25427-I, 02/12/2026): as pendentes vêm numa leitura à parte, sem
-  // período, ao mesmo tempo. Sem período a carga já traz todas.
+  // (caso 25427-I, 02/12/2026), e "Pendentes aprovação" o faturado ainda não
+  // autorizado (08/12/2026): as pendentes vêm em leituras à parte, sem período,
+  // ao mesmo tempo. Sem período a carga já traz todas. Uma leitura que falha
+  // não derruba a outra.
   const comPeriodo = Boolean(filters?.fetchInicio || filters?.fetchFim);
-  const [rows, pendentesDaFila] = await Promise.all([
+  const [rows, pendentesFila, pendentesAprovacao] = await Promise.all([
     fetchPagamentosV2Rows(filters),
-    comPeriodo ? fetchPendentesDaFilaRows(filters) : Promise.resolve(null)
+    comPeriodo ? fetchPendentesDaFilaRows(filters) : Promise.resolve(null),
+    comPeriodo ? fetchPendentesAprovacaoRows(filters) : Promise.resolve(null)
   ]);
+  const pendentesDaFila =
+    pendentesFila || pendentesAprovacao ? [...(pendentesFila ?? []), ...(pendentesAprovacao ?? [])] : null;
 
   if (!rows) {
     // Sem Supabase configurado: modo mock legítimo (demo), como sempre foi.
@@ -600,9 +638,10 @@ export async function getCobrancasReadOnlyData(filters?: {
     };
   }
 
-  // Só as pendentes que estão na Fila (`isFilaPadrao`) e que o período não
-  // trouxe. Os cards não as contam: nenhuma é conferida nem pendente de
-  // autorização (ver lib/fila-sem-janela).
+  // Só as pendentes que estão na Fila (`isFilaPadrao`) ou em Pendentes
+  // aprovação (`isPendenteAprovacao`) e que o período não trouxe. O card de
+  // pendentes de aprovação passa a contá-las; os de faturamento não (nenhuma é
+  // conferida). Ver lib/fila-sem-janela.
   const mappedCobrancas = pendentesDaFila
     ? juntarPendentesDaFila(mapRowsToCobrancas(rows), mapRowsToCobrancas(pendentesDaFila)).todas
     : mapRowsToCobrancas(rows);

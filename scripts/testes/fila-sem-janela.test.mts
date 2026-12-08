@@ -8,13 +8,17 @@
  * SEM banco.
  *   A. o faturado de novembro autorizado e não conferido (25427-I) entra;
  *   B. o que já veio na carga do período não é repetido;
- *   C. fora da Fila não entra: faturado sem autorização, conferida, cancelada;
+ *   C. fora das duas abas não entra: conferida, cancelada, PIX a receber;
  *   D. nenhuma linha acrescentada mexe nos cards (conferidas e pendentes de aprovação);
  *   E. aviso: 25427-J bloqueado por causa do 25427-I diz "Confirme primeiro o 25427-I";
  *   F. aviso: soma que não fecharia nem com as pendentes mantém o texto de sempre;
  *   G. aviso: sem o número na lista, cita tipo, valor e o pedido.
+ *   H-K (08/12/2026). "Pendentes aprovação" sem janela: o E- sem autorização de
+ *   antes do período entra e conta no card; PIX a receber e cancelada não; o
+ *   serviço lê sem datas.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { juntarPendentesDaFila } from "@/features/cobrancas/lib/fila-sem-janela";
 import { orientacaoDoBloqueio } from "@/features/cobrancas/lib/orientacao-do-bloqueio";
 import { isFilaPadrao, isPendenteAprovacao } from "@/features/cobrancas/cobrancas-utils";
@@ -47,19 +51,53 @@ caso("B. o que veio na carga do período não repete", () => {
   assert.equal(todas.length, 2);
 });
 
-caso("C. fora da Fila não entra", () => {
-  const semAutorizacao = c({ id: "s", tipo_cobranca: "E-FATURADO", status: "A_VENCER", confirmado: false, valor: 50 });
+caso("C. fora da Fila e de Pendentes aprovação não entra: conferida, cancelada, PIX a receber", () => {
   const cancelada = c({ id: "x", status: "CANCELADO", confirmado: false, valor: 50 });
-  const { acrescentadas } = juntarPendentesDaFila([], [semAutorizacao, CONFERIDA_DEZ, cancelada]);
+  const pixAReceber = c({ id: "p", tipo_cobranca: "PIX", status: "A_RECEBER", confirmado: false, valor: 50 });
+  const eFaturadoCancelado = c({ id: "ec", tipo_cobranca: "E-FATURADO", status: "CANCELADO", confirmado: false, valor: 50 });
+  const { acrescentadas } = juntarPendentesDaFila([], [CONFERIDA_DEZ, cancelada, pixAReceber, eFaturadoCancelado]);
   assert.equal(acrescentadas, 0);
 });
 
-caso("D. as acrescentadas não entram nos cards", () => {
+caso("D. as acrescentadas da Fila não entram nos cards", () => {
   const { todas } = juntarPendentesDaFila([], [I, J]);
   for (const x of todas) {
     assert.equal(x.confirmado === true, false, "card de conferidas conta só confirmado = true");
     assert.equal(isPendenteAprovacao(x), false, "card de pendentes de aprovação");
   }
+});
+
+// 08/12/2026: "Pendentes aprovação" sem janela de datas.
+const SEM_AUTORIZACAO_NOV = c({ id: "s", id_pagamento: "99999-A", tipo_cobranca: "E-FATURADO", status: "A_VENCER", confirmado: false, valor: 50 });
+const E_RETRABALHO_A_RECEBER = c({ id: "r", id_pagamento: "99998-B", tipo_cobranca: "E-RETRABALHO", status: "A_RECEBER", confirmado: false, valor: 70 });
+
+caso("H. E-Faturado de novembro sem autorização entra e vai para Pendentes aprovação", () => {
+  const { todas, acrescentadas } = juntarPendentesDaFila([CONFERIDA_DEZ], [SEM_AUTORIZACAO_NOV, E_RETRABALHO_A_RECEBER]);
+  assert.equal(acrescentadas, 2);
+  assert.deepEqual(todas.filter(isPendenteAprovacao).map((x) => x.id_pagamento), ["99999-A", "99998-B"]);
+  assert.equal(todas.filter(isFilaPadrao).length, 0, "não entra na Fila antes de autorizada");
+});
+
+caso("I. o card de pendentes passa a contar as antigas; o de conferidas não", () => {
+  const { todas } = juntarPendentesDaFila([CONFERIDA_DEZ], [SEM_AUTORIZACAO_NOV, I]);
+  assert.equal(todas.filter(isPendenteAprovacao).length, 1, "card de pendentes de aprovação");
+  assert.equal(todas.filter((x) => x.confirmado === true).length, 1, "card de conferidas: só a do período");
+});
+
+caso("J. autorizada não aparece duas vezes: sai de Pendentes e fica na Fila", () => {
+  const { todas } = juntarPendentesDaFila([], [I, I, SEM_AUTORIZACAO_NOV]);
+  assert.equal(todas.length, 2);
+  assert.equal(isPendenteAprovacao(I), false);
+  assert.equal(isFilaPadrao(I), true);
+});
+
+caso("K. o serviço lê as pendentes de aprovação sem o período", () => {
+  const fonte = readFileSync(new URL("../../src/features/cobrancas/services/pagamentos-v2.service.ts", import.meta.url), "utf8");
+  const corpo = fonte.slice(fonte.indexOf("async function fetchPendentesAprovacaoRows"), fonte.indexOf("async function fetchPagamentosV2Rows"));
+  assert.ok(corpo.includes("aplicarFiltrosSemData("), "usa só os filtros que não são o período");
+  assert.ok(!corpo.includes("fetchInicio") && !corpo.includes("created_at"), "sem janela de datas");
+  assert.ok(corpo.includes('.or("tipo_cobranca.ilike.E*,tipo_cobranca.eq.FATURADO")'), "família E- e FATURADO");
+  assert.ok(fonte.includes("comPeriodo ? fetchPendentesAprovacaoRows(filters) : Promise.resolve(null)"), "lida junto da carga com período");
 });
 
 const SITUACAO_J = {
