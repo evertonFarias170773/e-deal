@@ -8,6 +8,9 @@
  * idempotencia. Por isso nada aqui "completa" valor que o operador nao digitou.
  */
 
+import { empresaEmitenteDoTexto } from "@/features/nfse/lib/regras-emissao";
+import { TRANSPORTADORAS_PARCEIRAS, ehCadastroAzul } from "@/features/orcamentos/lib/transportadoras-parceiras";
+
 /**
  * Numero da AWB no `Value` da resposta de `EmissaoAWB/Enviar`.
  *
@@ -64,14 +67,63 @@ export const TIPO_ENTREGA_AZUL: TipoEntregaAzul = "Aeroporto";
 export const TAXA_COLETA_AZUL = false;
 
 /**
- * Transportadora do despacho que e a Azul: cadastro 808 (decisao do Everton,
- * 09/12/2026). No banco o 808 aparece como "SVT TRANSPORTES" e leva quase todos os
- * envios Azul, mas tambem envios que nao sao da Azul. Por isso a secao da Azul no
- * Despachar e opcional, como a prepostagem dos Correios: nada aqui trava o despacho.
+ * Empresas com a AWB Azul liberada. LISTA FECHADA NO CODIGO, no modelo de
+ * `EMPRESAS_NFSE_LIBERADAS` (decisao do Everton, 09/12/2026). 1 = Ideal Grafica.
+ *
+ * Por que: o usuario de API da Azul so tem o CNPJ da Ideal (BuscarFaturas de
+ * 09/12: Biro e E3 recusadas com 403) e a conta corrente configurada
+ * (AZUL_EDI_CONTA_CNPJ) e a da Ideal. Num pedido da Biro ou da E3 a AWB sairia
+ * cobrada na conta da Ideal. Biro (2) e E3 (3) entram aqui quando a Azul liberar
+ * os CNPJs delas (pedido enviado por e-mail em 09/12/2026).
+ *
+ * Vale na tela (a secao do Despachar nao oferece emitir e a etiqueta fica na
+ * 10x15) e no servidor (preparar, emitir e etiqueta recusam antes de chamar a Azul).
  */
-export const ID_TRANSPORTADORA_AZUL = 808;
+export const EMPRESAS_AZUL_LIBERADAS: readonly number[] = [1];
 
-/** O Despachar mostra a secao da Azul? CIF, por transportadora, cadastro 808, sem retirada no balcao. */
+const NOMES_EMPRESA_AZUL: Record<number, string> = { 1: "Ideal Gráfica", 2: "Ideal Birô", 3: "E3 Brindes", 4: "DSEG Impressos" };
+
+/** Empresa do pedido pelo texto de `propostas.empresa` — a mesma regra da Fila e da NFS-e. */
+export function empresaDoPedidoAzul(empresaTexto: string | null | undefined): number {
+  return empresaEmitenteDoTexto(empresaTexto);
+}
+
+export function empresaLiberadaParaAzul(idEmpresa: number | null | undefined): boolean {
+  return typeof idEmpresa === "number" && EMPRESAS_AZUL_LIBERADAS.includes(idEmpresa);
+}
+
+/** Texto da tela e da recusa das rotas para empresa fora da lista. */
+export function avisoAzulNaoLiberada(idEmpresa: number | null | undefined): string {
+  const nome = (typeof idEmpresa === "number" && NOMES_EMPRESA_AZUL[idEmpresa]) || "esta empresa";
+  return `AWB Azul ainda não liberada para ${nome}; use a etiqueta 10x15 do Vibe.`;
+}
+
+/**
+ * O que a secao AWB Azul do Despachar mostra: "emitir" (empresa liberada), "aviso"
+ * (despacho Azul de empresa fora da lista: so o texto, e a etiqueta fica na 10x15)
+ * ou "nenhuma" (o despacho nao e Azul).
+ */
+export function secaoAzulDoDespacho(e: { despachoAzul: boolean; empresaTexto: string | null | undefined }): {
+  secao: "emitir" | "aviso" | "nenhuma";
+  idEmpresa: number;
+  aviso: string | null;
+} {
+  const idEmpresa = empresaDoPedidoAzul(e.empresaTexto);
+  if (!e.despachoAzul) return { secao: "nenhuma", idEmpresa, aviso: null };
+  if (!empresaLiberadaParaAzul(idEmpresa)) return { secao: "aviso", idEmpresa, aviso: avisoAzulNaoLiberada(idEmpresa) };
+  return { secao: "emitir", idEmpresa, aviso: null };
+}
+
+/**
+ * Transportadora do despacho que e a Azul: cadastro 70362, AZUL LINHAS AEREAS
+ * BRASILEIRAS S.A. (decisao da Edina e do Everton, 09/12/2026). O 808 (SVT), que
+ * era a Azul ate ali, continua reconhecido nos despachos ja gravados
+ * (`ehCadastroAzul`). A secao da Azul no Despachar segue opcional, como a
+ * prepostagem dos Correios: nada aqui trava o despacho.
+ */
+export const ID_TRANSPORTADORA_AZUL = TRANSPORTADORAS_PARCEIRAS.AZUL;
+
+/** O Despachar mostra a secao da Azul? CIF, por transportadora, cadastro da Azul (70362 ou o 808 antigo), sem retirada no balcao. */
 export function despachoEhAzul(d: {
   modalidade: string | null | undefined;
   tipoFrete: string | null | undefined;
@@ -82,7 +134,7 @@ export function despachoEhAzul(d: {
     !d.retiradaNoBalcao &&
     d.modalidade === "CIF" &&
     String(d.tipoFrete ?? "").toUpperCase() === "TRANSPORTADORA" &&
-    Number(d.idTransportadoraCliente) === ID_TRANSPORTADORA_AZUL
+    ehCadastroAzul(d.idTransportadoraCliente)
   );
 }
 

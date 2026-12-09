@@ -43,7 +43,10 @@
  *   Não cota, não muda valor e não toca nas cotações automáticas: o valor do
  *   frete manual é o "Valor cobrado" que o vendedor digita.
  */
-import { TRANSPORTADORAS_PARCEIRAS } from "./transportadoras-parceiras";
+import { ID_SVT_AZUL_ANTIGO, TRANSPORTADORAS_PARCEIRAS } from "./transportadoras-parceiras";
+
+const SERVICOS_AZUL = ["AZUL ECOMM", "AZUL STANDARD", "AZUL EXPRESSO", "AZUL PREMIUM"] as const;
+const SINONIMOS_AZUL = { ECOMM: "AZUL ECOMM" } as const;
 
 /**
  * Serviços por cadastro de transportadora (`clientes.id_cliente`).
@@ -52,8 +55,9 @@ import { TRANSPORTADORAS_PARCEIRAS } from "./transportadoras-parceiras";
  * inventa nome.
  */
 const SERVICOS_POR_TRANSPORTADORA: Readonly<Record<number, readonly string[]>> = {
-  /** SVT TRANSPORTES, loja parceira da Azul Cargo (lista do dono, 02/10/2026). */
-  [TRANSPORTADORAS_PARCEIRAS.AZUL]: ["AZUL ECOMM", "AZUL STANDARD", "AZUL EXPRESSO", "AZUL PREMIUM"]
+  /** Azul (lista do dono, 02/10/2026): o 70362 desde 09/12/2026 e o 808 (SVT) dos pedidos antigos. */
+  [TRANSPORTADORAS_PARCEIRAS.AZUL]: SERVICOS_AZUL,
+  [ID_SVT_AZUL_ANTIGO]: SERVICOS_AZUL
 };
 
 /**
@@ -62,7 +66,8 @@ const SERVICOS_POR_TRANSPORTADORA: Readonly<Record<number, readonly string[]>> =
  */
 const SINONIMOS: Readonly<Record<number, Readonly<Record<string, string>>>> = {
   /** O código que a cotação automática da Azul devolve e grava. */
-  [TRANSPORTADORAS_PARCEIRAS.AZUL]: { ECOMM: "AZUL ECOMM" }
+  [TRANSPORTADORAS_PARCEIRAS.AZUL]: SINONIMOS_AZUL,
+  [ID_SVT_AZUL_ANTIGO]: SINONIMOS_AZUL
 };
 
 /** Sem acento, maiúsculas, espaços colapsados — a mesma redução dos vizinhos. */

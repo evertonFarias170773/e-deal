@@ -136,7 +136,8 @@ process.exitCode = falhas === 0 ? 0 : 1;
 // ---------------------------------------------------------------------------
 const { despachoEhAzul, ID_TRANSPORTADORA_AZUL } = await import("../../src/features/expedicao/lib/azul-awb.ts");
 const azulBase = { modalidade: "CIF", tipoFrete: "TRANSPORTADORA", idTransportadoraCliente: 808, retiradaNoBalcao: false };
-checar("cadastro da Azul e o 808", ID_TRANSPORTADORA_AZUL, 808);
+checar("cadastro da Azul e o 70362 (09/12/2026)", ID_TRANSPORTADORA_AZUL, 70362);
+checar("CIF + transportadora + 70362 mostra a secao", despachoEhAzul({ ...azulBase, idTransportadoraCliente: 70362 }), true);
 checar("CIF + transportadora + 808 mostra a secao", despachoEhAzul(azulBase), true);
 checar("FOB nao mostra", despachoEhAzul({ ...azulBase, modalidade: "FOB" }), false);
 checar("Correios nao mostra", despachoEhAzul({ ...azulBase, tipoFrete: "CORREIOS" }), false);
@@ -165,6 +166,34 @@ checar("retirada: igual a antes, mesmo com AWB", resumo(etiquetaDoPedido({ ...en
 const { NATUREZA_PADRAO_AZUL } = await import("../../src/features/expedicao/lib/azul-awb.ts");
 checar("natureza padrao e Papelaria", NATUREZA_PADRAO_AZUL, "Papelaria");
 checar("Papelaria passa na validacao", validarNaturezaProduto(NATUREZA_PADRAO_AZUL), null);
+
+// Empresas liberadas (09/12/2026): so a Ideal (1). Birô (2) e E3 (3) recusadas na tela e na rota.
+const az = await import("../../src/features/expedicao/lib/azul-awb.ts");
+checar("lista de liberadas e [1]", az.EMPRESAS_AZUL_LIBERADAS, [1]);
+for (const [texto, id] of [
+  ["IDEAL GRÁFICA EXPRESSA EIRELI", 1],
+  ["Ideal Grafica", 1],
+  ["IDEAL BIRÔ SERV. GRAFICOS", 2],
+  ["Ideal Biro", 2],
+  ["E3 BRINDES LTDA", 3],
+  ["E3 Brindes", 3]
+] as const) {
+  checar(`empresa do texto "${texto}" = ${id}`, az.empresaDoPedidoAzul(texto), id);
+}
+checar("empresa 1 liberada", az.empresaLiberadaParaAzul(1), true);
+checar("empresa 2 recusada", az.empresaLiberadaParaAzul(2), false);
+checar("empresa 3 recusada", az.empresaLiberadaParaAzul(3), false);
+checar("aviso da Biro", az.avisoAzulNaoLiberada(2), "AWB Azul ainda não liberada para Ideal Birô; use a etiqueta 10x15 do Vibe.");
+checar("aviso da E3", az.avisoAzulNaoLiberada(3), "AWB Azul ainda não liberada para E3 Brindes; use a etiqueta 10x15 do Vibe.");
+// Tela: empresa 1 igual a antes; 2 e 3 so o aviso; despacho que nao e Azul nao mostra nada.
+checar("tela: Ideal oferece emitir", az.secaoAzulDoDespacho({ despachoAzul: true, empresaTexto: "IDEAL GRÁFICA EXPRESSA EIRELI" }).secao, "emitir");
+checar("tela: Biro so aviso", az.secaoAzulDoDespacho({ despachoAzul: true, empresaTexto: "IDEAL BIRÔ SERV. GRAFICOS" }), {
+  secao: "aviso", idEmpresa: 2, aviso: "AWB Azul ainda não liberada para Ideal Birô; use a etiqueta 10x15 do Vibe."
+});
+checar("tela: E3 so aviso", az.secaoAzulDoDespacho({ despachoAzul: true, empresaTexto: "E3 BRINDES LTDA" }).secao, "aviso");
+checar("tela: sem despacho Azul nao mostra", az.secaoAzulDoDespacho({ despachoAzul: false, empresaTexto: "E3 BRINDES LTDA" }).secao, "nenhuma");
+// Tela: fora da lista o Despachar passa azulAwb null, e a etiqueta fica na 10x15 mesmo com AWB gravada.
+checar("tela: Biro com AWB gravada fica na 10x15", resumo(etiquetaDoPedido({ ...ent, azulAwb: null })), ["10X15", "Gerar etiqueta 10x15", false]);
 
 console.log(falhas === 0 ? "\nTUDO OK (Despachar)" : `\n${falhas} FALHA(S)`);
 process.exitCode = falhas === 0 ? 0 : 1;

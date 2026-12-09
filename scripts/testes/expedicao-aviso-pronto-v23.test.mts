@@ -165,6 +165,27 @@ caso("E. v25: Azul pelo cadastro 808", () => {
     servicoCotacao: null
   };
   assert.equal(escolherDialogo({ despacho: null, orcamento: orc808, rastreioCorreios: null }).dialogo, "Azul");
+  // 09/12/2026: a Azul passa a ser o 70362 (AZUL LINHAS AEREAS); o 808 acima segue Azul.
+  assert.equal(
+    escolherDialogo({
+      despacho: { ...azul, transportadora_nome: "AZUL LINHAS AEREAS BRASILEIRAS S.A.", id_transportadora_cliente: 70362 },
+      orcamento: orcamentoVazio,
+      rastreioCorreios: null
+    }).dialogo,
+    "Azul"
+  );
+  assert.equal(
+    escolherDialogo({
+      despacho: { ...azul, transportadora_nome: "", id_transportadora_cliente: 70362 },
+      orcamento: orcamentoVazio,
+      rastreioCorreios: null
+    }).dialogo,
+    "Azul"
+  );
+  assert.equal(
+    escolherDialogo({ despacho: null, orcamento: { ...orc808, id_transportadora_cliente: 70362, nomeTransportadora: null }, rastreioCorreios: null }).dialogo,
+    "Azul"
+  );
   assert.equal(
     escolherDialogo({
       despacho: null,

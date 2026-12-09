@@ -23,7 +23,7 @@ import type { AtorExpedicao, DespachoInput, ResultadoAcao } from "../services/ex
 import type { EnderecoCliente } from "../services/enderecos.service";
 import { correiosStatus, gerarPrepostagem } from "../services/correios.client";
 import { etiquetaDoPedido } from "../lib/etiqueta-do-pedido";
-import { despachoEhAzul } from "../lib/azul-awb";
+import { despachoEhAzul, secaoAzulDoDespacho } from "../lib/azul-awb";
 import { AzulSecaoDespacho } from "./AzulSecaoDespacho";
 import { avisoCceDoAbono, podeAbonar, type FormaCobrancaTroca } from "../lib/abono-frete";
 import { ConfirmarAbonoModal, type ModoDaTroca } from "./ConfirmarAbonoModal";
@@ -737,6 +737,8 @@ export function DespacharModal({
     retiradaNoBalcao: tipoEntrega === "RETIRADA"
   });
   const awbAzulVigente = awbAzulDaSessao ?? (exp?.azulStatus === "EMITIDA" ? exp?.azulAwb ?? null : null);
+  /** Empresa do pedido com a Azul liberada (EMPRESAS_AZUL_LIBERADAS). Fora da lista: so o aviso, etiqueta 10x15. */
+  const secaoAzul = secaoAzulDoDespacho({ despachoAzul, empresaTexto: pedido.empresa });
 
   /**
    * O que ainda falta para despachar. O botao passa a olhar isto, e nao so o
@@ -1673,7 +1675,7 @@ export function DespacharModal({
       : exp?.correiosIdPrepostagem ?? null,
     prepostagemCanceladaEm: prepostagemGeradaAgora ? null : exp?.prepostagemCanceladaEm ?? null,
     // So no despacho Azul e sem reenvio aberto: a AWB antiga nao etiqueta o reenvio.
-    azulAwb: despachoAzul && !envioReenvio ? awbAzulVigente : null
+    azulAwb: secaoAzul.secao === "emitir" && !envioReenvio ? awbAzulVigente : null
   });
 
   /**
@@ -2325,7 +2327,12 @@ export function DespacharModal({
               )}
               {/* AZUL (09/12/2026): no lugar da prepostagem, quando a transportadora do
                   despacho e a do cadastro 808. Opcional, como a prepostagem. */}
-              {despachoAzul && (
+              {secaoAzul.secao === "aviso" && (
+                <p className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                  {secaoAzul.aviso}
+                </p>
+              )}
+              {secaoAzul.secao === "emitir" && (
                 <AzulSecaoDespacho
                   idInt={pedido.idInt}
                   awb={awbAzulVigente}

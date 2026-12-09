@@ -2,6 +2,7 @@ import { addDays } from "@/lib/period";
 import { formatCurrency } from "@/lib/formatters/currency";
 import { formatDataCivil } from "@/lib/formatters/date";
 import type { ColunaPdf, LinhaRelatorio, ModeloPdf, RelatorioDef, ResultadoRelatorio } from "../types";
+import { IDS_AZUL } from "@/features/orcamentos/lib/transportadoras-parceiras";
 
 /**
  * Frete cobrado por transportadora — o frete que os pedidos despachados no período COBRARAM do
@@ -42,7 +43,15 @@ const GRUPOS_TRANSPORTADORA: ReadonlyArray<{
   { nome: "Correios", tipos: ["CORREIOS"], idsCadastro: [39975, 663], apelidos: ["SEDEX", "PAC", "Correios", "CORREIOS SEDE"] },
   { nome: "Motoboy", tipos: ["MOTOBOY"], idsCadastro: [997], apelidos: ["Motoboy", "B M EXPRESS"] },
   // 120018: VEPPO CIA LIMITADA, fantasia ESTACAO RODOVIARIA CENTRAL DE PORTO ALEGRE (um cadastro só).
-  { nome: "VEPPO", tipos: [], idsCadastro: [120018], apelidos: ["VEPPO", "ESTACAO RODOVIARIA CENTRAL DE PORTO ALEGRE"] }
+  { nome: "VEPPO", tipos: [], idsCadastro: [120018], apelidos: ["VEPPO", "ESTACAO RODOVIARIA CENTRAL DE PORTO ALEGRE"] },
+  // Azul (09/12/2026): o 70362 (AZUL LINHAS AEREAS) e o 808 (SVT TRANSPORTES), que era a
+  // transportadora da Azul ate ali. Os despachos antigos pelo 808 continuam no grupo Azul.
+  {
+    nome: "Azul",
+    tipos: [],
+    idsCadastro: IDS_AZUL,
+    apelidos: ["Azul", "Azul Cargo", "AZUL LINHAS AEREAS BRASILEIRAS S.A.", "SVT TRANSPORTES", "SVT PROVEDOR LOGISTICO LTDA"]
+  }
 ];
 
 const normalizarApelido = (s: string) =>

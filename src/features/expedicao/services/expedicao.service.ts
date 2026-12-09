@@ -14,6 +14,7 @@ import {
   categoriaPorNomeConhecido,
   ehCategoriaFrete
 } from "@/features/orcamentos/lib/categoria-frete";
+import { ID_SVT_AZUL_ANTIGO, TRANSPORTADORAS_PARCEIRAS, transportadoraDoFrete } from "@/features/orcamentos/lib/transportadoras-parceiras";
 import { bairroExibivel } from "../lib/bairro-do-card";
 import {
   cifComTransportadoraForaDosCorreios,
@@ -411,6 +412,8 @@ async function montarPedidosDoPainel(
       [
         ...propostas.map((p) => Number(p.id_cliente)),
         ...propostas.map((p) => Number(p.id_transportadora_cliente)),
+        // A Azul (70362) entra sempre: o 808 com frete da Azul e lido como ela.
+        TRANSPORTADORAS_PARCEIRAS.AZUL,
         // O PAGADOR entra no MESMO `in`, pela mesma razao que a transportadora:
         // pagador tambem e um cadastro de `clientes`, e a lista precisa do NOME
         // dele para a coluna do cliente. Zero consulta a mais — sao alguns ids
@@ -989,9 +992,17 @@ async function montarPedidosDoPainel(
     const expConfirmado = despachoConfirmado ? exp : null;
 
     const modalidadeOrcamento = (p.modalidade_frete as ModalidadeFrete | null) ?? null;
+    // AZUL (09/12/2026): orcamento com o 808 (SVT) e frete da Azul chega ao painel e
+    // ao Despachar como o 70362 (`transportadoraDoFrete`), entao o despacho grava a
+    // Azul sem ninguem regravar a proposta. Frete proprio da SVT continua 808.
     const idTransportadoraOrcamento =
       p.id_transportadora_cliente !== null && p.id_transportadora_cliente !== undefined
-        ? Number(p.id_transportadora_cliente)
+        ? (() => {
+            const bruto = Number(p.id_transportadora_cliente);
+            return bruto === ID_SVT_AZUL_ANTIGO
+              ? transportadoraDoFrete({ id: bruto, modalidade: p.modalidade_frete, card: frete ?? null }) ?? bruto
+              : bruto;
+          })()
         : null;
     const transportadoraOrcamento =
       idTransportadoraOrcamento !== null

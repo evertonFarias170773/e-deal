@@ -6,7 +6,7 @@ import { chaveDoMunicipio, soDigitos } from "@/features/fiscal/lib/aviso-remessa
 import { idDestinatarioEtiquetaVigente, nomeDestinatarioVigente } from "../lib/destinatario-etiqueta";
 import { idEnderecoEntregaVigente } from "../lib/endereco-entrega";
 import { telefoneDestinatario } from "../lib/telefone-destinatario";
-import { pesoInicialPorVolume } from "../lib/azul-awb";
+import { avisoAzulNaoLiberada, empresaDoPedidoAzul, empresaLiberadaParaAzul, pesoInicialPorVolume } from "../lib/azul-awb";
 
 /**
  * Tudo que a emissao da AWB da Azul precisa saber do pedido, lido do banco.
@@ -129,7 +129,7 @@ function dataIso(valor: unknown): string | null {
 
 export async function carregarContextoAzul(supabase: SupabaseClient, idInt: number): Promise<ResultadoContexto> {
   const [{ data: proposta }, { data: exp }, { data: notas }] = await Promise.all([
-    supabase.from("propostas").select("id_int, id_cliente, id_faturado, id_endereco_ent").eq("id_int", idInt).maybeSingle(),
+    supabase.from("propostas").select("id_int, id_cliente, id_faturado, id_endereco_ent, empresa").eq("id_int", idInt).maybeSingle(),
     supabase
       .from("expedicoes")
       .select(
@@ -146,6 +146,9 @@ export async function carregarContextoAzul(supabase: SupabaseClient, idInt: numb
   ]);
 
   if (!proposta) return falha(404, "Pedido não encontrado.");
+  // So empresa com a Azul liberada (EMPRESAS_AZUL_LIBERADAS), antes de qualquer chamada a Azul.
+  const empresaPedido = empresaDoPedidoAzul(proposta.empresa as string | null);
+  if (!empresaLiberadaParaAzul(empresaPedido)) return falha(403, avisoAzulNaoLiberada(empresaPedido), "EMPRESA_NAO_LIBERADA");
   if (!exp) return falha(409, "Salve os dados de expedição do pedido antes de emitir a AWB.", "SEM_EXPEDICAO");
 
   if (exp.azul_awb) return falha(409, `Este pedido já tem AWB Azul (${exp.azul_awb}).`, "JA_EMITIDA");
@@ -161,6 +164,10 @@ export async function carregarContextoAzul(supabase: SupabaseClient, idInt: numb
   const chave = soDigitos(nota?.chave_nfe);
   if (!nota || chave.length !== 44) {
     return falha(422, "A AWB exige NF-e autorizada (com chave de acesso) neste pedido.", "SEM_NFE");
+  }
+  // A NF-e de outra empresa tambem nao passa: a AWB sairia na conta da Ideal.
+  if (!empresaLiberadaParaAzul(Number(nota.id_empresa))) {
+    return falha(403, avisoAzulNaoLiberada(Number(nota.id_empresa)), "EMPRESA_NAO_LIBERADA");
   }
   const valorTotal = Number(nota.valor_total_nf);
   if (!Number.isFinite(valorTotal) || valorTotal <= 0) return falha(422, "A NF-e do pedido está sem valor total.", "SEM_VALOR");

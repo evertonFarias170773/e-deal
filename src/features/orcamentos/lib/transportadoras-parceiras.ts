@@ -57,8 +57,13 @@ export const TRANSPORTADORAS_PARCEIRAS = {
    * inscrição estadual) continua reconhecido como Correios — ver `IDS_CORREIOS`.
    */
   CORREIOS: 39975,
-  /** Loja parceira da Azul, cadastrada como SVT PROVEDOR LOGISTICO LTDA */
-  AZUL: 808,
+  /**
+   * AZUL LINHAS AEREAS BRASILEIRAS S.A. (CNPJ 09296295000160, IE 126643377,
+   * Barueri/SP). Decisão da Edina e do Everton em 09/12/2026: toda escolha de
+   * Azul grava este cadastro. Até ali era o 808 (SVT PROVEDOR LOGISTICO LTDA, a
+   * loja parceira), que a Ideal não usa mais — ver `IDS_AZUL`.
+   */
+  AZUL: 70362,
   /** B M EXPRESS SERVICOS DE TELE ENTREGA (motoboy) */
   MOTOBOY: 997,
   /** VEPPO CIA LIMITADA */
@@ -83,6 +88,27 @@ export type TransportadoraParceira = keyof typeof TRANSPORTADORAS_PARCEIRAS;
  *   responde "qual id reconhecer". Os números ficam SÓ aqui.
  */
 export const IDS_CORREIOS: readonly number[] = [TRANSPORTADORAS_PARCEIRAS.CORREIOS, 663];
+
+/**
+ * SVT PROVEDOR LOGISTICO LTDA ("SVT TRANSPORTES"): a loja parceira que era a
+ * transportadora da Azul até 09/12/2026. O cadastro fica ativo (pedido antigo e
+ * frete próprio da SVT continuam apontando para ele), mas não é mais gravado
+ * como Azul.
+ */
+export const ID_SVT_AZUL_ANTIGO = 808;
+
+/**
+ * TODOS os cadastros que são a Azul (09/12/2026), como `IDS_CORREIOS`: o 70362
+ * é o que se grava; o 808 segue reconhecido como Azul nos pedidos e despachos já
+ * gravados (seção da AWB, aviso do ChatGuru, relatório).
+ */
+export const IDS_AZUL: readonly number[] = [TRANSPORTADORAS_PARCEIRAS.AZUL, ID_SVT_AZUL_ANTIGO];
+
+/** O cadastro vinculado é a Azul? Vale para o 70362 e para o 808 antigo. */
+export function ehCadastroAzul(id: number | null | undefined): boolean {
+  if (id === null || id === undefined || !Number.isFinite(Number(id))) return false;
+  return IDS_AZUL.includes(Number(id));
+}
 
 /** Nome dos Correios na tela. A fantasia do cadastro não serve: ver `nomeTransportadoraCadastro`. */
 export const NOME_EXIBIDO_CORREIOS = "Correios";
@@ -138,6 +164,31 @@ export function canonizarTransportadora(id: number | null | undefined): number |
   if (id === null || id === undefined || !Number.isFinite(Number(id))) return null;
   const numero = Number(id);
   return CADASTROS_CANONIZADOS[numero] ?? numero;
+}
+
+/**
+ * O cadastro que deve constar como transportador, sabendo o FRETE do pedido
+ * (09/12/2026).
+ *
+ * É `canonizarTransportadora` mais uma regra: o 808 (SVT) com frete da Azul vira
+ * o 70362. A troca depende do frete, e não só do id, porque o 808 também levou
+ * frete próprio da SVT ("SVT TRANSPORTES", sem Azul), e esse continua SVT. Em
+ * FOB o card não conta (é resíduo de cotação; quem leva é o do drop).
+ */
+export function transportadoraDoFrete(args: {
+  id: number | null | undefined;
+  modalidade?: string | null;
+  card?: { transportadora?: string | null; servico?: string | null } | null;
+}): number | null {
+  const canonico = canonizarTransportadora(args.id);
+  if (
+    canonico === ID_SVT_AZUL_ANTIGO &&
+    normalizar(args.modalidade) !== "FOB" &&
+    resolverTransportadoraParceira(args.card) === TRANSPORTADORAS_PARCEIRAS.AZUL
+  ) {
+    return TRANSPORTADORAS_PARCEIRAS.AZUL;
+  }
+  return canonico;
 }
 
 /** Se este id é um cadastro que foi substituído por outro. */
@@ -266,7 +317,8 @@ function cardTemServico(card: { transportadora?: string | null; servico?: string
  * frete escolhido?
  *   RETIRA ..... com vínculo: sim (balcão não tem transportadora).
  *   FOB ........ sem vínculo e sem motoboy: sim.
- *   CIF ........ card de parceira: o vínculo tem de ser ela (Correios aceita 663).
+ *   CIF ........ card de parceira: o vínculo tem de ser ela (Correios aceita 663,
+ *                Azul aceita o 808).
  *                outro card: sem vínculo, ou com os Correios, sim.
  *                sem card: não há com o que comparar.
  */
@@ -286,6 +338,8 @@ export function transportadoraPrecisaCorrecao(args: {
   if (!cardTemServico(args.card)) return false;
   const doCard = resolverTransportadoraParceira(args.card);
   if (doCard === TRANSPORTADORAS_PARCEIRAS.CORREIOS) return !ehCadastroCorreios(id);
+  // Azul aceita o 808 antigo (09/12/2026): a nota troca para o 70362 pelo frete.
+  if (doCard === TRANSPORTADORAS_PARCEIRAS.AZUL) return !ehCadastroAzul(id);
   if (doCard !== null) return canonizarTransportadora(id) !== doCard;
   return id === null || ehCadastroCorreios(id);
 }

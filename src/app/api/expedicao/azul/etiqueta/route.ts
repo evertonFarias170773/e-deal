@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { autenticarOperadorExpedicao } from "@/features/expedicao/services/azul-auth.server";
-import { lerEtiquetaAzul } from "@/features/expedicao/lib/azul-awb";
+import {
+  avisoAzulNaoLiberada,
+  empresaDoPedidoAzul,
+  empresaLiberadaParaAzul,
+  lerEtiquetaAzul
+} from "@/features/expedicao/lib/azul-awb";
 import { chamarAzul, lerConfigAzul } from "@/lib/azul/edi";
 
 export const runtime = "nodejs";
@@ -40,6 +45,18 @@ export async function POST(request: Request) {
   const awb = String(exp?.azul_awb ?? "").trim();
   if (!awb || exp?.azul_status !== "EMITIDA") {
     return NextResponse.json({ success: false, message: "Este pedido não tem AWB da Azul emitida." }, { status: 409 });
+  }
+
+  // So empresa com a Azul liberada (EMPRESAS_AZUL_LIBERADAS), antes de chamar a Azul.
+  const { data: proposta, error: erroProposta } = await auth.ator.supabase
+    .from("propostas")
+    .select("empresa")
+    .eq("id_int", idInt)
+    .maybeSingle();
+  if (erroProposta || !proposta) return NextResponse.json({ success: false, message: "Pedido não encontrado." }, { status: 404 });
+  const empresa = empresaDoPedidoAzul(proposta.empresa as string | null);
+  if (!empresaLiberadaParaAzul(empresa)) {
+    return NextResponse.json({ success: false, code: "EMPRESA_NAO_LIBERADA", message: avisoAzulNaoLiberada(empresa) }, { status: 403 });
   }
 
   const r = await chamarAzul(cfg.config, "/api/ImpressaoEtiqueta/EmitirEtiqueta", { Awb: awb });

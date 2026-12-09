@@ -34,6 +34,10 @@ import {
   pedidoEhDosCorreios,
   transportadoraDoServicoGravado,
   transportadoraPrecisaCorrecao,
+  ehCadastroAzul,
+  transportadoraDoFrete,
+  IDS_AZUL,
+  ID_SVT_AZUL_ANTIGO,
   TRANSPORTADORAS_PARCEIRAS as IDS
 } from "@/features/orcamentos/lib/transportadoras-parceiras";
 
@@ -50,7 +54,7 @@ function checar(nome: string, real: unknown, esperado: unknown) {
 
 console.log("--- mapa de ids (ponto unico) ---");
 checar("CORREIOS", IDS.CORREIOS, 39975);
-checar("AZUL", IDS.AZUL, 808);
+checar("AZUL (70362 desde 09/12/2026)", IDS.AZUL, 70362);
 checar("MOTOBOY", IDS.MOTOBOY, 997);
 checar("VEPPO", IDS.VEPPO, 120018);
 checar("SAO_MIGUEL", IDS.SAO_MIGUEL, 120026);
@@ -58,7 +62,7 @@ checar("SAO_MIGUEL", IDS.SAO_MIGUEL, 120026);
 console.log("\n--- card RECEM-COTADO (transportadora = constante do gerador) ---");
 checar("Correios SEDEX", resolverTransportadoraParceira({ transportadora: "Correios SEDEX", servico: "SEDEX" }), 39975);
 checar("Correios PAC", resolverTransportadoraParceira({ transportadora: "Correios PAC", servico: "PAC" }), 39975);
-checar("Azul Cargo", resolverTransportadoraParceira({ transportadora: "Azul Cargo", servico: "ECOMM" }), 808);
+checar("Azul Cargo", resolverTransportadoraParceira({ transportadora: "Azul Cargo", servico: "ECOMM" }), 70362);
 checar("Sao Miguel", resolverTransportadoraParceira({ transportadora: "Transportadora São Miguel", servico: "SÃO MIGUEL" }), 120026);
 checar("Motoboy", resolverTransportadoraParceira({ transportadora: "Motoboy", servico: "MOTOBOY" }), 997);
 checar("VEPPO", resolverTransportadoraParceira({ transportadora: "VEPPO", servico: "VEPPO" }), 120018);
@@ -74,7 +78,7 @@ checar("veppo minusculo", resolverTransportadoraParceira({ transportadora: "vepp
 
 console.log("\n--- Azul: os rotulos que a API dela ja devolveu ---");
 for (const rotulo of ["AZUL ECOMM", "ECOMM", "AZUL ECOM", "AZUL EXPRESSO", "Azul Cargo Premium", "AVI AZUL", "EXPRESSO AZUL CARGO", "Azul"]) {
-  checar(`Azul: ${rotulo}`, resolverTransportadoraParceira({ transportadora: rotulo, servico: rotulo }), 808);
+  checar(`Azul: ${rotulo}`, resolverTransportadoraParceira({ transportadora: rotulo, servico: rotulo }), 70362);
 }
 
 console.log("\n--- NAO e parceira: vinculo fica NULO e o rotulo segue em frete_escolhido ---");
@@ -116,7 +120,7 @@ const MANUAL = { transportadora: "BRASPRESS", servico: "BRASPRESS" };
 checar("CIF + SEDEX sem vinculo -> 39975", vinculoPeloCardEscolhido({ modalidade: "CIF", card: SEDEX, idDaTela: null }), 39975);
 checar("sem modalidade + SEDEX -> 39975", vinculoPeloCardEscolhido({ modalidade: null, card: SEDEX, idDaTela: null }), 39975);
 checar("CIF + SEDEX com 663 na tela -> 39975", vinculoPeloCardEscolhido({ modalidade: "CIF", card: SEDEX, idDaTela: 663 }), 39975);
-checar("CIF + card Azul com 39975 velho -> 808", vinculoPeloCardEscolhido({ modalidade: "CIF", card: AZUL, idDaTela: 39975 }), 808);
+checar("CIF + card Azul com 39975 velho -> 70362", vinculoPeloCardEscolhido({ modalidade: "CIF", card: AZUL, idDaTela: 39975 }), 70362);
 checar("CIF + card manual mantem o da tela", vinculoPeloCardEscolhido({ modalidade: "CIF", card: MANUAL, idDaTela: 120009 }), 120009);
 checar("CIF + card manual sem vinculo fica null", vinculoPeloCardEscolhido({ modalidade: "CIF", card: MANUAL, idDaTela: null }), null);
 checar("CIF sem card mantem o da tela", vinculoPeloCardEscolhido({ modalidade: "CIF", card: null, idDaTela: 997 }), 997);
@@ -166,6 +170,29 @@ checar("RETIRA sem vinculo: nada", transportadoraPrecisaCorrecao({ modalidade: "
 checar("FOB sem vinculo: corrigir", transportadoraPrecisaCorrecao({ modalidade: "FOB", card: null, idVinculo: null }), true);
 checar("FOB motoboy: nada", transportadoraPrecisaCorrecao({ modalidade: "FOB", card: null, idVinculo: null, motoboyFob: true }), false);
 checar("CIF sem card: nada", transportadoraPrecisaCorrecao({ modalidade: "CIF", card: null, idVinculo: null }), false);
+
+console.log("\n--- Azul: 70362 no lugar do 808 (09/12/2026) ---");
+const SVT = { transportadora: "SVT TRANSPORTES", servico: "SVT TRANSPORTES" };
+checar("IDS_AZUL = 70362 e 808", IDS_AZUL, [70362, 808]);
+checar("SVT antigo e o 808", ID_SVT_AZUL_ANTIGO, 808);
+checar("70362 e Azul", ehCadastroAzul(70362), true);
+checar("808 segue Azul", ehCadastroAzul(808), true);
+checar("39975 nao e Azul", ehCadastroAzul(39975), false);
+checar("null nao e Azul", ehCadastroAzul(null), false);
+checar("Salvar: CIF + card Azul com 808 na tela -> 70362", vinculoPeloCardEscolhido({ modalidade: "CIF", card: AZUL, idDaTela: 808 }), 70362);
+checar("Salvar: FOB com 808 no drop fica 808", vinculoPeloCardEscolhido({ modalidade: "FOB", card: AZUL, idDaTela: 808 }), 808);
+checar("NF-e: 808 + card Azul (CIF) -> 70362", transportadoraDoFrete({ id: 808, modalidade: "CIF", card: AZUL }), 70362);
+checar("NF-e: 808 + rotulo gravado 'AZUL EXPRESSO' -> 70362", transportadoraDoFrete({ id: 808, modalidade: "CIF", card: { transportadora: "AZUL EXPRESSO" } }), 70362);
+checar("NF-e: 808 sem modalidade + card Azul -> 70362", transportadoraDoFrete({ id: 808, modalidade: null, card: AZUL }), 70362);
+checar("NF-e: 808 + frete da SVT fica 808", transportadoraDoFrete({ id: 808, modalidade: "CIF", card: SVT }), 808);
+checar("NF-e: 808 sem card fica 808", transportadoraDoFrete({ id: 808, modalidade: "CIF", card: null }), 808);
+checar("NF-e: 808 em FOB fica 808", transportadoraDoFrete({ id: 808, modalidade: "FOB", card: AZUL }), 808);
+checar("NF-e: 70362 fica 70362", transportadoraDoFrete({ id: 70362, modalidade: "CIF", card: AZUL }), 70362);
+checar("NF-e: 663 segue virando 39975", transportadoraDoFrete({ id: 663, modalidade: "CIF", card: SEDEX }), 39975);
+checar("NF-e: null fica null", transportadoraDoFrete({ id: null, modalidade: "CIF", card: AZUL }), null);
+checar("quadro do admin: Azul com 70362: nada", transportadoraPrecisaCorrecao({ modalidade: "CIF", card: AZUL, idVinculo: 70362 }), false);
+checar("quadro do admin: Azul sem vinculo: corrigir", transportadoraPrecisaCorrecao({ modalidade: "CIF", card: AZUL, idVinculo: null }), true);
+checar("808 nao e cadastro substituido (frete da SVT continua SVT)", ehCadastroSubstituido(808), false);
 
 console.log(falhas === 0 ? "\nTODOS OS TESTES PASSARAM" : `\n${falhas} TESTE(S) FALHARAM`);
 process.exitCode = falhas === 0 ? 0 : 1;

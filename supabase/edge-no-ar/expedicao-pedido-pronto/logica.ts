@@ -4,6 +4,7 @@
  */
 import {
   IDS_CORREIOS,
+  IDS_AZUL,
   TRANSPORTADORAS_PARCEIRAS,
   resolverTransportadoraParceira
 } from "../../../src/features/orcamentos/lib/transportadoras-parceiras.ts";
@@ -234,6 +235,8 @@ export function rastreioCorreiosValido(...codigos: (string | null | undefined)[]
 type Forma = NomeDialogo | "CORREIOS" | null;
 
 const ehCorreiosId = (id: unknown) => IDS_CORREIOS.includes(Number(id));
+// Azul pelo cadastro (09/12/2026): o 70362 e o 808 (SVT) dos despachos antigos.
+const ehAzulId = (id: unknown) => IDS_AZUL.includes(Number(id));
 
 function formaDoDespacho(d: DespachoFrete): Forma | undefined {
   const tipo = normalizar(d.tipo_frete);
@@ -249,7 +252,7 @@ function formaDoDespacho(d: DespachoFrete): Forma | undefined {
     }
     if (parceira === TRANSPORTADORAS_PARCEIRAS.CORREIOS || ehCorreiosId(id)) return "CORREIOS";
     if (parceira === TRANSPORTADORAS_PARCEIRAS.MOTOBOY) return "Motoboy";
-    if (parceira === TRANSPORTADORAS_PARCEIRAS.AZUL || id === TRANSPORTADORAS_PARCEIRAS.AZUL) return "Azul";
+    if (parceira === TRANSPORTADORAS_PARCEIRAS.AZUL || ehAzulId(id)) return "Azul";
     return "Transportadora";
   }
   return undefined;
@@ -266,7 +269,7 @@ function formaDoOrcamento(o: OrcamentoFrete): Forma {
   if (parceira === TRANSPORTADORAS_PARCEIRAS.CORREIOS || ehCorreiosId(id)) return "CORREIOS";
   if (parceira === TRANSPORTADORAS_PARCEIRAS.MOTOBOY) return "Motoboy";
   if (parceira === TRANSPORTADORAS_PARCEIRAS.VEPPO || id === TRANSPORTADORAS_PARCEIRAS.VEPPO) return "Veppo";
-  if (parceira === TRANSPORTADORAS_PARCEIRAS.AZUL || id === TRANSPORTADORAS_PARCEIRAS.AZUL) return "Azul";
+  if (parceira === TRANSPORTADORAS_PARCEIRAS.AZUL || ehAzulId(id)) return "Azul";
   if (parceira === TRANSPORTADORAS_PARCEIRAS.SAO_MIGUEL) return "Transportadora";
   if (Number.isFinite(id) && id > 0) return "Transportadora";
   const categoria = normalizar(o.categoria_frete);

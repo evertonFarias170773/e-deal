@@ -18,6 +18,10 @@ const g = (transportadora_nome: string | null, tipo_frete: string | null = null,
 
 checar("tipo CORREIOS vence o nome", g("SVT TRANSPORTES", "CORREIOS", 808), "Correios");
 checar("tipo MOTOBOY", g("Motoboy", "MOTOBOY"), "Motoboy");
+checar("Azul pelo 70362 (09/12/2026)", g("AZUL LINHAS AEREAS BRASILEIRAS S.A.", "TRANSPORTADORA", 70362), "Azul");
+checar("despacho antigo pelo 808 segue Azul", g("SVT TRANSPORTES", "TRANSPORTADORA", 808), "Azul");
+checar("nome SVT sem id segue Azul", g("SVT TRANSPORTES"), "Azul");
+checar("Azul Cargo pelo nome", g("Azul Cargo"), "Azul");
 checar("cadastro 663 e 39975: Correios", [g("CORREIOS SEDE", "TRANSPORTADORA", 663), g("x", "TRANSPORTADORA", 39975)], ["Correios", "Correios"]);
 checar("cadastro 997: Motoboy", g("B M EXPRESS", "TRANSPORTADORA", 997), "Motoboy");
 checar("cadastro 120018: VEPPO", g("ESTACAO RODOVIARIA CENTRAL DE PORTO ALEGRE", "TRANSPORTADORA", 120018), "VEPPO");

@@ -20,7 +20,9 @@ import type { ModeloCobranca } from "@/features/cobrancas/types";
 import {
   canonizarTransportadora,
   ehCadastroSubstituido,
+  ID_SVT_AZUL_ANTIGO,
   pedidoEhDosCorreios,
+  transportadoraDoFrete,
   TRANSPORTADORAS_PARCEIRAS
 } from "@/features/orcamentos/lib/transportadoras-parceiras";
 import type { FaturavelOrigem } from "@/features/fiscal/types";
@@ -1239,10 +1241,21 @@ export async function createOrReuseNfeDraft(idInt: number): Promise<SupabaseNfeR
   // Um cadastro pode ter sido substituido por outro — os Correios chegaram em
   // tres (a franquia Beluno e a sede de Brasilia, 663, viram o 39975). Quem vale
   // na nota e o cadastro canonico (ver `transportadoras-parceiras.ts`).
-  const idTransportadoraNota = canonizarTransportadora(idTransportadoraBruto);
-  // O nome da expedicao ("Correios") nao serve quando o id veio da regra: o nome
-  // sai do cadastro, junto com o CNPJ que o payload le dele.
-  const transportadoraFoiTraduzida = ehCadastroSubstituido(idTransportadoraBruto) || correiosSemVinculo;
+  // AZUL (09/12/2026): o 808 (SVT) com frete da Azul vira o 70362, AZUL LINHAS
+  // AEREAS (`transportadoraDoFrete`). Pedido aberto com o 808 gravado sai na nota
+  // com a Azul sem gravar nada na proposta nem na expedicao. Frete proprio da
+  // SVT, sem Azul no card, continua SVT.
+  const idTransportadoraNota = transportadoraDoFrete({
+    id: idTransportadoraBruto,
+    modalidade: proposta.modalidadeFrete,
+    card: freteEscolhido ?? null
+  });
+  // O nome da expedicao ("Correios", "SVT TRANSPORTES") nao serve quando o id veio
+  // da regra: o nome sai do cadastro, junto com o CNPJ que o payload le dele.
+  const transportadoraFoiTraduzida =
+    ehCadastroSubstituido(idTransportadoraBruto) ||
+    correiosSemVinculo ||
+    (idTransportadoraBruto !== null && idTransportadoraNota !== canonizarTransportadora(idTransportadoraBruto));
 
   // Nome vindo da expedicao NAO serve quando o id foi traduzido: ele descreve o
   // cadastro antigo, e o payload manda nome e CNPJ juntos. Nome de um, documento
@@ -2311,8 +2324,24 @@ export async function preencherTransportadoraPelaExpedicao(args: {
   if (!expedicao) return { preencheu: false, motivo: "SEM_EXPEDICAO" };
 
   const idBruto = expedicao.id_transportadora_cliente ?? null;
-  const idCanonico = canonizarTransportadora(idBruto);
-  const traduzida = ehCadastroSubstituido(idBruto);
+  // AZUL (09/12/2026): o 808 com frete da Azul vira o 70362, como na criacao do
+  // rascunho. O card e o rotulo gravado em `frete_escolhido` ("Azul Cargo", "ECOMM").
+  type FreteDoPedido = { modalidade_frete?: string | null; frete_escolhido?: string | null };
+  let freteDoPedido: FreteDoPedido | null = null;
+  if (canonizarTransportadora(idBruto) === ID_SVT_AZUL_ANTIGO) {
+    const { data: propostaRow } = await client
+      .from("propostas")
+      .select("modalidade_frete, frete_escolhido")
+      .eq("id_int", args.idInt)
+      .maybeSingle();
+    freteDoPedido = (propostaRow as FreteDoPedido | null) ?? null;
+  }
+  const idCanonico = transportadoraDoFrete({
+    id: idBruto,
+    modalidade: freteDoPedido?.modalidade_frete ?? null,
+    card: freteDoPedido ? { transportadora: freteDoPedido.frete_escolhido ?? null } : null
+  });
+  const traduzida = ehCadastroSubstituido(idBruto) || (idBruto !== null && idCanonico !== canonizarTransportadora(idBruto));
 
   let nome = traduzida ? "" : String(expedicao.transportadora_nome ?? "").trim();
   if (!nome && idCanonico) {
