@@ -1898,6 +1898,10 @@ function CompleteForm({
       campo.focus({ preventScroll: true });
     }
   }, [foco]);
+  // Decisao da diretoria (09/12/2026, caso 58810): "Usa Preco Fixo", "Pode editar valor do frete"
+  // e a Tabela de Precos Fixos sao so do Super Administrador. O banco exige o mesmo
+  // (usuario_eh_super_administrador, migration 20261209a).
+  const canEditPrecoFixo = user?.isSuperAdmin === true;
   const canCreate = user?.isSuperAdmin || user?.isAdmin || hasPermissao(user, "cadastros.create");
   const canEdit = user?.isSuperAdmin || user?.isAdmin || hasPermissao(user, "cadastros.edit");
   const canEditFiscal = user?.isSuperAdmin || user?.isAdmin || hasPermissao(user, "cadastros.edit_fiscal");
@@ -2506,19 +2510,24 @@ function CompleteForm({
               "Receber WhatsApp" continuam fora da interface. Os valores seguem no
               estado (carregados do banco) e no payload — nenhum é zerado ao salvar. */}
           <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            <Toggle label="Usa Preço Fixo" checked={form.usaPrecoFixo} disabled={!canEditCredito} onChange={(value) => canEditCredito && onUpdate("usaPrecoFixo", value)} />
+            <Toggle label="Usa Preço Fixo" checked={form.usaPrecoFixo} disabled={!canEditPrecoFixo} onChange={(value) => canEditPrecoFixo && onUpdate("usaPrecoFixo", value)} />
             <Toggle label="Bonus" checked={form.bonusAtivo} disabled={!canEditCredito || form.usaPrecoFixo} onChange={(value) => canEditCredito && onUpdate("bonusAtivo", value)} />
             <Toggle label="Restricao" checked={form.restricao} disabled={!canEditCredito} onChange={(value) => canEditCredito && onUpdate("restricao", value)} />
             <Toggle label="Nota" checked={form.nota} disabled={!canEditCredito} onChange={(value) => canEditCredito && onUpdate("nota", value)} />
             {/* Frete subsidiado (27/10/2026): libera digitar o valor do frete, 0 incluido, em qualquer card do pedido. */}
-            <Toggle label="Pode editar valor do frete" checked={form.podeEditarFrete} disabled={!canEditCredito} onChange={(value) => canEditCredito && onUpdate("podeEditarFrete", value)} />
+            <Toggle label="Pode editar valor do frete" checked={form.podeEditarFrete} disabled={!canEditPrecoFixo} onChange={(value) => canEditPrecoFixo && onUpdate("podeEditarFrete", value)} />
           </div>
+          {!canEditPrecoFixo && (
+            <p className="mt-3 text-xs text-slate-500">
+              Usa Preço Fixo, Pode editar valor do frete e a Tabela de Preços Fixos: só o Super Administrador altera.
+            </p>
+          )}
         </FormSection>
       )}
 
       {/* PAINEL DE PREÇOS FIXOS */}
-      {form.usaPrecoFixo && canEditCredito && (
-        <PrecoFixoPanel idCliente={form.idCliente} usaPrecoFixo={form.usaPrecoFixo} />
+      {form.usaPrecoFixo && canViewCredito && (
+        <PrecoFixoPanel idCliente={form.idCliente} usaPrecoFixo={form.usaPrecoFixo} somenteLeitura={!canEditPrecoFixo} />
       )}
 
       <FormSection title="Observacoes" description="Informacoes internas importantes do cadastro. Limite visual de 500 caracteres.">

@@ -9,7 +9,14 @@
  * de quando o botao habilita. Sem rede e sem banco.
  */
 import {
+  avisosBaseRetirada,
+  decidirRastreioAwb,
   estadoBotaoAzul,
+  extrairAwb,
+  lerEtiquetaAzul,
+  TAXA_COLETA_AZUL,
+  TIPO_ENTREGA_AZUL,
+  volumesParaGravar,
   pesoInicialPorVolume,
   validarNaturezaProduto,
   validarVolumes
@@ -62,6 +69,64 @@ checar("com AWB mostra o numero", estadoBotaoAzul({ ...base, azulAwb: "123" }), 
 checar("emitindo desabilita", estadoBotaoAzul({ ...base, azulStatus: "EMITINDO" }).habilitado, false);
 checar("incerta desabilita", estadoBotaoAzul({ ...base, azulStatus: "INCERTA" }).habilitado, false);
 checar("outra transportadora nao mostra", estadoBotaoAzul({ ...base, transportadoraAzul: false }).visivel, false);
+
+// Leitura do numero da AWB na resposta (09/12/2026): formato ainda nao visto.
+checar("AWB em texto", extrairAwb(" 12345678 "), "12345678");
+checar("AWB numerica", extrairAwb(12345678), "12345678");
+checar("AWB em objeto com campo Awb", extrairAwb({ Awb: "AB-123456" }), "AB-123456");
+checar("objeto sem campo conhecido vira null (INCERTA)", extrairAwb({ Id: 9, Status: "OK" }), null);
+checar("lista vira null", extrairAwb(["123456"]), null);
+checar("texto com espaco vira null", extrairAwb("AWB emitida"), null);
+checar("vazio vira null", extrairAwb(""), null);
+
+// Regra da Ideal (09/12/2026): sem coleta e sem entrega.
+checar("entrega fixa em Aeroporto (retira na base)", TIPO_ENTREGA_AZUL, "Aeroporto");
+checar("taxa de coleta desligada", TAXA_COLETA_AZUL, false);
+
+// Medidas gravadas com a AWB.
+checar(
+  "medidas gravadas na ordem, em cm e kg",
+  volumesParaGravar([
+    { altura: 15, largura: 25, comprimento: 30, pesoKg: 4.855, quantidade: 1 },
+    { altura: 10, largura: 20, comprimento: 40, pesoKg: 2, quantidade: 3 }
+  ]),
+  [
+    { item: 1, comprimento_cm: 30, largura_cm: 25, altura_cm: 15, peso_kg: 4.855, quantidade: 1 },
+    { item: 2, comprimento_cm: 40, largura_cm: 20, altura_cm: 10, peso_kg: 2, quantidade: 3 }
+  ]
+);
+checar("volume sem comprimento recusado", recusa(validarVolumes([{ altura: 20, largura: 20, comprimento: 0, pesoKg: 1, quantidade: 1 }])), true);
+
+// AWB como rastreio: nunca apaga conhecimento digitado.
+checar("rastreio vazio grava a AWB", decidirRastreioAwb(null, "12345678"), "gravar");
+checar("rastreio em branco grava a AWB", decidirRastreioAwb("   ", "12345678"), "gravar");
+checar("rastreio igual a AWB nao regrava", decidirRastreioAwb(" 12345678", "12345678"), "igual");
+checar("conhecimento digitado e mantido", decidirRastreioAwb("CTE-998", "12345678"), "manter");
+
+// Etiqueta: PDF, ZPL, link ou desconhecido (formato so aparece em producao).
+const PDF64 = "JVBERi0xLjQKJcfsj6IK";
+const ZPL = "^XA^FO50,50^FDAWB 123^FS^XZ";
+const ZPL64 = Buffer.from(ZPL, "latin1").toString("base64");
+checar("PDF em base64 puro", lerEtiquetaAzul(PDF64), { formato: "pdf", base64: [PDF64] });
+checar("PDF com prefixo data:", lerEtiquetaAzul(`data:application/pdf;base64,${PDF64}`), { formato: "pdf", base64: [PDF64] });
+checar("PDF dentro de objeto", lerEtiquetaAzul({ Etiqueta: PDF64, Awb: "123" }), { formato: "pdf", base64: [PDF64] });
+checar("varios PDFs (um por volume)", lerEtiquetaAzul([PDF64, PDF64]), { formato: "pdf", base64: [PDF64, PDF64] });
+checar("ZPL em texto", lerEtiquetaAzul(ZPL), { formato: "zpl", texto: ZPL });
+checar("ZPL em base64", lerEtiquetaAzul(ZPL64), { formato: "zpl", texto: ZPL });
+checar("ZPL dentro de objeto", lerEtiquetaAzul({ Zpl: ZPL }), { formato: "zpl", texto: ZPL });
+checar("link https", lerEtiquetaAzul("https://exemplo.azul/etiqueta/1.pdf"), { formato: "url", url: "https://exemplo.azul/etiqueta/1.pdf" });
+checar("javascript: nao vira link", lerEtiquetaAzul("javascript:alert(1)").formato, "desconhecido");
+checar("objeto sem arquivo e desconhecido", lerEtiquetaAzul({ Status: "OK" }).formato, "desconhecido");
+checar("nulo e desconhecido", lerEtiquetaAzul(null).formato, "desconhecido");
+
+// Base de retirada.
+const rvd = { base: "RVD", nome: "RVD - RIO VERDE/GO", cidade: "Rio Verde", uf: "GO", elegivel: true };
+checar("base na cidade de destino: sem aviso", avisosBaseRetirada(rvd, { cidade: "RIO VERDE", uf: "go" }), []);
+checar("acento e caixa nao geram aviso", avisosBaseRetirada({ ...rvd, cidade: "São Paulo", uf: "SP" }, { cidade: "SAO PAULO", uf: "SP" }), []);
+checar("base em outra cidade avisa", avisosBaseRetirada(rvd, { cidade: "Jataí", uf: "GO" }).length, 1);
+checar("base nao elegivel avisa", avisosBaseRetirada({ ...rvd, elegivel: false }, { cidade: "Rio Verde", uf: "GO" }).length, 1);
+checar("base fora da tabela nao avisa", avisosBaseRetirada({ ...rvd, elegivel: null }, { cidade: "Rio Verde", uf: "GO" }), []);
+checar("sem base pede a sigla", avisosBaseRetirada(null, { cidade: "Rio Verde", uf: "GO" }).length, 1);
 
 console.log(falhas === 0 ? "\nTUDO OK" : `\n${falhas} FALHA(S)`);
 process.exitCode = falhas === 0 ? 0 : 1;

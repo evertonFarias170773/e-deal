@@ -61,6 +61,7 @@ import { TransportadorasModal } from "./components/TransportadorasModal";
 import { RastreioModal } from "./components/RastreioModal";
 import { CorrigirFreteModal } from "./components/CorrigirFreteModal";
 import { AzulAwbModal } from "./components/AzulAwbModal";
+import { abrirEtiquetaAzul } from "./services/azul.client";
 import { estadoBotaoAzul } from "./lib/azul-awb";
 import { DiferencaFinanceiraModal } from "@/features/orcamentos/components/DiferencaFinanceiraModal";
 import type { AcaoFinanceiraDiferenca } from "@/features/cobrancas/types";
@@ -480,6 +481,15 @@ export function ExpedicaoPage() {
     }
   }
 
+  async function handleEtiquetaAzul(idInt: number) {
+    const r = await abrirEtiquetaAzul(idInt);
+    if (!r.success) {
+      showToast({ type: "error", title: "Etiqueta Azul", description: r.errorMessage });
+    } else if (r.formato === "zpl") {
+      showToast({ type: "warning", title: "Etiqueta Azul em ZPL", description: r.aviso });
+    }
+  }
+
   function itemAzul(p: PedidoExpedicao): ActionMenuItem[] {
     const estado = estadoBotaoAzul({
       transportadoraAzul: /azul/i.test(`${p.transportadoraNome} ${p.freteServico}`),
@@ -491,7 +501,17 @@ export function ExpedicaoPage() {
       temExpedicao: Boolean(p.expedicao)
     });
     if (!estado.visivel) return [];
-    if (estado.awb) return [{ label: `AWB Azul ${estado.awb}`, disabled: true, onClick: () => {} }];
+    if (estado.awb) {
+      return [
+        { label: `AWB Azul ${estado.awb}`, disabled: true, onClick: () => {} },
+        {
+          label: "Etiqueta Azul",
+          disabled: !canOperar || p.expedicao?.azulStatus !== "EMITIDA",
+          title: canOperar ? undefined : "Sem permissão para operar a Expedição.",
+          onClick: () => void handleEtiquetaAzul(p.idInt)
+        }
+      ];
+    }
     return [
       {
         label: "Emitir AWB Azul",
@@ -1745,13 +1765,19 @@ export function ExpedicaoPage() {
           idInt={azulAwbId}
           clienteExibicao={todos.find((x) => x.idInt === azulAwbId)?.clienteExibicao ?? ""}
           onClose={() => setAzulAwbId(null)}
-          onDone={(awb, ambiente) => {
+          onDone={(awb, ambiente, rastreio) => {
             const id = azulAwbId;
             setAzulAwbId(null);
+            const notaRastreio =
+              rastreio?.decisao === "manter"
+                ? ` O conhecimento já gravado (${rastreio.atual}) foi mantido; a AWB não o substituiu.`
+                : rastreio?.decisao === "falhou"
+                  ? " A AWB não foi gravada como rastreio; digite-a em Editar dados de expedição."
+                  : " Gravada como rastreio do pedido.";
             showToast({
               type: "success",
               title: `AWB Azul emitida em #${id}`,
-              description: `AWB ${awb}${ambiente === "sandbox" ? " (teste — sandbox)" : ""}`
+              description: `AWB ${awb}${ambiente === "sandbox" ? " (teste — sandbox)" : ""}.${notaRastreio}`
             });
             void recarregar();
           }}

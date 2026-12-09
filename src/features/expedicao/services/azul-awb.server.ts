@@ -264,7 +264,8 @@ export async function carregarContextoAzul(supabase: SupabaseClient, idInt: numb
   });
 
   const destinatario: ParticipanteAzul = {
-    Tipo: "Destinatario",
+    // Com acento: "Destinatario" e recusado (HTTP 400, homologacao 09/12/2026).
+    Tipo: "Destinatário",
     CnpjCpf: documento,
     Nome: nomeDest,
     Estado: String(end.uf).trim().toUpperCase(),

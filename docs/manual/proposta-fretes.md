@@ -109,7 +109,7 @@ O valor digitado no motoboy interno fica mesmo depois de salvar e reabrir o orç
 
 ### Cliente com frete subsidiado ("Pode editar valor do frete")
 
-No cadastro do cliente, o Financeiro (quem tem a permissão de editar crédito) pode ligar o checkbox **Pode editar valor do frete**, ao lado de **Usa Preço Fixo**. Ele vem desligado.
+No cadastro do cliente, só o Super Administrador pode ligar ou desligar o checkbox **Pode editar valor do frete**, ao lado de **Usa Preço Fixo** (decisão da diretoria, 09/12/2026). Ele vem desligado. Para os demais, os dois checkboxes aparecem desabilitados, com o aviso "só o Super Administrador altera", e o banco também recusa a mudança.
 
 Com ele ligado, nos pedidos desse cliente o **Valor cobrado (R$)** fica editável em qualquer card calculado (SEDEX, VEPPO, São Miguel, Azul, motoboy), inclusive com **R$ 0,00**. A ajuda sob o campo diz "Cliente com frete editável". Para esse cliente o valor digitado é do pedido, não do card: ele fica ao salvar, reabrir e mudar item ou peso, e também com **Atualizar fretes**, troca de card, de serviço ou de transportadora, card que sai da cotação e troca de endereço. Nessas ações só o valor de referência da cotação se atualiza, e o valor digitado passa para o card que ficou escolhido. Frete manual escolhido conta como valor digitado e também passa para o card seguinte. Depois da liberação, o valor gravado é o que vai para a nota fiscal; ele só muda por ação explícita (valor negociado, **Corrigir frete** ou aplicar uma recotação na Expedição).
 

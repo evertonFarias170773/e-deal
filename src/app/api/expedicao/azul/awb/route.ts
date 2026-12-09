@@ -1,13 +1,17 @@
 import { NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { autenticarOperadorExpedicao } from "@/features/expedicao/services/azul-auth.server";
 import { carregarContextoAzul, type ParticipanteAzul } from "@/features/expedicao/services/azul-awb.server";
 import {
+  decidirRastreioAwb,
+  extrairAwb,
   SERVICOS_AZUL,
-  TIPOS_ENTREGA_AZUL,
+  TAXA_COLETA_AZUL,
+  TIPO_ENTREGA_AZUL,
   validarNaturezaProduto,
   validarVolumes,
+  volumesParaGravar,
   type ServicoAzul,
-  type TipoEntregaAzul,
   type VolumeAzul
 } from "@/features/expedicao/lib/azul-awb";
 import { chamarAzul, lerConfigAzul, localizarBaseDestino } from "@/lib/azul/edi";
@@ -41,6 +45,7 @@ export const maxDuration = 60;
 type CorpoEmissao = {
   id_int?: number;
   servico?: string;
+  /** Ignorado: a entrega e sempre "Aeroporto" (retira na base). */
   tipo_entrega?: string;
   natureza?: string;
   unidade_destino?: string;
@@ -64,11 +69,12 @@ export async function POST(request: Request) {
   if (!cfg.ok) return erro(cfg.mensagem, 503);
   const config = cfg.config;
 
-  // Corpo: nada de valor padrao — o operador informa servico, entrega, natureza e volumes.
+  // Corpo: nada de valor padrao — o operador informa servico, natureza e volumes (com medidas).
   const servico = SERVICOS_AZUL.find((s) => s === body.servico) as ServicoAzul | undefined;
   if (!servico) return erro("Escolha o serviço (EXPRESSO ou STANDARD).", 400);
-  const tipoEntrega = TIPOS_ENTREGA_AZUL.find((t) => t === body.tipo_entrega) as TipoEntregaAzul | undefined;
-  if (!tipoEntrega) return erro("Escolha o tipo de entrega (Domicílio ou Aeroporto).", 400);
+  // Sem coleta e sem entrega (regra da Ideal, 09/12/2026): sempre retira na base.
+  // `body.tipo_entrega` e ignorado de proposito.
+  const tipoEntrega = TIPO_ENTREGA_AZUL;
 
   const natureza = String(body.natureza ?? "").trim();
   const erroNatureza = validarNaturezaProduto(natureza);
@@ -107,7 +113,7 @@ export async function POST(request: Request) {
   if (!destinatario.Contato.Telefone) return erro("Informe o telefone do destinatário.", 422, { code: "SEM_TELEFONE" });
 
   let unidadeDestino = String(body.unidade_destino ?? "").trim().toUpperCase();
-  if (!unidadeDestino) unidadeDestino = (await localizarBaseDestino(config, ctx.cepDestino)) ?? "";
+  if (!unidadeDestino) unidadeDestino = (await localizarBaseDestino(config, ctx.cepDestino))?.base ?? "";
   if (!unidadeDestino) {
     return erro("Não localizei a base de destino da Azul para este CEP. Informe a sigla da base no modal.", 422, { code: "SEM_BASE" });
   }
@@ -131,6 +137,7 @@ export async function POST(request: Request) {
     FormaPagamento: "PX",
     ContaCorrente: config.contaCnpj,
     TipoEntrega: tipoEntrega,
+    TaxaColeta: TAXA_COLETA_AZUL,
     SiglaServico: servico,
     UnidadeOrigemSigla: config.unidadeOrigem,
     UnidadeDestinoSigla: unidadeDestino,
@@ -153,7 +160,9 @@ export async function POST(request: Request) {
       PesoRealUnitario: v.pesoKg,
       Quantidade: v.quantidade
     })),
-    ListaParticipantes: [ctx.emitente, destinatario, tomador]
+    ListaParticipantes: [ctx.emitente, destinatario, tomador],
+    // Numero do pedido: a etiqueta (ImpressaoEtiqueta) e o rastreio aceitam busca por ele.
+    NumeroPedido: String(idInt)
   };
 
   const liberarReserva = async () => {
@@ -186,7 +195,8 @@ export async function POST(request: Request) {
   }
 
   // 4b. Sem resposta: a Azul pode ter criado a AWB. NAO libera sozinho.
-  const awb = resposta.desfecho === "ok" ? String(resposta.value ?? "").trim() : "";
+  // Formato do Value ainda nao visto: so aceita um numero reconhecivel; o resto vira INCERTA.
+  const awb = resposta.desfecho === "ok" ? (extrairAwb(resposta.value) ?? "") : "";
   if (resposta.desfecho === "incerto" || !awb) {
     await marcarIncerta();
     console.warn(`[azul-awb] #${idInt}: emissao INCERTA (${config.ambiente}).`);
@@ -218,5 +228,52 @@ export async function POST(request: Request) {
   }
 
   console.info(`[azul-awb] #${idInt}: AWB emitida (${config.ambiente}).`);
-  return NextResponse.json({ success: true, awb, ambiente: config.ambiente });
+
+  // 5. Depois da AWB gravada, e sem desfazer nada se falhar: medidas e rastreio.
+  // Medidas em `azul_volumes` (migration 20261209b). Escrita separada de proposito:
+  // sem a coluna, a emissao continua valendo e so as medidas ficam sem registro.
+  const { error: erroGravarVolumes } = await supabase
+    .from("expedicoes")
+    .update({ azul_volumes: volumesParaGravar(volumes) })
+    .eq("id_int", idInt);
+  if (erroGravarVolumes) console.warn(`[azul-awb] #${idInt}: medidas dos volumes NAO gravadas (${erroGravarVolumes.code ?? "erro"}).`);
+
+  const rastreio = await gravarAwbComoRastreio(supabase, idInt, awb);
+
+  return NextResponse.json({ success: true, awb, ambiente: config.ambiente, rastreio, medidasGravadas: !erroGravarVolumes });
+}
+
+/**
+ * A AWB vira o rastreio da expedicao e da OS (as telas antigas leem a OS), mas so
+ * onde o campo esta vazio: conhecimento digitado pela Expedicao nao e apagado.
+ */
+async function gravarAwbComoRastreio(
+  supabase: SupabaseClient,
+  idInt: number,
+  awb: string
+): Promise<{ decisao: "gravar" | "igual" | "manter" | "falhou"; atual: string | null }> {
+  const { data: exp, error } = await supabase.from("expedicoes").select("codigo_rastreamento").eq("id_int", idInt).maybeSingle();
+  if (error || !exp) return { decisao: "falhou", atual: null };
+  const atual = (exp.codigo_rastreamento as string | null) ?? null;
+  const decisao = decidirRastreioAwb(atual, awb);
+  if (decisao !== "gravar") return { decisao, atual };
+
+  const { data: gravou, error: erroExp } = await supabase
+    .from("expedicoes")
+    .update({ codigo_rastreamento: awb })
+    .eq("id_int", idInt)
+    .or("codigo_rastreamento.is.null,codigo_rastreamento.eq.")
+    .select("id_int")
+    .maybeSingle();
+  if (erroExp || !gravou) {
+    console.warn(`[azul-awb] #${idInt}: AWB nao gravada como rastreio da expedicao.`);
+    return { decisao: "falhou", atual };
+  }
+  const { error: erroOs } = await supabase
+    .from("propostas_os")
+    .update({ codigo_rastreamento: awb })
+    .eq("id_int", idInt)
+    .or("codigo_rastreamento.is.null,codigo_rastreamento.eq.");
+  if (erroOs) console.warn(`[azul-awb] #${idInt}: falha ao espelhar a AWB na OS.`);
+  return { decisao: "gravar", atual };
 }

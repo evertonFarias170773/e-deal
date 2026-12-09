@@ -3,8 +3,12 @@
 /**
  * Emitir AWB da Azul Logistica — o modal.
  *
+ * SEM COLETA E SEM ENTREGA (regra da Ideal, 09/12/2026): a Ideal leva a carga a base
+ * de origem e o cliente retira na base da Azul do destino. Nao ha escolha de tipo de
+ * entrega; a janela mostra a base de retirada (sigla e cidade) para conferir.
+ *
  * O QUE O OPERADOR INFORMA (nada tem valor padrao fixo)
- *   - servico e tipo de entrega;
+ *   - servico;
  *   - natureza do produto (pre-preenchida com AZUL_PRODUTO_NATUREZA, editavel;
  *     "peças", "amostras" e "brindes" a Azul recusa — a tela barra antes);
  *   - um volume por linha: altura, largura, comprimento (cm) e peso (kg). O peso
@@ -12,8 +16,8 @@
  *     VAZIAS. Medidas iguais podem agrupar pela Quantidade;
  *   - IE do destinatario quando o cadastro nao tem (ou "Isento").
  *
- * O servidor refaz TODAS as conferencias. As dimensoes digitadas aqui vao para
- * a Azul e para mais lugar nenhum: nao sao gravadas no banco.
+ * O servidor refaz TODAS as conferencias. As medidas digitadas aqui vao para a Azul
+ * e, com a AWB emitida, ficam gravadas em `expedicoes.azul_volumes`.
  *
  * A emissao cria contrato e cobranca reais na Azul e nao tem desfazer por aqui.
  */
@@ -24,14 +28,12 @@ import { formatCurrency } from "@/lib/formatters/currency";
 import {
   SERVICOS_AZUL,
   SOMA_MINIMA_DIMENSOES_CM,
-  TIPOS_ENTREGA_AZUL,
   validarNaturezaProduto,
   validarVolumes,
   type ServicoAzul,
-  type TipoEntregaAzul,
   type VolumeAzul
 } from "../lib/azul-awb";
-import { emitirAwbAzul, prepararAwbAzul, type PreparoAzul } from "../services/azul.client";
+import { emitirAwbAzul, prepararAwbAzul, type PreparoAzul, type RastreioDaAwb } from "../services/azul.client";
 
 const inputClass =
   "w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100";
@@ -63,12 +65,11 @@ export function AzulAwbModal({
   idInt: number;
   clienteExibicao: string;
   onClose: () => void;
-  onDone: (awb: string, ambiente: "sandbox" | "producao") => void;
+  onDone: (awb: string, ambiente: "sandbox" | "producao", rastreio: RastreioDaAwb | undefined) => void;
 }) {
   const [preparo, setPreparo] = useState<PreparoAzul | null>(null);
   const [erroPreparo, setErroPreparo] = useState<string | null>(null);
   const [servico, setServico] = useState<ServicoAzul | "">("");
-  const [tipoEntrega, setTipoEntrega] = useState<TipoEntregaAzul | "">("");
   const [natureza, setNatureza] = useState("");
   const [unidadeDestino, setUnidadeDestino] = useState("");
   const [linhas, setLinhas] = useState<LinhaVolume[]>([]);
@@ -89,7 +90,7 @@ export function AzulAwbModal({
       }
       setPreparo(r);
       setNatureza(r.naturezaPadrao);
-      setUnidadeDestino(r.baseDestino ?? "");
+      setUnidadeDestino(r.baseDestino?.base ?? "");
       setLinhas(linhasIniciais(r));
       setIe(r.destinatario.ie);
       setEmail(r.destinatario.email);
@@ -114,7 +115,6 @@ export function AzulAwbModal({
 
   const motivoBloqueio =
     (!servico && "Escolha o serviço.") ||
-    (!tipoEntrega && "Escolha o tipo de entrega.") ||
     validarNaturezaProduto(natureza) ||
     validarVolumes(volumes) ||
     (!unidadeDestino.trim() && "Informe a sigla da base de destino da Azul.") ||
@@ -129,20 +129,19 @@ export function AzulAwbModal({
   }
 
   async function emitir() {
-    if (motivoBloqueio || !servico || !tipoEntrega || emitindo) return;
+    if (motivoBloqueio || !servico || emitindo) return;
     setEmitindo(true);
     setErro(null);
     const r = await emitirAwbAzul({
       idInt,
       servico,
-      tipoEntrega,
       natureza: natureza.trim(),
       unidadeDestino: unidadeDestino.trim(),
       volumes,
       destinatario: { ie: ie.trim(), isento, email: email.trim(), telefone: telefone.trim() }
     });
     setEmitindo(false);
-    if (r.success) onDone(r.awb, r.ambiente);
+    if (r.success) onDone(r.awb, r.ambiente, r.rastreio);
     else setErro(r.errorMessage);
   }
 
@@ -201,7 +200,33 @@ export function AzulAwbModal({
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-2xl border border-sky-200 bg-sky-50/60 p-3 text-xs text-slate-700 dark:border-sky-900 dark:bg-sky-950/30 dark:text-slate-200">
+                <p className={labelClass}>Retirada na Azul</p>
+                <p>Sem coleta e sem entrega: a Ideal leva a carga à base de origem e o cliente retira na base da Azul do destino.</p>
+                {preparo.baseDestino ? (
+                  <p className="mt-2 text-sm text-slate-900 dark:text-slate-100">
+                    O cliente retira em <strong>{preparo.baseDestino.base}</strong>
+                    {preparo.baseDestino.cidade ? ` · ${preparo.baseDestino.cidade}/${preparo.baseDestino.uf}` : ""}
+                  </p>
+                ) : (
+                  <div className="mt-2 max-w-[12rem]">
+                    <label className={labelClass}>Sigla da base de retirada</label>
+                    <input
+                      className={inputClass}
+                      value={unidadeDestino}
+                      onChange={(e) => setUnidadeDestino(e.target.value.toUpperCase())}
+                      placeholder="Sigla"
+                    />
+                  </div>
+                )}
+                {preparo.avisosBase.map((aviso) => (
+                  <p key={aviso} className="mt-2 flex items-start gap-1.5 text-amber-800 dark:text-amber-300">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {aviso}
+                  </p>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className={labelClass}>Serviço</label>
                   <select className={inputClass} value={servico} onChange={(e) => setServico(e.target.value as ServicoAzul | "")}>
@@ -213,43 +238,11 @@ export function AzulAwbModal({
                     ))}
                   </select>
                 </div>
-                <div>
-                  <label className={labelClass}>Tipo de entrega</label>
-                  <select
-                    className={inputClass}
-                    value={tipoEntrega}
-                    onChange={(e) => setTipoEntrega(e.target.value as TipoEntregaAzul | "")}
-                  >
-                    <option value="">Escolha...</option>
-                    {TIPOS_ENTREGA_AZUL.map((t) => (
-                      <option key={t} value={t}>
-                        {t === "Domicilio" ? "Domicílio" : "Aeroporto"}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
                 <div className="col-span-2">
                   <label className={labelClass}>Natureza do produto</label>
                   <input className={inputClass} value={natureza} onChange={(e) => setNatureza(e.target.value)} maxLength={100} />
                 </div>
-                <div>
-                  <label className={labelClass}>Base de destino</label>
-                  <input
-                    className={inputClass}
-                    value={unidadeDestino}
-                    onChange={(e) => setUnidadeDestino(e.target.value.toUpperCase())}
-                    placeholder={preparo.baseDestino ? undefined : "Sigla"}
-                  />
-                </div>
               </div>
-              {!preparo.baseDestino && (
-                <p className="-mt-2 text-xs text-amber-700 dark:text-amber-300">
-                  A Azul não localizou a base de destino para este CEP. Informe a sigla da base.
-                </p>
-              )}
 
               <div>
                 <p className={labelClass}>Volumes (cm e kg)</p>
@@ -261,9 +254,9 @@ export function AzulAwbModal({
                       <div key={i} className="grid grid-cols-[repeat(5,minmax(0,1fr))_auto] items-end gap-2">
                         {(
                           [
-                            ["altura", "Altura"],
-                            ["largura", "Largura"],
-                            ["comprimento", "Compr."],
+                            ["comprimento", "Compr. cm"],
+                            ["largura", "Largura cm"],
+                            ["altura", "Altura cm"],
                             ["peso", "Peso kg"],
                             ["quantidade", "Qtd"]
                           ] as const
@@ -305,8 +298,9 @@ export function AzulAwbModal({
                   <Plus className="h-3.5 w-3.5" /> Adicionar volume
                 </button>
                 <p className="mt-1 text-xs text-slate-500">
-                  Pedido com {preparo.qtdVolumes} volume(s). O peso abre com o peso da expedição dividido pelos volumes; confira e ajuste.
-                  Medidas iguais podem ser agrupadas na coluna Qtd.
+                  Pedido com {preparo.qtdVolumes} volume(s). Comprimento, largura e altura são obrigatórios em todo volume e ficam gravados
+                  no pedido com a AWB. O peso abre com o peso da expedição dividido pelos volumes; confira e ajuste. Medidas iguais podem ser
+                  agrupadas na coluna Qtd.
                 </p>
               </div>
 

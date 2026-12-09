@@ -13,9 +13,11 @@ import {
 type PrecoFixoPanelProps = {
   idCliente: number | string;
   usaPrecoFixo: boolean;
+  /** Sem Super Administrador (09/12/2026): a tabela aparece, sem incluir nem remover. */
+  somenteLeitura?: boolean;
 };
 
-export function PrecoFixoPanel({ idCliente, usaPrecoFixo }: PrecoFixoPanelProps) {
+export function PrecoFixoPanel({ idCliente, usaPrecoFixo, somenteLeitura = false }: PrecoFixoPanelProps) {
   const [produtos, setProdutos] = useState<Produto[]>([]);
   const [precosFixos, setPrecosFixos] = useState<ClientePrecoFixoRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -28,7 +30,7 @@ export function PrecoFixoPanel({ idCliente, usaPrecoFixo }: PrecoFixoPanelProps)
   const isNewClient = isNaN(idNum) || idNum <= 0;
 
   useEffect(() => {
-    if (!usaPrecoFixo) return;
+    if (!usaPrecoFixo || somenteLeitura) return;
 
     let mounted = true;
     const loadCatalog = async () => {
@@ -47,7 +49,7 @@ export function PrecoFixoPanel({ idCliente, usaPrecoFixo }: PrecoFixoPanelProps)
     return () => {
       mounted = false;
     };
-  }, [usaPrecoFixo]);
+  }, [usaPrecoFixo, somenteLeitura]);
 
   useEffect(() => {
     if (!usaPrecoFixo || isNewClient) return;
@@ -74,6 +76,7 @@ export function PrecoFixoPanel({ idCliente, usaPrecoFixo }: PrecoFixoPanelProps)
   if (!usaPrecoFixo) return null;
 
   if (isNewClient) {
+    if (somenteLeitura) return null;
     return (
       <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4">
         <div className="flex items-center gap-2 text-amber-800">
@@ -124,7 +127,12 @@ export function PrecoFixoPanel({ idCliente, usaPrecoFixo }: PrecoFixoPanelProps)
   return (
     <div className="mt-6 rounded-lg border border-gray-200 bg-white p-5 shadow-sm">
       <h3 className="text-lg font-semibold text-gray-800 mb-4">Tabela de Preços Fixos</h3>
-      
+
+      {somenteLeitura && (
+        <p className="mb-4 text-sm text-gray-500">Somente leitura: só o Super Administrador inclui ou remove preço fixo.</p>
+      )}
+
+      {!somenteLeitura && (
       <div className="flex flex-col sm:flex-row gap-3 mb-6 items-end">
         <div className="flex-1">
           <label className="block text-sm font-medium text-gray-700 mb-1">Produto</label>
@@ -166,6 +174,7 @@ export function PrecoFixoPanel({ idCliente, usaPrecoFixo }: PrecoFixoPanelProps)
           <span>Adicionar</span>
         </button>
       </div>
+      )}
 
       <div className="overflow-hidden rounded-md border border-gray-200">
         <table className="min-w-full divide-y divide-gray-200 text-sm">
@@ -173,13 +182,13 @@ export function PrecoFixoPanel({ idCliente, usaPrecoFixo }: PrecoFixoPanelProps)
             <tr>
               <th className="px-4 py-3 text-left font-medium text-gray-500">Produto</th>
               <th className="px-4 py-3 text-right font-medium text-gray-500">Preço Fixo</th>
-              <th className="px-4 py-3 text-right font-medium text-gray-500">Ação</th>
+              {!somenteLeitura && <th className="px-4 py-3 text-right font-medium text-gray-500">Ação</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-200 bg-white">
             {precosFixos.length === 0 ? (
               <tr>
-                <td colSpan={3} className="px-4 py-8 text-center text-gray-500">
+                <td colSpan={somenteLeitura ? 2 : 3} className="px-4 py-8 text-center text-gray-500">
                   {loading ? "Carregando..." : "Nenhum preço fixo cadastrado para este cliente."}
                 </td>
               </tr>
@@ -192,6 +201,7 @@ export function PrecoFixoPanel({ idCliente, usaPrecoFixo }: PrecoFixoPanelProps)
                   <td className="px-4 py-3 text-right font-medium text-indigo-700">
                     {formatCurrency(pf.preco_fixo)}
                   </td>
+                  {!somenteLeitura && (
                   <td className="px-4 py-3 text-right">
                     <button
                       type="button"
@@ -202,6 +212,7 @@ export function PrecoFixoPanel({ idCliente, usaPrecoFixo }: PrecoFixoPanelProps)
                       <Trash2 className="h-4 w-4 inline-block" />
                     </button>
                   </td>
+                  )}
                 </tr>
               ))
             )}

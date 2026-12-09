@@ -206,11 +206,23 @@ export async function chamarAzul(
   return { desfecho: "erro", texto: "A Azul recusou o token de acesso.", http: 401 };
 }
 
-/** Base de destino por CEP (`Unidades/LocalizarUnidades`, Pais vazio como na doc); nulo se nao localizar. */
-export async function localizarBaseDestino(config: ConfigAzul, cep: string): Promise<string | null> {
-  const r = await chamarAzul(config, "/api/Unidades/LocalizarUnidades", { Pais: "", Cep: cep.replace(/\D/g, "") }, TIMEOUT_LEITURA_MS);
+/**
+ * Base de destino por CEP (`Unidades/LocalizarUnidades`); nulo se nao localizar.
+ * Pais "BR" e obrigatorio: com Pais vazio a Azul devolve 401 (provado em 09/12/2026,
+ * CEP 75906390 -> RVD).
+ */
+export type UnidadeAzulLocalizada = { base: string; nome: string; cidade: string; uf: string };
+
+export async function localizarBaseDestino(config: ConfigAzul, cep: string): Promise<UnidadeAzulLocalizada | null> {
+  const r = await chamarAzul(config, "/api/Unidades/LocalizarUnidades", { Pais: "BR", Cep: cep.replace(/\D/g, "") }, TIMEOUT_LEITURA_MS);
   if (r.desfecho !== "ok" || !Array.isArray(r.value)) return null;
-  const primeira = r.value.find((u): u is { Base?: unknown } => typeof u === "object" && u !== null);
-  const base = String(primeira?.Base ?? "").trim();
-  return base || null;
+  const primeira = r.value.find((u): u is Record<string, unknown> => typeof u === "object" && u !== null);
+  const base = String(primeira?.Base ?? "").trim().toUpperCase();
+  if (!base) return null;
+  return {
+    base,
+    nome: String(primeira?.Nome ?? "").trim(),
+    cidade: String(primeira?.Cidade ?? "").trim(),
+    uf: String(primeira?.Estado ?? "").trim().toUpperCase()
+  };
 }

@@ -8,6 +8,34 @@
  * idempotencia. Por isso nada aqui "completa" valor que o operador nao digitou.
  */
 
+/**
+ * Numero da AWB no `Value` da resposta de `EmissaoAWB/Enviar`.
+ *
+ * O Swagger da Azul declara `Value` como objeto e nenhuma emissao deu certo ainda
+ * (09/12/2026), entao o formato nao foi visto. Aceita texto ou numero, ou um objeto
+ * com campo de nome conhecido. Qualquer outra coisa devolve null e a rota marca a
+ * emissao como INCERTA, em vez de gravar "[object Object]" como AWB.
+ */
+export function extrairAwb(value: unknown): string | null {
+  const limpar = (v: unknown): string | null => {
+    if (typeof v === "number" && Number.isFinite(v)) return String(v);
+    if (typeof v !== "string") return null;
+    const t = v.trim();
+    return /^[A-Za-z0-9.\-/]{4,40}$/.test(t) ? t : null;
+  };
+  const direto = limpar(value);
+  if (direto) return direto;
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    for (const [chave, v] of Object.entries(value as Record<string, unknown>)) {
+      if (/^(awb|numeroawb|numero_awb|awbnumero|nrawb|minuta|numerominuta)$/i.test(chave)) {
+        const achado = limpar(v);
+        if (achado) return achado;
+      }
+    }
+  }
+  return null;
+}
+
 /** Soma minima (cm) de altura + largura + comprimento por volume, exigida pela Azul. */
 export const SOMA_MINIMA_DIMENSOES_CM = 45;
 
@@ -18,7 +46,15 @@ export type ServicoAzul = "EXPRESSO" | "STANDARD";
 export type TipoEntregaAzul = "Domicilio" | "Aeroporto";
 
 export const SERVICOS_AZUL: readonly ServicoAzul[] = ["EXPRESSO", "STANDARD"];
-export const TIPOS_ENTREGA_AZUL: readonly TipoEntregaAzul[] = ["Domicilio", "Aeroporto"];
+
+/**
+ * Regra da Ideal (Everton, 09/12/2026): toda AWB e SEM coleta e SEM entrega. A Ideal
+ * leva a carga a base de origem e o cliente retira na base da Azul da cidade de
+ * destino. Na API isso e TipoEntrega "Aeroporto" e TaxaColeta false. Nao ha escolha
+ * na tela; a rota ignora qualquer outro valor vindo do corpo.
+ */
+export const TIPO_ENTREGA_AZUL: TipoEntregaAzul = "Aeroporto";
+export const TAXA_COLETA_AZUL = false;
 
 /** Uma linha do modal: volumes de medidas e peso iguais agrupam por `quantidade`. */
 export type VolumeAzul = {
@@ -71,6 +107,136 @@ export function validarVolumes(volumes: readonly VolumeAzul[]): string | null {
 }
 
 /** Peso inicial por volume do modal: `peso_kg / qtd_volumes`, so um ponto de partida editavel. */
+/**
+ * Medidas como ficam gravadas em `expedicoes.azul_volumes` (migration 20261209b):
+ * uma entrada por linha da janela, cm e kg, na ordem enviada a Azul.
+ */
+export type VolumeAzulGravado = {
+  item: number;
+  comprimento_cm: number;
+  largura_cm: number;
+  altura_cm: number;
+  peso_kg: number;
+  quantidade: number;
+};
+
+export function volumesParaGravar(volumes: readonly VolumeAzul[]): VolumeAzulGravado[] {
+  return volumes.map((v, i) => ({
+    item: i + 1,
+    comprimento_cm: v.comprimento,
+    largura_cm: v.largura,
+    altura_cm: v.altura,
+    peso_kg: v.pesoKg,
+    quantidade: v.quantidade
+  }));
+}
+
+/**
+ * A AWB vira o rastreio da expedicao (`codigo_rastreamento`, que para transportadora
+ * e o "Conhecimento"). So grava quando o campo esta vazio: em 09/12/2026, 32 de 51
+ * pedidos Azul CIF ja tinham um conhecimento digitado a mao, e a emissao nao apaga
+ * o que a Expedicao escreveu.
+ */
+export type DecisaoRastreioAwb = "gravar" | "igual" | "manter";
+
+export function decidirRastreioAwb(atual: string | null | undefined, awb: string): DecisaoRastreioAwb {
+  const a = String(atual ?? "").trim();
+  if (!a) return "gravar";
+  return a.toUpperCase() === awb.trim().toUpperCase() ? "igual" : "manter";
+}
+
+/**
+ * Arquivo da etiqueta no `Value` de `ImpressaoEtiqueta/EmitirEtiqueta`.
+ *
+ * O formato so aparece na primeira emissao de producao (o Swagger nao diz). Aceita:
+ * PDF em base64 (com ou sem prefixo data:), ZPL em texto ou em base64, um link, ou
+ * um objeto/lista com um desses dentro. Varios PDFs (um por volume) voltam todos.
+ */
+export type EtiquetaAzul =
+  | { formato: "pdf"; base64: string[] }
+  | { formato: "zpl"; texto: string }
+  | { formato: "url"; url: string }
+  | { formato: "desconhecido"; amostra: string };
+
+const CAMPOS_ETIQUETA = /^(etiqueta|etiquetas|arquivo|arquivos|base64|pdf|zpl|conteudo|label|labels|file|documento|value)$/i;
+
+function decodificarBase64(texto: string): string {
+  try {
+    return typeof atob === "function" ? atob(texto) : Buffer.from(texto, "base64").toString("latin1");
+  } catch {
+    return "";
+  }
+}
+
+function etiquetaDeTexto(bruto: string): EtiquetaAzul | null {
+  const t = bruto.trim();
+  if (!t) return null;
+  const semPrefixo = t.replace(/^data:[^;,]+;base64,/i, "").replace(/\s+/g, "");
+  if (/^https?:\/\//i.test(t)) return { formato: "url", url: t };
+  if (/^\^XA/i.test(t) || /\^XA[\s\S]*\^XZ/i.test(t)) return { formato: "zpl", texto: t };
+  if (semPrefixo.startsWith("JVBER")) return { formato: "pdf", base64: [semPrefixo] };
+  if (/^[A-Za-z0-9+/]+=*$/.test(semPrefixo) && semPrefixo.length >= 8) {
+    const decodificado = decodificarBase64(semPrefixo);
+    if (/^\s*\^XA/i.test(decodificado)) return { formato: "zpl", texto: decodificado };
+  }
+  return null;
+}
+
+export function lerEtiquetaAzul(value: unknown, profundidade = 0): EtiquetaAzul {
+  const desconhecido = (): EtiquetaAzul => {
+    let amostra = "";
+    try {
+      amostra = typeof value === "string" ? value.slice(0, 40) : JSON.stringify(value)?.slice(0, 80) ?? "";
+    } catch {
+      amostra = "";
+    }
+    return { formato: "desconhecido", amostra };
+  };
+  if (typeof value === "string") return etiquetaDeTexto(value) ?? desconhecido();
+  if (profundidade > 2 || value === null || typeof value !== "object") return desconhecido();
+
+  const candidatos: unknown[] = Array.isArray(value)
+    ? value
+    : Object.entries(value as Record<string, unknown>)
+        .filter(([chave]) => CAMPOS_ETIQUETA.test(chave))
+        .map(([, v]) => v);
+  const lidos = candidatos.map((c) => lerEtiquetaAzul(c, profundidade + 1)).filter((e) => e.formato !== "desconhecido");
+  if (lidos.length === 0) return desconhecido();
+  const pdfs = lidos.filter((e): e is Extract<EtiquetaAzul, { formato: "pdf" }> => e.formato === "pdf");
+  if (pdfs.length === lidos.length) return { formato: "pdf", base64: pdfs.flatMap((p) => p.base64) };
+  const zpls = lidos.filter((e): e is Extract<EtiquetaAzul, { formato: "zpl" }> => e.formato === "zpl");
+  if (zpls.length === lidos.length) return { formato: "zpl", texto: zpls.map((z) => z.texto).join("\n") };
+  return lidos[0];
+}
+
+/**
+ * Base onde o cliente retira, para a Expedicao conferir antes de emitir. Avisa quando
+ * a base localizada pelo CEP fica em outra cidade ou nao e base de retirada
+ * (`azul_unidades.elegivel`). `elegivel` null = a tabela nao tem a base (nao avisa).
+ */
+export type BaseRetiradaAzul = { base: string; nome: string; cidade: string; uf: string; elegivel: boolean | null };
+
+const chaveCidade = (cidade: string, uf: string) =>
+  `${uf}|${cidade}`
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9|]/g, "");
+
+export function avisosBaseRetirada(base: BaseRetiradaAzul | null, destino: { cidade: string; uf: string }): string[] {
+  if (!base) return ["A Azul não localizou a base de destino para este CEP. Informe a sigla da base onde o cliente vai retirar."];
+  const avisos: string[] = [];
+  if (base.cidade && base.uf && chaveCidade(base.cidade, base.uf) !== chaveCidade(destino.cidade, destino.uf)) {
+    avisos.push(
+      `A base ${base.base} fica em ${base.cidade}/${base.uf}, não em ${destino.cidade}/${destino.uf}. O cliente vai retirar em outra cidade: confirme com ele antes de emitir.`
+    );
+  }
+  if (base.elegivel === false) {
+    avisos.push(`A base ${base.base} não está marcada como ponto de retirada da Azul. Confirme com a Azul antes de emitir.`);
+  }
+  return avisos;
+}
+
 export function pesoInicialPorVolume(pesoKg: number | null, qtdVolumes: number | null): number | null {
   if (!pesoKg || pesoKg <= 0) return null;
   const qtd = qtdVolumes && qtdVolumes > 0 ? qtdVolumes : 1;

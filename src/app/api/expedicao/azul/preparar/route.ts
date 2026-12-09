@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { autenticarOperadorExpedicao } from "@/features/expedicao/services/azul-auth.server";
 import { carregarContextoAzul } from "@/features/expedicao/services/azul-awb.server";
+import { avisosBaseRetirada, type BaseRetiradaAzul } from "@/features/expedicao/lib/azul-awb";
 import { lerConfigAzul, localizarBaseDestino, naturezaProdutoPadrao } from "@/lib/azul/edi";
 
 export const runtime = "nodejs";
@@ -32,8 +33,20 @@ export async function POST(request: Request) {
   if (!r.ok) return NextResponse.json({ success: false, code: r.code, message: r.message }, { status: r.status });
   const { ctx } = r;
 
-  const baseDestino = await localizarBaseDestino(cfg.config, ctx.cepDestino);
   const d = ctx.destinatario;
+  // Base onde o cliente retira (regra da Ideal: sem entrega). `elegivel` vem da
+  // tabela de unidades; base fora da tabela fica null e nao gera aviso.
+  const localizada = await localizarBaseDestino(cfg.config, ctx.cepDestino);
+  let baseDestino: BaseRetiradaAzul | null = null;
+  if (localizada) {
+    const { data: unidade } = await auth.ator.supabase
+      .from("azul_unidades")
+      .select("elegivel")
+      .eq("base", localizada.base)
+      .maybeSingle();
+    baseDestino = { ...localizada, elegivel: typeof unidade?.elegivel === "boolean" ? unidade.elegivel : null };
+  }
+  const avisosBase = avisosBaseRetirada(baseDestino, { cidade: d.Endereco.Cidade, uf: d.Estado });
 
   return NextResponse.json({
     success: true,
@@ -57,6 +70,7 @@ export async function POST(request: Request) {
     qtdVolumes: ctx.qtdVolumes,
     pesoPorVolumeKg: ctx.pesoPorVolumeKg,
     naturezaPadrao: naturezaProdutoPadrao(),
-    baseDestino
+    baseDestino,
+    avisosBase
   });
 }

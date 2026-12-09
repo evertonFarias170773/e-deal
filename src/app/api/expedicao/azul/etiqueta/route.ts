@@ -1,0 +1,64 @@
+import { NextResponse } from "next/server";
+import { autenticarOperadorExpedicao } from "@/features/expedicao/services/azul-auth.server";
+import { lerEtiquetaAzul } from "@/features/expedicao/lib/azul-awb";
+import { chamarAzul, lerConfigAzul } from "@/lib/azul/edi";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+// Autenticacao (ate 10 s) + EmitirEtiqueta (ate 30 s).
+export const maxDuration = 60;
+
+/**
+ * Etiqueta da Azul de uma AWB ja emitida (`ImpressaoEtiqueta/EmitirEtiqueta`).
+ *
+ * So le: nao cria AWB, nao grava nada no banco. Exige a AWB gravada no pedido
+ * (`expedicoes.azul_awb` com status EMITIDA) e a permissao de despachar.
+ *
+ * O formato da etiqueta so aparece na primeira emissao de producao (o Swagger nao
+ * diz). A rota identifica PDF, ZPL ou link e devolve JSON; a tela abre o PDF e,
+ * se vier ZPL, avisa em vez de quebrar. Nunca loga o conteudo nem o token.
+ */
+export async function POST(request: Request) {
+  const body = (await request.json().catch(() => null)) as { id_int?: number } | null;
+  const idInt = Number(body?.id_int);
+  if (!Number.isInteger(idInt) || idInt <= 0) {
+    return NextResponse.json({ success: false, message: "id_int inválido." }, { status: 400 });
+  }
+
+  const auth = await autenticarOperadorExpedicao(request);
+  if ("resposta" in auth) return auth.resposta;
+
+  const cfg = lerConfigAzul();
+  if (!cfg.ok) return NextResponse.json({ success: false, message: cfg.mensagem }, { status: 503 });
+
+  const { data: exp, error } = await auth.ator.supabase
+    .from("expedicoes")
+    .select("azul_awb, azul_status")
+    .eq("id_int", idInt)
+    .maybeSingle();
+  if (error) return NextResponse.json({ success: false, message: "Não consegui ler a AWB do pedido." }, { status: 500 });
+  const awb = String(exp?.azul_awb ?? "").trim();
+  if (!awb || exp?.azul_status !== "EMITIDA") {
+    return NextResponse.json({ success: false, message: "Este pedido não tem AWB da Azul emitida." }, { status: 409 });
+  }
+
+  const r = await chamarAzul(cfg.config, "/api/ImpressaoEtiqueta/EmitirEtiqueta", { Awb: awb });
+  if (r.desfecho !== "ok") {
+    console.warn(`[azul-etiqueta] #${idInt}: etiqueta nao obtida (${r.desfecho}).`);
+    return NextResponse.json({ success: false, message: r.texto }, { status: 502 });
+  }
+
+  const etiqueta = lerEtiquetaAzul(r.value);
+  console.info(`[azul-etiqueta] #${idInt}: formato ${etiqueta.formato}.`);
+  if (etiqueta.formato === "desconhecido") {
+    return NextResponse.json(
+      {
+        success: false,
+        code: "FORMATO_DESCONHECIDO",
+        message: `A Azul devolveu a etiqueta da AWB ${awb} num formato que o Vibe não reconhece. Baixe pelo portal da Azul e avise o suporte.`
+      },
+      { status: 502 }
+    );
+  }
+  return NextResponse.json({ success: true, awb, etiqueta });
+}
