@@ -621,6 +621,12 @@ export function PropostaCobrancaPanel({
   const empresa = EMPRESAS_RECEBEDORAS_FIXAS.find((e) => e.id === idEmpresaReal) || EMPRESAS_RECEBEDORAS_FIXAS[0];
   const [realCreditAnalysis, setRealCreditAnalysis] = useState<CreditAnalysisResult | null>(null);
   const [isLoadingCredit, setIsLoadingCredit] = useState(false);
+  /**
+   * A consulta de crédito falhou (09/12/2026, caso Zaffari 17610). Sem isto, a
+   * tela caía na conta de mock (utilizado = limite − clientes.credito, que é 0)
+   * e mostrava o limite inteiro como utilizado.
+   */
+  const [creditoFalhou, setCreditoFalhou] = useState(false);
   const [nowTime, setNowTime] = useState<number>(0);
   const [showPendingAlert, setShowPendingAlert] = useState(false);
   // Lembrete de débito ao gerar cobrança — não bloqueia, apenas pergunta antes de prosseguir.
@@ -799,18 +805,23 @@ export function PropostaCobrancaPanel({
   }, [pagador?.idModeloCobranca, modelosCobranca]);
 
   // Reset credit analysis state during render when criteria changes
-  if ((!isFaturado || source !== "supabase" || !proposta.cliente.idCliente) && realCreditAnalysis !== null) {
+  // A consulta de crédito NÃO depende de `source` (estado de carga da lista de
+  // cobranças): enquanto a lista carregava, `source` valia "mock" e o quadro
+  // mostrava números de mock (09/12/2026). Basta haver banco configurado.
+  const creditoDoBanco = Boolean(getSupabaseClient());
+  if ((!isFaturado || !creditoDoBanco || !proposta.cliente.idCliente) && realCreditAnalysis !== null) {
     setRealCreditAnalysis(null);
   }
 
   useEffect(() => {
-    if (!isFaturado || source !== "supabase" || !proposta.cliente.idCliente) {
+    if (!isFaturado || !getSupabaseClient() || !proposta.cliente.idCliente) {
       return;
     }
 
     let active = true;
     async function fetchCredit() {
       setIsLoadingCredit(true);
+      setCreditoFalhou(false);
       try {
         const client = getSupabaseClient();
         if (!client) return;
@@ -821,9 +832,14 @@ export function PropostaCobrancaPanel({
 
         if (active && !error && data && data.length > 0) {
           setRealCreditAnalysis(data[0] as CreditAnalysisResult);
+          setCreditoFalhou(false);
+        } else if (active) {
+          if (error) console.error("Erro ao buscar análise de crédito real:", error.message);
+          setCreditoFalhou(true);
         }
       } catch (err) {
         console.error("Erro ao buscar análise de crédito real:", err);
+        if (active) setCreditoFalhou(true);
       } finally {
         if (active) {
           setIsLoadingCredit(false);
@@ -835,7 +851,7 @@ export function PropostaCobrancaPanel({
     return () => {
       active = false;
     };
-  }, [isFaturado, proposta.cliente.idCliente, source]);
+  }, [isFaturado, proposta.cliente.idCliente]);
 
   // Mesma correção do bloco de opções: a disponibilidade segue o id da empresa,
   // nunca o estado de carregamento (`source`). Ver isFormaPagamentoDisponivel.
@@ -870,7 +886,7 @@ export function PropostaCobrancaPanel({
   }, [cobrancas]);
 
   const analiseCredito = useMemo(() => {
-    if (source === "supabase" && realCreditAnalysis) {
+    if (realCreditAnalysis) {
       const limite = realCreditAnalysis.limite_credito;
       const disponivel = realCreditAnalysis.limite_disponivel;
       const utilizado = realCreditAnalysis.utilizado;
@@ -2109,11 +2125,17 @@ export function PropostaCobrancaPanel({
                   />
                 ) : null}
 
-                {isLoadingCredit ? (
+                {isLoadingCredit || (creditoDoBanco && !realCreditAnalysis) ? (
+                  creditoFalhou && !isLoadingCredit ? (
+                    <div className="mt-4 p-4 text-center rounded-2xl bg-amber-50 border border-amber-200 text-sm text-amber-800 font-semibold">
+                      Não foi possível consultar o crédito do cliente. Feche e abra a janela de novo; se continuar, o faturamento segue para a análise do financeiro.
+                    </div>
+                  ) : (
                   <div className="mt-4 p-4 text-center rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-center gap-2">
                     <div className="h-4 w-4 animate-spin rounded-full border-2 border-slate-400 border-t-transparent" />
                     <span className="text-sm text-slate-600 font-semibold">Consultando análise de crédito real...</span>
                   </div>
+                  )
                 ) : (
                   <div className="mt-4 space-y-4">
                     <div className="grid gap-3 grid-cols-2 xl:grid-cols-4">
@@ -2786,11 +2808,17 @@ export function PropostaCobrancaPanel({
                     />
                   ) : null}
 
-                  {isLoadingCredit ? (
+                  {isLoadingCredit || (creditoDoBanco && !realCreditAnalysis) ? (
+                  creditoFalhou && !isLoadingCredit ? (
+                    <div className="mt-4 p-4 text-center rounded-2xl bg-amber-50 border border-amber-200 text-sm text-amber-800 font-semibold">
+                      Não foi possível consultar o crédito do cliente. Feche e abra a janela de novo; se continuar, o faturamento segue para a análise do financeiro.
+                    </div>
+                  ) : (
                     <div className="mt-4 p-4 text-center rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-center gap-2">
                       <div className="h-4 w-4 animate-spin rounded-full border-2 border-slate-400 border-t-transparent" />
                       <span className="text-sm text-slate-600 font-semibold">Consultando análise de crédito real...</span>
                     </div>
+                    )
                   ) : (
                     <div className="mt-4 space-y-4">
                       <div className="grid gap-3 grid-cols-2 xl:grid-cols-4">

@@ -130,3 +130,36 @@ checar("sem base pede a sigla", avisosBaseRetirada(null, { cidade: "Rio Verde", 
 
 console.log(falhas === 0 ? "\nTUDO OK" : `\n${falhas} FALHA(S)`);
 process.exitCode = falhas === 0 ? 0 : 1;
+
+// ---------------------------------------------------------------------------
+// AWB dentro do Despachar (09/12/2026): quando a secao aparece e qual etiqueta sai.
+// ---------------------------------------------------------------------------
+const { despachoEhAzul, ID_TRANSPORTADORA_AZUL } = await import("../../src/features/expedicao/lib/azul-awb.ts");
+const azulBase = { modalidade: "CIF", tipoFrete: "TRANSPORTADORA", idTransportadoraCliente: 808, retiradaNoBalcao: false };
+checar("cadastro da Azul e o 808", ID_TRANSPORTADORA_AZUL, 808);
+checar("CIF + transportadora + 808 mostra a secao", despachoEhAzul(azulBase), true);
+checar("FOB nao mostra", despachoEhAzul({ ...azulBase, modalidade: "FOB" }), false);
+checar("Correios nao mostra", despachoEhAzul({ ...azulBase, tipoFrete: "CORREIOS" }), false);
+checar("outra transportadora nao mostra", despachoEhAzul({ ...azulBase, idTransportadoraCliente: 120006 }), false);
+checar("retirada no balcao nao mostra", despachoEhAzul({ ...azulBase, retiradaNoBalcao: true }), false);
+checar("sem transportadora nao mostra", despachoEhAzul({ ...azulBase, idTransportadoraCliente: null }), false);
+
+const { etiquetaDoPedido } = await import("../../src/features/expedicao/lib/etiqueta-do-pedido.ts");
+const ent = {
+  idInt: 1,
+  modalidadeFrete: "CIF" as const,
+  tipoFrete: "TRANSPORTADORA" as const,
+  volumes: 1,
+  correiosIdPrepostagem: null,
+  prepostagemCanceladaEm: null
+};
+const resumo = (a: ReturnType<typeof etiquetaDoPedido>) => [a.modelo, a.label, a.bloqueada];
+checar("Azul com AWB: Etiqueta Azul", resumo(etiquetaDoPedido({ ...ent, azulAwb: "12345678" })), ["AZUL", "Etiqueta Azul", false]);
+checar("Azul sem AWB: 10x15 de sempre, sem travar", resumo(etiquetaDoPedido({ ...ent, azulAwb: null })), ["10X15", "Gerar etiqueta 10x15", false]);
+checar("sem o campo azulAwb: igual a antes", resumo(etiquetaDoPedido(ent)), ["10X15", "Gerar etiqueta 10x15", false]);
+checar("Correios sem prepostagem: igual a antes", resumo(etiquetaDoPedido({ ...ent, tipoFrete: "CORREIOS", azulAwb: "999" })), ["CORREIOS", "Etiqueta Correios — gere a prepostagem", true]);
+checar("Correios com prepostagem: igual a antes", resumo(etiquetaDoPedido({ ...ent, tipoFrete: "CORREIOS", correiosIdPrepostagem: "X1" })), ["CORREIOS", "Etiqueta Correios (oficial)", false]);
+checar("retirada: igual a antes, mesmo com AWB", resumo(etiquetaDoPedido({ ...ent, modalidadeFrete: "RETIRA", azulAwb: "999" })), ["RETIRADA", "Etiqueta de retirada", false]);
+
+console.log(falhas === 0 ? "\nTUDO OK (Despachar)" : `\n${falhas} FALHA(S)`);
+process.exitCode = falhas === 0 ? 0 : 1;

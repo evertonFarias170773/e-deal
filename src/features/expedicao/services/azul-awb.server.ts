@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { escolherNotaAutorizadaDoPedido } from "@/lib/fiscal/nota-do-pedido";
 import { chaveDoMunicipio, soDigitos } from "@/features/fiscal/lib/aviso-remessa";
 import { idDestinatarioEtiquetaVigente, nomeDestinatarioVigente } from "../lib/destinatario-etiqueta";
@@ -87,6 +87,24 @@ type EmpresaLinha = {
   email_nfe: string | null;
 };
 
+/**
+ * Cliente com a chave de servico SO para ler `ibge_municipios` (lista oficial de
+ * municipios). A tabela nao tem leitura para authenticated (RLS sem politica, grant
+ * so de service_role; conferido em 09/12/2026): lida com o cliente do usuario, volta
+ * vazia sem erro e toda AWB parava em "codigo IBGE do municipio" (caso 26133).
+ * As rotas ja exigiram login e `expedicao.processar` antes de chegar aqui; a chave
+ * fica no servidor (`server-only`) e serve apenas a esta consulta.
+ */
+function clienteLeituraMunicipios(fallback: SupabaseClient): SupabaseClient {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const chave = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !chave) {
+    console.error("[azul-awb] SUPABASE_SERVICE_ROLE_KEY ausente: IBGE lido com o cliente do usuario (volta vazio).");
+    return fallback;
+  }
+  return createClient(url, chave, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
 async function codigoIbge(
   supabase: SupabaseClient,
   cidade: string | null | undefined,
@@ -95,7 +113,12 @@ async function codigoIbge(
   const chave = chaveDoMunicipio(cidade);
   const sigla = String(uf ?? "").trim().toUpperCase();
   if (!chave || sigla.length !== 2) return null;
-  const { data } = await supabase.from("ibge_municipios").select("codigo_ibge").eq("uf", sigla).eq("nome_chave", chave).maybeSingle();
+  const { data } = await clienteLeituraMunicipios(supabase)
+    .from("ibge_municipios")
+    .select("codigo_ibge")
+    .eq("uf", sigla)
+    .eq("nome_chave", chave)
+    .maybeSingle();
   return data?.codigo_ibge ? String(data.codigo_ibge) : null;
 }
 
@@ -231,10 +254,17 @@ export async function carregarContextoAzul(supabase: SupabaseClient, idInt: numb
       if (!String(v ?? "").trim()) faltaEnd.push(nome);
     }
   }
-  const ibgeDest = end ? await codigoIbge(supabase, end.cidade, end.uf) : null;
-  if (end && !ibgeDest) faltaEnd.push("código IBGE do município");
   if (!end || faltaEnd.length > 0) {
     return falha(422, `Endereço de entrega incompleto (${faltaEnd.join(", ")}). Corrija o endereço do cliente antes de emitir.`, "DESTINO_INCOMPLETO");
+  }
+  // O endereco nao guarda o IBGE: resolve pela cidade + UF na lista oficial.
+  const ibgeDest = await codigoIbge(supabase, end.cidade, end.uf);
+  if (!ibgeDest) {
+    return falha(
+      422,
+      `A cidade "${String(end.cidade).trim()}/${String(end.uf).trim().toUpperCase()}" do endereço de entrega não foi reconhecida na lista oficial de municípios (IBGE). Corrija o nome da cidade ou a UF no endereço do cliente antes de emitir.`,
+      "CIDADE_NAO_RECONHECIDA"
+    );
   }
 
   const idDest = idDestinatarioEtiquetaVigente({

@@ -25,7 +25,7 @@ import { SummaryCard } from "@/components/common/SummaryCard";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { ResponsiveList } from "@/components/common/ResponsiveList";
 import { EmptyState } from "@/components/common/EmptyState";
-import { ActionsMenu, type ActionMenuItem } from "@/components/common/ActionsMenu";
+import { ActionsMenu } from "@/components/common/ActionsMenu";
 import { useAppToast } from "@/components/common/AppToast";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { hasPermissao } from "@/features/auth/usuarios.service";
@@ -60,9 +60,6 @@ import { freteDoEnvioExibido, podeOferecerReenvio } from "./lib/reenvio";
 import { TransportadorasModal } from "./components/TransportadorasModal";
 import { RastreioModal } from "./components/RastreioModal";
 import { CorrigirFreteModal } from "./components/CorrigirFreteModal";
-import { AzulAwbModal } from "./components/AzulAwbModal";
-import { abrirEtiquetaAzul } from "./services/azul.client";
-import { estadoBotaoAzul } from "./lib/azul-awb";
 import { DiferencaFinanceiraModal } from "@/features/orcamentos/components/DiferencaFinanceiraModal";
 import type { AcaoFinanceiraDiferenca } from "@/features/cobrancas/types";
 import { STATUS_CORRIGIVEIS } from "./services/corrigir-frete-simulacao";
@@ -266,7 +263,6 @@ export function ExpedicaoPage() {
    * modal não deve seguir aberto sobre um pedido que não está mais na lista.
    */
   const [corrigirFreteId, setCorrigirFreteId] = useState<number | null>(null);
-  const [azulAwbId, setAzulAwbId] = useState<number | null>(null);
   const pedidoCorrigirFrete = useMemo(
     () => (corrigirFreteId === null ? null : (todos.find((p) => p.idInt === corrigirFreteId) ?? null)),
     [corrigirFreteId, todos]
@@ -481,47 +477,6 @@ export function ExpedicaoPage() {
     }
   }
 
-  async function handleEtiquetaAzul(idInt: number) {
-    const r = await abrirEtiquetaAzul(idInt);
-    if (!r.success) {
-      showToast({ type: "error", title: "Etiqueta Azul", description: r.errorMessage });
-    } else if (r.formato === "zpl") {
-      showToast({ type: "warning", title: "Etiqueta Azul em ZPL", description: r.aviso });
-    }
-  }
-
-  function itemAzul(p: PedidoExpedicao): ActionMenuItem[] {
-    const estado = estadoBotaoAzul({
-      transportadoraAzul: /azul/i.test(`${p.transportadoraNome} ${p.freteServico}`),
-      modalidade: p.expedicao?.modalidadeFrete,
-      nfAutorizada: p.nfStatus === "AUTORIZADA",
-      podeOperar: Boolean(canOperar),
-      azulAwb: p.expedicao?.azulAwb,
-      azulStatus: p.expedicao?.azulStatus,
-      temExpedicao: Boolean(p.expedicao)
-    });
-    if (!estado.visivel) return [];
-    if (estado.awb) {
-      return [
-        { label: `AWB Azul ${estado.awb}`, disabled: true, onClick: () => {} },
-        {
-          label: "Etiqueta Azul",
-          disabled: !canOperar || p.expedicao?.azulStatus !== "EMITIDA",
-          title: canOperar ? undefined : "Sem permissão para operar a Expedição.",
-          onClick: () => void handleEtiquetaAzul(p.idInt)
-        }
-      ];
-    }
-    return [
-      {
-        label: "Emitir AWB Azul",
-        disabled: !estado.habilitado,
-        title: estado.motivo ?? undefined,
-        onClick: () => setAzulAwbId(p.idInt)
-      }
-    ];
-  }
-
   /** Itens do menu "⋯" contextual — compartilhado entre a coluna "Ações" e o card mobile. */
   function itensMenu(p: PedidoExpedicao) {
     return [
@@ -631,10 +586,8 @@ export function ExpedicaoPage() {
       ...(podeCorrigirFrete(p)
         ? [{ label: "Corrigir frete", onClick: () => setCorrigirFreteId(p.idInt) }]
         : []),
-      // AWB da Azul Logistica (09/10/2026). So aparece nos cards que vao pela Azul;
-      // habilita com CIF + NF-e autorizada + sem AWB. Com AWB, o numero ocupa o
-      // lugar do botao. A rota reconfere tudo (inclusive a permissao) no servidor.
-      ...itemAzul(p),
+      // AWB da Azul: saiu do card em 09/12/2026 e vive no Despachar (AzulSecaoDespacho),
+      // como a prepostagem dos Correios. A AWB aparece aqui em "Ver conhecimento".
       // REENVIO (fase 1, 22/10/2026): pedido EM TRANSITO devolvido volta para a
       // Expedicao com endereco/tipo novos, sem diferenca de frete. So
       // `expedicao.reenvio`; a RPC reconfere tudo no banco.
@@ -1758,29 +1711,6 @@ export function ExpedicaoPage() {
             void recarregar();
           }}
           onCreditoAberto={(res) => abrirDestinoDoCredito(pedidoCorrigirFrete, res)}
-        />
-      )}
-      {azulAwbId !== null && (
-        <AzulAwbModal
-          idInt={azulAwbId}
-          clienteExibicao={todos.find((x) => x.idInt === azulAwbId)?.clienteExibicao ?? ""}
-          onClose={() => setAzulAwbId(null)}
-          onDone={(awb, ambiente, rastreio) => {
-            const id = azulAwbId;
-            setAzulAwbId(null);
-            const notaRastreio =
-              rastreio?.decisao === "manter"
-                ? ` O conhecimento já gravado (${rastreio.atual}) foi mantido; a AWB não o substituiu.`
-                : rastreio?.decisao === "falhou"
-                  ? " A AWB não foi gravada como rastreio; digite-a em Editar dados de expedição."
-                  : " Gravada como rastreio do pedido.";
-            showToast({
-              type: "success",
-              title: `AWB Azul emitida em #${id}`,
-              description: `AWB ${awb}${ambiente === "sandbox" ? " (teste — sandbox)" : ""}.${notaRastreio}`
-            });
-            void recarregar();
-          }}
         />
       )}
       {diferencaModal && (

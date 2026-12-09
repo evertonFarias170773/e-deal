@@ -1,6 +1,6 @@
 # Expedição: despachar e entregar
 
-> **Última revisão:** 30/11/2026 (botão **Documentos** nos pedidos da Integração Lisiton que têm link). 27/11/2026 (pedido criado pela Integração Lisiton: a etiqueta, a prévia do **Despachar**, a Declaração de Conteúdo e a pré-postagem dos Correios saem com o nome, o documento, o telefone e o endereço do cliente final; sem telefone dele, vai o da Lisiton). 27/11/2026 (Lisiton: o aviso de pedido pronto no **Confirmar despacho** vai para todas as conversas do pedido). 26/11/2026 (**Trocar cobrando a diferença**, ao lado do **Trocar abonando**: a diferença vira cobrança à parte, PIX, boleto ou cartão, sem nota complementar, fora do total e da venda; o despacho fica bloqueado até ela ser paga ou abonada). 26/11/2026 (**Trocar abonando**: o administrador troca a transportadora pela opção que encarece sem mudar o frete do cliente nem o total; motivo obrigatório; com NF-e autorizada, emitir CC-e). 25/11/2026 (a troca de modalidade na proposta chega ao **Despachar** e à etiqueta enquanto o pedido não foi despachado; antes, o que tinha sido gravado na modalidade antiga seguia valendo). 19/11/2026 (reenvio aberto: o card e o **Despachar** mostram o envio do reenvio — tipo, transportadora, frete —, sem o rastreio do envio que voltou, sem **Recotar frete** nem trava de frete; prepostagem dos Correios recusada quando o reenvio sai por outro tipo). 18/11/2026 (reenvio: escolher como cobrar o frete do reenvio — **diferença**, **frete cheio** ou **sem cobrança**, só administrador; o valor a cobrar é o que trava o redespacho e vira o PIX; quadro **Pedido reenviado** na aba Fretes da proposta). 18/11/2026 (reenvio de pedido devolvido com diferença de frete: cotar o frete na janela **Reenviar**, PIX da diferença ou abono, nota nova quando o tipo de envio muda e trava do redespacho). 14/11/2026 (quadro **Contatos do pedido** no Despachar, com as conversas do ChatGuru escolhidas na aba Geral). 10/11/2026 (aviso de pedido pronto pelo WhatsApp sai no Confirmar despacho)
+> **Última revisão:** 09/12/2026 (AWB da Azul dentro do **Despachar**, no lugar da prepostagem dos Correios, quando a transportadora é a do cadastro 808: medidas por volume, base de retirada, **Emitir AWB Azul** e a **Etiqueta Azul** no botão de etiqueta; a cidade do endereço de entrega é conferida na lista oficial de municípios). 30/11/2026 (botão **Documentos** nos pedidos da Integração Lisiton que têm link). 27/11/2026 (pedido criado pela Integração Lisiton: a etiqueta, a prévia do **Despachar**, a Declaração de Conteúdo e a pré-postagem dos Correios saem com o nome, o documento, o telefone e o endereço do cliente final; sem telefone dele, vai o da Lisiton). 27/11/2026 (Lisiton: o aviso de pedido pronto no **Confirmar despacho** vai para todas as conversas do pedido). 26/11/2026 (**Trocar cobrando a diferença**, ao lado do **Trocar abonando**: a diferença vira cobrança à parte, PIX, boleto ou cartão, sem nota complementar, fora do total e da venda; o despacho fica bloqueado até ela ser paga ou abonada). 26/11/2026 (**Trocar abonando**: o administrador troca a transportadora pela opção que encarece sem mudar o frete do cliente nem o total; motivo obrigatório; com NF-e autorizada, emitir CC-e). 25/11/2026 (a troca de modalidade na proposta chega ao **Despachar** e à etiqueta enquanto o pedido não foi despachado; antes, o que tinha sido gravado na modalidade antiga seguia valendo). 19/11/2026 (reenvio aberto: o card e o **Despachar** mostram o envio do reenvio — tipo, transportadora, frete —, sem o rastreio do envio que voltou, sem **Recotar frete** nem trava de frete; prepostagem dos Correios recusada quando o reenvio sai por outro tipo). 18/11/2026 (reenvio: escolher como cobrar o frete do reenvio — **diferença**, **frete cheio** ou **sem cobrança**, só administrador; o valor a cobrar é o que trava o redespacho e vira o PIX; quadro **Pedido reenviado** na aba Fretes da proposta). 18/11/2026 (reenvio de pedido devolvido com diferença de frete: cotar o frete na janela **Reenviar**, PIX da diferença ou abono, nota nova quando o tipo de envio muda e trava do redespacho). 14/11/2026 (quadro **Contatos do pedido** no Despachar, com as conversas do ChatGuru escolhidas na aba Geral). 10/11/2026 (aviso de pedido pronto pelo WhatsApp sai no Confirmar despacho)
 > **Caminho no menu:** Expedição → card do pedido → **Despachar** (os outros passos saem do menu de ações do card)
 > **Endereço:** `/expedicao`
 
@@ -59,6 +59,9 @@ Nomes exatamente como aparecem na tela. A tabela completa da tela está em [Expe
 | **Editar dados de expedição** | Menu de ações; pedido com etiqueta gerada ou já despachado | Abre a mesma janela do despacho em modo de edição, com **Salvar dados** |
 | **Marcar prepostagem como cancelada** | Menu de ações; só administrador da Expedição, com prepostagem ainda não marcada | Registra que a prepostagem foi cancelada no portal dos Correios |
 | **Declaração de conteúdo** | Menu de ações; pedido que já chegou à Expedição e não tem nota autorizada | Abre o PDF da declaração |
+| **Preparar AWB Azul** | Janela **Despachar pedido** (ou **Editar dados de expedição**), no lugar dos botões de prepostagem, quando o frete é CIF por transportadora e a transportadora é a do cadastro 808 (Azul) | Salva o que está na janela e abre a seção da AWB: base de retirada, serviço, natureza, medidas dos volumes e dados do destinatário |
+| **Emitir AWB Azul** | Seção da AWB, depois de **Preparar AWB Azul** | Salva a janela e cria a AWB na Azul. Grava no pedido o número e as medidas dos volumes, e a AWB vira o **Conhecimento** quando o campo está vazio |
+| **Etiqueta Azul** | Botão grande de etiqueta da janela, depois da AWB emitida | Abre a etiqueta da Azul para imprimir, como a **Etiqueta Correios (oficial)** depois da prepostagem. Sem AWB, o botão continua sendo **Gerar etiqueta 10x15** |
 | **Documentos** | Menu de ações do card e janela **Despachar pedido** (ou **Editar dados de expedição**); só em pedido da Integração Lisiton que veio com o link | Abre em nova aba a página da Lisiton com a nota e a etiqueta/minuta. Se os arquivos ainda não estiverem prontos, a página mostra "aguardando". Sem link, o botão não aparece |
 
 ## Passo a passo
@@ -75,6 +78,16 @@ Nomes exatamente como aparecem na tela. A tabela completa da tela está em [Expe
    - Correios — vai direto para Em Trânsito;
    - transportadora ou motoboy — continua Na Expedição como "aguardando coleta", com o card laranja, até o carro passar;
    - retirada — vai para A Retirar.
+
+### Emitir a AWB da Azul
+
+1. Abra **Despachar** (ou **Editar dados de expedição**) num pedido CIF que vai pela transportadora do cadastro 808. A seção **AWB Azul** aparece no lugar dos botões de prepostagem dos Correios.
+2. Clique em **Preparar AWB Azul**. A janela é salva antes, porque a Azul recebe o que está gravado no pedido.
+3. Confira o quadro **Retirada na Azul**: a sigla e a cidade da base onde o cliente vai retirar. Toda AWB da Ideal é sem coleta e sem entrega: a Ideal leva a carga à base da Azul de origem e o cliente retira na base do destino.
+4. Escolha o serviço (vem marcado quando a cotação do pedido foi EXPRESSO ou STANDARD), confira a natureza e preencha comprimento, largura e altura de cada volume.
+5. Clique em **Emitir AWB Azul**. A janela é salva de novo e a AWB é criada na Azul. O número aparece na seção e no campo **Conhecimento**.
+6. Clique no botão de etiqueta, que agora se chama **Etiqueta Azul**, e imprima a etiqueta da Azul.
+7. Despache normalmente com **Confirmar despacho**. A AWB não é obrigatória para despachar: a transportadora 808 também leva envios que não são da Azul.
 
 ### Recotar o frete
 
@@ -238,6 +251,8 @@ As regras da tela inteira estão em [Expedição](expedicao.md). Estas são as q
 - Pedido complementar não é despachado sozinho enquanto o principal não foi despachado, e **Voltar status** no principal não volta o complemento.
 - Toda mudança de status confere se o pedido ainda está no status que a tela mostrava. Se outra pessoa mexeu antes, a ação é recusada e a lista recarrega.
 
+- **AWB da Azul.** Só em frete CIF com NF-e autorizada, uma por pedido. Segue a mesma regra da prepostagem: o que falta para despachar e a trava de frete também barram a AWB. A emissão cria contrato e cobrança reais na Azul, a menos que a seção mostre o aviso de ambiente de teste. Com reenvio aberto, a etiqueta continua sendo a 10x15: a AWB antiga não serve para o reenvio.
+
 ## O que não confundir
 
 - **Avisar cliente** (menu) x **Confirmar despacho**: desde 10/11/2026 o aviso de pedido pronto sai no próprio Confirmar despacho, com a caixa marcada. O **Avisar cliente** do menu só manda (ou reenvia) a mensagem e não muda o status do pedido. Detalhes em [Expedição](expedicao.md).
@@ -245,6 +260,7 @@ As regras da tela inteira estão em [Expedição](expedicao.md). Estas são as q
 - **Confirmar coleta** x **Marcar entregue**: a coleta é o carro levando o volume (vai para Em Trânsito); a entrega é a chegada ao cliente (vai para Entregue).
 - **Voltar status** x **Reenviar (pedido devolvido)**: voltar um passo desfaz a última mudança; o reenvio registra que o pedido voltou devolvido e o devolve Na Expedição com o selo **Reenvio N**, guardando o primeiro envio.
 - **Salvar sem despachar** x **Confirmar despacho**: o primeiro só guarda o que foi preenchido e não envia aviso; o segundo muda o status do pedido e, com a caixa marcada, avisa o cliente.
+- **Etiqueta Azul** x **Gerar etiqueta 10x15**: com a AWB emitida, o botão de etiqueta abre a etiqueta da Azul, que vai no volume. Sem AWB, continua a 10x15 do Vibe.
 - **Marcar prepostagem como cancelada** x cancelar nos Correios: o Vibe não cancela nos Correios. O cancelamento é feito no portal; aqui só se registra.
 
 ## Erros comuns
@@ -259,6 +275,8 @@ A tabela completa dos avisos da Expedição está em [Expedição](expedicao.md)
 | Confirme o despacho sem NF | O pedido não tem nota autorizada e a caixa não foi marcada | Marcar **Despachar mesmo assim** |
 | Este pedido é complemento do #…: o despacho é feito pelo pedido principal, e os dois saem juntos. | Tentou despachar o complemento antes do principal | Despachar o principal |
 | Pedido #… ja foi despachado. Para corrigir o frete, volte um passo… | Corrigir frete com despacho confirmado | **Voltar status** e tentar de novo |
+| A cidade "…/…" do endereço de entrega não foi reconhecida na lista oficial de municípios (IBGE). | O nome da cidade ou a UF do endereço de entrega não bate com a lista oficial | Corrigir a cidade ou a UF no endereço do cliente e preparar a AWB de novo |
+| AWB Azul bloqueada | Falta algum campo do despacho ou a trava de frete recusou | Completar o que a janela pede, como no **Confirmar despacho** |
 | Você não tem a permissão de reenviar pedido (expedicao.reenvio). | O perfil não tem **Reenviar Pedido Devolvido** | Pedir a permissão a quem administra os perfis |
 | "Despacho bloqueado: falta receber R$ ... do frete do reenvio N." | O valor a cobrar do reenvio (diferença ou frete cheio) não foi pago nem abonado | Gerar o PIX na aba **Pagamentos** e despachar depois da confirmação, ou pedir ao administrador para abonar ou trocar o modo |
 | "O reenvio N trocou o tipo de envio (... para ...) e exige nota nova" | O tipo de envio mudou e o pedido não tem nota emitida depois do reenvio | Emitir a nota nova (venda, remessa ou serviço) e despachar em seguida |
@@ -308,4 +326,12 @@ A tabela completa dos avisos da Expedição está em [Expedição](expedicao.md)
 - `src/features/expedicao/lib/cliente-final-integracao.server.ts`
 - `src/features/expedicao/hooks/useDocumentosLisiton.ts`
 - `src/features/integracoes/lisiton/url-documentos.ts`
+- `src/features/expedicao/components/AzulSecaoDespacho.tsx`
+- `src/features/expedicao/lib/azul-awb.ts`
+- `src/features/expedicao/lib/etiqueta-do-pedido.ts`
+- `src/features/expedicao/services/azul.client.ts`
+- `src/features/expedicao/services/azul-awb.server.ts`
+- `src/app/api/expedicao/azul/preparar/route.ts`
+- `src/app/api/expedicao/azul/awb/route.ts`
+- `src/app/api/expedicao/azul/etiqueta/route.ts`
 - `src/features/expedicao/components/AvisoNoDespacho.tsx`

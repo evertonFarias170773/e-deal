@@ -1,5 +1,6 @@
 import { abrirEtiqueta, abrirEtiquetaRetirada } from "../services/etiqueta.client";
 import { abrirEtiquetaCorreios } from "../services/correios.client";
+import { abrirEtiquetaAzul } from "../services/azul.client";
 import type { ModalidadeFrete, TipoFreteNormalizado } from "../types";
 
 /**
@@ -34,6 +35,12 @@ export type EntradaEtiqueta = {
   correiosIdPrepostagem: string | null;
   /** `expedicoes.prepostagem_cancelada_em`: prepostagem cancelada no portal. */
   prepostagemCanceladaEm: string | null;
+  /**
+   * AWB da Azul vigente (09/12/2026): `expedicoes.azul_awb` com status EMITIDA, ou a
+   * emitida nesta sessao. So entra quando o despacho e Azul (`despachoEhAzul`) e nao ha
+   * reenvio aberto — a AWB antiga nao serve para o reenvio. Ausente = ramo nao existe.
+   */
+  azulAwb?: string | null;
 };
 
 /**
@@ -41,7 +48,7 @@ export type EntradaEtiqueta = {
  * quando o modelo e `10X15` — a etiqueta de retirada e o rotulo oficial dos
  * Correios sao outros documentos, e uma previa da 10x15 ali mentiria.
  */
-export type ModeloEtiqueta = "10X15" | "CORREIOS" | "RETIRADA";
+export type ModeloEtiqueta = "10X15" | "CORREIOS" | "RETIRADA" | "AZUL";
 
 export type AcaoEtiqueta = {
   /** Rótulo do botão — inclui a instrução quando está bloqueada. */
@@ -54,7 +61,8 @@ export type AcaoEtiqueta = {
    * (voltaria a imprimir o papel errado, agora sem ninguém ter escolhido).
    */
   bloqueada: boolean;
-  abrir: () => Promise<{ success: boolean; errorMessage?: string }>;
+  /** `aviso`: abriu, mas com ressalva para mostrar (Etiqueta Azul em ZPL). */
+  abrir: () => Promise<{ success: boolean; errorMessage?: string; aviso?: string }>;
 };
 
 export function etiquetaDoPedido(e: EntradaEtiqueta): AcaoEtiqueta {
@@ -89,6 +97,24 @@ export function etiquetaDoPedido(e: EntradaEtiqueta): AcaoEtiqueta {
       modelo: "CORREIOS",
       bloqueada: false,
       abrir: () => abrirEtiquetaCorreios(e.idInt)
+    };
+  }
+
+  // AZUL (09/12/2026): com a AWB emitida, a etiqueta e a da Azul, vinda da API, como
+  // o rotulo oficial dos Correios depois da prepostagem. Sem AWB NAO bloqueia (ao
+  // contrario dos Correios): o cadastro 808 tambem leva envio que nao e da Azul, e a
+  // AWB nao e obrigatoria para despachar — fica a 10x15 de sempre.
+  const awbAzul = String(e.azulAwb ?? "").trim();
+  if (awbAzul) {
+    return {
+      label: "Etiqueta Azul",
+      modelo: "AZUL",
+      bloqueada: false,
+      abrir: async () => {
+        const r = await abrirEtiquetaAzul(e.idInt);
+        if (!r.success) return { success: false, errorMessage: r.errorMessage };
+        return r.formato === "zpl" ? { success: true, aviso: r.aviso } : { success: true };
+      }
     };
   }
 

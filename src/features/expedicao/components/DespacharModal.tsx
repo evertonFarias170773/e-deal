@@ -23,6 +23,8 @@ import type { AtorExpedicao, DespachoInput, ResultadoAcao } from "../services/ex
 import type { EnderecoCliente } from "../services/enderecos.service";
 import { correiosStatus, gerarPrepostagem } from "../services/correios.client";
 import { etiquetaDoPedido } from "../lib/etiqueta-do-pedido";
+import { despachoEhAzul } from "../lib/azul-awb";
+import { AzulSecaoDespacho } from "./AzulSecaoDespacho";
 import { avisoCceDoAbono, podeAbonar, type FormaCobrancaTroca } from "../lib/abono-frete";
 import { ConfirmarAbonoModal, type ModoDaTroca } from "./ConfirmarAbonoModal";
 import { carregarPreviaEtiqueta } from "../services/etiqueta.client";
@@ -429,6 +431,8 @@ export function DespacharModal({
    * tentar imprimir em seguida ainda diria "gere a prepostagem".
    */
   const [prepostagemGeradaAgora, setPrepostagemGeradaAgora] = useState(false);
+  /** AWB Azul emitida NESTA sessao do modal (a foto da lista nao se atualiza aqui). */
+  const [awbAzulDaSessao, setAwbAzulDaSessao] = useState<string | null>(null);
   /**
    * O codigo que a prepostagem tem AGORA, quando mudou nesta sessao (gerada aqui, ou informado pelo
    * servidor ao recusar). `exp` e a foto da abertura do modal: sem isto o segundo clique em SEDEX/PAC achava
@@ -721,6 +725,17 @@ export function DespacharModal({
   const [retiradaAdm, setRetiradaAdm] = useState(false);
   const tipoEntrega: "TRANSPORTE" | "RETIRADA" = tipoEntregaDoDespacho(modalidade, ofereceRetiradaAdm && retiradaAdm);
   const retiradaAdmMarcada = ofereceRetiradaAdm && retiradaAdm && tipoEntrega === "RETIRADA";
+  /**
+   * AZUL (09/12/2026): CIF, por transportadora, cadastro 808 (`despachoEhAzul`). Le os
+   * valores CORRENTES do formulario, como a prepostagem dos Correios.
+   */
+  const despachoAzul = despachoEhAzul({
+    modalidade,
+    tipoFrete,
+    idTransportadoraCliente,
+    retiradaNoBalcao: tipoEntrega === "RETIRADA"
+  });
+  const awbAzulVigente = awbAzulDaSessao ?? (exp?.azulStatus === "EMITIDA" ? exp?.azulAwb ?? null : null);
 
   /**
    * O que ainda falta para despachar. O botao passa a olhar isto, e nao so o
@@ -1655,7 +1670,9 @@ export function DespacharModal({
     correiosIdPrepostagem: prepostagemGeradaAgora
       ? "GERADA_NESTA_SESSAO"
       : exp?.correiosIdPrepostagem ?? null,
-    prepostagemCanceladaEm: prepostagemGeradaAgora ? null : exp?.prepostagemCanceladaEm ?? null
+    prepostagemCanceladaEm: prepostagemGeradaAgora ? null : exp?.prepostagemCanceladaEm ?? null,
+    // So no despacho Azul e sem reenvio aberto: a AWB antiga nao etiqueta o reenvio.
+    azulAwb: despachoAzul && !envioReenvio ? awbAzulVigente : null
   });
 
   /**
@@ -1702,8 +1719,42 @@ export function DespacharModal({
     setEmitindoEtiqueta(false);
     if (!res.success) {
       showToast({ type: "error", title: "Erro na etiqueta", description: res.errorMessage });
+    } else if (res.aviso) {
+      showToast({ type: "warning", title: "Etiqueta", description: res.aviso });
     }
   }
+
+  /**
+   * AWB AZUL (09/12/2026): mesma porta da prepostagem — o que falta e a trava de
+   * frete barram, e o formulario e gravado antes, porque o servidor le o pedido
+   * persistido. `false` = nao gravou (o toast ja saiu).
+   */
+  async function salvarAntesDaAzul(): Promise<boolean> {
+    if (faltantes.length > 0) {
+      showToast({ type: "warning", title: "AWB Azul bloqueada", description: `Falta informar ${frasearFaltantes(faltantes)}.` });
+      return false;
+    }
+    if (travaFreteBloqueia) {
+      showToast({ type: "warning", title: "AWB Azul bloqueada", description: mensagemTravaFrete });
+      return false;
+    }
+    const salvo = await salvarFormularioSemDespachar();
+    if (!salvo) return false;
+    if (!salvo.success) {
+      showToast({ type: "error", title: "Não foi possível salvar antes da AWB", description: salvo.error });
+      return false;
+    }
+    return true;
+  }
+
+  const motivoBloqueioAzul =
+    faltantes.length > 0
+      ? `Falta informar ${frasearFaltantes(faltantes)}. Emitir a AWB é contratar transporte — o mesmo que o "Confirmar despacho" exige vale aqui.`
+      : travaFreteBloqueia
+        ? `Bloqueado: ${mensagemTravaFrete} A AWB segue a mesma regra do despacho.`
+        : pedido.nfStatus !== "AUTORIZADA"
+          ? "A AWB exige NF-e autorizada: a Azul recebe a chave de acesso, a data e o valor da nota."
+          : null;
 
   return (
     <>
@@ -2270,6 +2321,36 @@ export function DespacharModal({
                     </p>
                   ) : null}
                 </div>
+              )}
+              {/* AZUL (09/12/2026): no lugar da prepostagem, quando a transportadora do
+                  despacho e a do cadastro 808. Opcional, como a prepostagem. */}
+              {despachoAzul && (
+                <AzulSecaoDespacho
+                  idInt={pedido.idInt}
+                  awb={awbAzulVigente}
+                  status={awbAzulDaSessao ? "EMITIDA" : exp?.azulStatus ?? null}
+                  motivoBloqueioExterno={motivoBloqueioAzul}
+                  freteServico={pedido.freteServico}
+                  ocupado={salvando || emitindoEtiqueta || gerandoPrepostagem}
+                  salvarAntes={salvarAntesDaAzul}
+                  onEmitida={(awb, ambiente, rastreio) => {
+                    setAwbAzulDaSessao(awb);
+                    // O rastreio da tela acompanha o gravado: sem isto, o "Confirmar despacho"
+                    // regravaria o campo vazio por cima da AWB.
+                    if (rastreio?.decisao === "gravar") setCodigoRastreamento(awb);
+                    const nota =
+                      rastreio?.decisao === "manter"
+                        ? ` O conhecimento já gravado (${rastreio.atual}) foi mantido.`
+                        : rastreio?.decisao === "falhou"
+                          ? " A AWB não foi gravada como conhecimento; digite-a no campo Conhecimento."
+                          : " Gravada como conhecimento do pedido.";
+                    showToast({
+                      type: "success",
+                      title: "AWB Azul emitida",
+                      description: `AWB ${awb}${ambiente === "sandbox" ? " (teste — sandbox)" : ""}.${nota}`
+                    });
+                  }}
+                />
               )}
 
             </>

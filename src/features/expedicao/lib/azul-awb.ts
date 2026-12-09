@@ -56,6 +56,29 @@ export const SERVICOS_AZUL: readonly ServicoAzul[] = ["EXPRESSO", "STANDARD"];
 export const TIPO_ENTREGA_AZUL: TipoEntregaAzul = "Aeroporto";
 export const TAXA_COLETA_AZUL = false;
 
+/**
+ * Transportadora do despacho que e a Azul: cadastro 808 (decisao do Everton,
+ * 09/12/2026). No banco o 808 aparece como "SVT TRANSPORTES" e leva quase todos os
+ * envios Azul, mas tambem envios que nao sao da Azul. Por isso a secao da Azul no
+ * Despachar e opcional, como a prepostagem dos Correios: nada aqui trava o despacho.
+ */
+export const ID_TRANSPORTADORA_AZUL = 808;
+
+/** O Despachar mostra a secao da Azul? CIF, por transportadora, cadastro 808, sem retirada no balcao. */
+export function despachoEhAzul(d: {
+  modalidade: string | null | undefined;
+  tipoFrete: string | null | undefined;
+  idTransportadoraCliente: number | null | undefined;
+  retiradaNoBalcao: boolean;
+}): boolean {
+  return (
+    !d.retiradaNoBalcao &&
+    d.modalidade === "CIF" &&
+    String(d.tipoFrete ?? "").toUpperCase() === "TRANSPORTADORA" &&
+    Number(d.idTransportadoraCliente) === ID_TRANSPORTADORA_AZUL
+  );
+}
+
 /** Uma linha do modal: volumes de medidas e peso iguais agrupam por `quantidade`. */
 export type VolumeAzul = {
   altura: number;

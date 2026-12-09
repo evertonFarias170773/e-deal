@@ -22,16 +22,16 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
  *                     - utilizado
  *                     + least(saldo_carteira, 0)
  *
- * e `utilizado` só soma cobranças com status A_VENCER **e confirmado = true**.
- * Ou seja: nenhuma faturada pendente consome limite. Com aprovação manual isso
- * era inofensivo (um humano via o conjunto); automatizado, deixa de ser —
- * 10 faturadas de 1.000 para um limite de 9.000 seriam todas aprovadas, cada
- * uma enxergando os 9.000 livres.
+ * e, desde 09/12/2026 (migration 20261209c, caso Zaffari 17610), `utilizado`
+ * é o que o cliente ainda deve em faturado: toda cobrança E-FATURADO viva
+ * (conferida OU NÃO) que não foi paga — pelo título em aberto, quando já tem
+ * título; pelo valor, quando não tem. Antes eram as A_VENCER conferidas de
+ * qualquer tipo, e esta rota somava à parte as faturadas pendentes; agora elas
+ * já estão no utilizado, e somá-las de novo contaria em dobro.
  *
- * Por isso somamos aqui o comprometido pendente (A_VENCER + confirmado = false)
- * e exigimos que sobre saldo. Como esta rota roda DEPOIS do INSERT, a cobrança
- * recém-criada já entra nessa soma — é assim que o valor solicitado é
- * considerado, sem desconto duplo.
+ * Como esta rota roda DEPOIS do INSERT, a cobrança recém-criada já está no
+ * utilizado — é assim que o valor solicitado é considerado, sem desconto
+ * duplo: basta `limite_disponivel >= 0`.
  *
  * A base do somatório é a mesma da RPC: cobranças das propostas do cliente
  * (`propostas.id_cliente`), NÃO `pagamentos_v2.id_cliente` — que guarda o
@@ -191,8 +191,9 @@ export async function POST(request: Request) {
     return pendente("Cliente possui faturamento vencido em aberto.");
   }
 
-  // 5. Comprometido pendente: A_VENCER ainda não confirmado, na mesma base da
-  //    RPC. Inclui a cobrança recém-criada.
+  // 5. A cobrança recém-criada tem de estar na base que a RPC soma (A_VENCER,
+  //    não confirmada, das propostas do cliente). O valor dela já está no
+  //    utilizado da RPC; esta leitura só confere que ela é visível.
   const { data: propostasCliente, error: propErr } = await supabase
     .from("propostas")
     .select("id_int")
@@ -225,11 +226,6 @@ export async function POST(request: Request) {
     return pendente("Não foi possível apurar o comprometido pendente.");
   }
 
-  const comprometidoPendente = (pendentes || []).reduce((total, item) => total + Number(item.valor ?? 0), 0);
-
-  if (!Number.isFinite(comprometidoPendente)) {
-    return pendente("Comprometido pendente inconsistente.");
-  }
 
   // Segurança: a cobrança recém-criada tem de estar no somatório. Se não
   // estiver (replicação atrasada, filtro divergente), não aprova.
@@ -237,20 +233,20 @@ export async function POST(request: Request) {
     return pendente("Cobrança ainda não visível no cálculo de crédito.");
   }
 
-  const saldo = limiteDisponivel - comprometidoPendente;
+  // As faturadas pendentes (inclusive esta) já estão no utilizado da RPC.
+  const saldo = limiteDisponivel;
 
   console.info("[AprovarFaturado] avaliacao", {
     cobrancaId,
     idCliente,
     valor,
     limiteDisponivel,
-    comprometidoPendente,
     saldo,
     qtdAtrasados
   });
 
   if (saldo < 0) {
-    return pendente("Limite de crédito insuficiente considerando os faturamentos pendentes.");
+    return pendente("Limite de crédito insuficiente considerando os faturamentos em aberto.");
   }
 
   // 6. Gravação condicional: a mesma corrida não aprova duas vezes, e não
@@ -278,6 +274,6 @@ export async function POST(request: Request) {
     success: true,
     aprovadoAutomaticamente: true,
     aprovadoPor: APROVADOR_AUTOMATICO,
-    credito: { limiteDisponivel, comprometidoPendente, saldo }
+    credito: { limiteDisponivel, saldo }
   });
 }

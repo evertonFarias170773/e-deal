@@ -5,6 +5,7 @@ import { getSupabaseClient } from "@/lib/supabase/client";
 import { formatCurrency } from "@/lib/formatters/currency";
 import type { Cobranca, CreditAnalysisResult } from "@/features/cobrancas/types";
 import { X, ShieldAlert, ShieldCheck, AlertCircle } from "lucide-react";
+import { disponivelCobreACobranca } from "@/features/cobrancas/lib/utilizado-faturado";
 
 interface AnaliseCreditoModalProps {
   isOpen: boolean;
@@ -70,7 +71,8 @@ export function AnaliseCreditoModal({ isOpen, onClose, cobranca, onCreditApprove
           msgLower.includes("requer avaliacao") ||
           msgLower.includes("financeiro");
 
-        const hasEnoughLimit = limitDisp >= Number(cobranca.valor);
+        // A faturada em análise já está no utilizado (09/12/2026): não contar duas vezes.
+        const hasEnoughLimit = disponivelCobreACobranca(limitDisp, cobranca);
         const isStatusAprovado = statusCred === "APROVADO";
 
         const isAprovado = hasEnoughLimit && isStatusAprovado && !temMensagemImpeditiva;
@@ -262,7 +264,7 @@ export function AnaliseCreditoModal({ isOpen, onClose, cobranca, onCreditApprove
                 const msgLower = (creditAnalysis.mensagem || "").toLowerCase();
                 const temMensagemImpeditiva = msgLower.includes("restrição") || msgLower.includes("bloqueado") || msgLower.includes("atraso") || msgLower.includes("excedido");
 
-                const isAprovado = (statusCred === "APROVADO" || limitDisp >= Number(cobranca.valor)) && !temMensagemImpeditiva;
+                const isAprovado = (statusCred === "APROVADO" || disponivelCobreACobranca(limitDisp, cobranca)) && !temMensagemImpeditiva;
                 return (
                   <div className={`rounded-2xl border p-4 flex gap-3 items-start ${isAprovado ? "border-teal-200 bg-teal-50 text-teal-800" : "border-orange-200 bg-orange-50 text-orange-800"}`}>
                     {isAprovado ? (
