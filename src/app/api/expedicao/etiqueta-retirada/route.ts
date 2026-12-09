@@ -5,6 +5,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { verificarPermissaoServerSide } from "@/lib/auth/verificar-permissao";
 import { montarEtiquetaRetiradaViewModel } from "@/features/expedicao/services/etiqueta-retirada-viewmodel.service";
 import { criarEtiquetaRetiradaElement } from "@/features/expedicao/pdf/EtiquetaRetiradaPdfDocument";
+import { volumesDentroDoTeto } from "@/features/expedicao/lib/volumes-despacho";
 
 /**
  * Etiqueta da RETIRA NO BALCAO — mesmo desenho de rota da 10x15 e da Declaracao:
@@ -61,7 +62,7 @@ export async function GET(request: Request) {
   const vm = await montarEtiquetaRetiradaViewModel(supabase, idInt);
   if (!vm) return respostaErro(request, `Pedido #${idInt} não encontrado.`, 404);
   const volumesOverride = volumesParam !== null ? Math.trunc(Number(volumesParam)) : NaN;
-  if (Number.isFinite(volumesOverride) && volumesOverride > 0 && volumesOverride <= 50) {
+  if (volumesDentroDoTeto(volumesOverride)) {
     vm.volumes = volumesOverride;
   }
 

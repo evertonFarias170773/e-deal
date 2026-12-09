@@ -8,6 +8,7 @@ import { montarEtiquetaViewModel } from "@/features/expedicao/services/etiqueta-
 import { criarEtiquetaElement } from "@/features/expedicao/pdf/EtiquetaPdfDocument";
 import { urlQrDaEtiqueta } from "@/features/expedicao/lib/etiqueta-apresentacao";
 import { consultarGateAcompanhar } from "@/features/expedicao/lib/gate-acompanhar";
+import { volumesDentroDoTeto } from "@/features/expedicao/lib/volumes-despacho";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -62,7 +63,7 @@ export async function GET(request: Request) {
   const vm = await montarEtiquetaViewModel(supabase, idInt);
   if (!vm) return respostaErro(request, `Pedido #${idInt} não encontrado.`, 404);
   const volumesOverride = volumesParam !== null ? Math.trunc(Number(volumesParam)) : NaN;
-  if (Number.isFinite(volumesOverride) && volumesOverride > 0 && volumesOverride <= 50) {
+  if (volumesDentroDoTeto(volumesOverride)) {
     vm.volumes = volumesOverride;
   }
 

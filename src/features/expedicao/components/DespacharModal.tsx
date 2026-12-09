@@ -75,6 +75,7 @@ import { getSupabaseClient } from "@/lib/supabase/client";
 import { ContatosDoPedidoNoDespacho } from "./ContatosDoPedidoNoDespacho";
 import { CaixaAvisoNoDespacho, ResultadoAvisoNoDespacho, useAvisoNoDespacho, type ResultadoAvisoDespacho } from "./AvisoNoDespacho";
 import type { AvisoPronto, RecusaPorNumero } from "../services/aviso-pronto.client";
+import { MAX_VOLUMES_DESPACHO, MENSAGEM_VOLUMES_INVALIDOS, volumesDentroDoTeto } from "../lib/volumes-despacho";
 
 const TIPOS_VOLUME = ["Pacote", "Caixa", "Envelope", "Outro"];
 
@@ -1269,8 +1270,8 @@ export function DespacharModal({
     const vol = parseQtdVolumes(qtdVolumes);
     return {
       ...previaBase,
-      // Mesmo teto da rota do PDF (1 a 50); fora dele vale o que esta gravado.
-      volumes: vol !== null && Number.isFinite(vol) && vol > 0 && vol <= 50 ? vol : previaBase.volumes,
+      // Mesmo teto da rota do PDF (1 a MAX_VOLUMES_DESPACHO); fora dele vale o que esta gravado.
+      volumes: volumesDentroDoTeto(vol) ? vol : previaBase.volumes,
       // Com nota autorizada o numero vem do servidor (`notas_fiscais` vence);
       // sem nota, o que esta sendo digitado — que e o que sera gravado.
       nfNumero: temNotaAutorizada ? previaBase.nfNumero : nfNumeroManual.trim(),
@@ -1359,8 +1360,8 @@ export function DespacharModal({
       return;
     }
     const volNum = parseQtdVolumes(qtdVolumes);
-    if (volNum !== null && (!Number.isFinite(volNum) || volNum <= 0 || volNum > 50)) {
-      showToast({ type: "error", title: "Volumes inválidos", description: "Quantidade de volumes deve ser entre 1 e 50." });
+    if (volNum !== null && (!Number.isFinite(volNum) || volNum <= 0 || volNum > MAX_VOLUMES_DESPACHO)) {
+      showToast({ type: "error", title: "Volumes inválidos", description: MENSAGEM_VOLUMES_INVALIDOS });
       return;
     }
 
@@ -1486,8 +1487,8 @@ export function DespacharModal({
       return null;
     }
     const volNum = parseQtdVolumes(qtdVolumes);
-    if (volNum !== null && (!Number.isFinite(volNum) || volNum <= 0 || volNum > 50)) {
-      showToast({ type: "error", title: "Volumes inválidos", description: "Quantidade de volumes deve ser entre 1 e 50." });
+    if (volNum !== null && (!Number.isFinite(volNum) || volNum <= 0 || volNum > MAX_VOLUMES_DESPACHO)) {
+      showToast({ type: "error", title: "Volumes inválidos", description: MENSAGEM_VOLUMES_INVALIDOS });
       return null;
     }
     if (!(await garantirTelefoneNoCadastro())) return null;
@@ -1603,8 +1604,8 @@ export function DespacharModal({
       return;
     }
     const volNum = parseQtdVolumes(qtdVolumes);
-    if (volNum !== null && (!Number.isFinite(volNum) || volNum <= 0 || volNum > 50)) {
-      showToast({ type: "error", title: "Volumes inválidos", description: "Quantidade de volumes deve ser entre 1 e 50." });
+    if (volNum !== null && (!Number.isFinite(volNum) || volNum <= 0 || volNum > MAX_VOLUMES_DESPACHO)) {
+      showToast({ type: "error", title: "Volumes inválidos", description: MENSAGEM_VOLUMES_INVALIDOS });
       return;
     }
 
