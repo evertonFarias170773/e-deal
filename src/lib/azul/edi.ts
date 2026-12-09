@@ -1,4 +1,5 @@
 import "server-only";
+import { NATUREZA_PADRAO_AZUL } from "@/features/expedicao/lib/azul-awb";
 
 /**
  * Cliente SERVER-ONLY da API EDI da Azul Logistica (toolkit de integracao).
@@ -11,7 +12,7 @@ import "server-only";
  *   AZUL_EDI_UNIDADE_ORIGEM               sigla da base de origem
  *   AZUL_EDI_SEGURO_PROPRIO               "1" (seguro cadastrado na Azul) | "0"
  *   AZUL_EDI_SEGURO_APOLICE               apolice, obrigatoria quando "1"
- *   AZUL_PRODUTO_NATUREZA                 texto inicial da natureza do produto
+ *   AZUL_PRODUTO_NATUREZA                 texto inicial da natureza do produto (vazia: "Papelaria")
  *
  * SANDBOX POR PADRAO. Producao so com AZUL_EDI_AMBIENTE=producao; e com ambiente
  * diferente de producao, uma base de URL que aponte para o host de producao e
@@ -106,7 +107,8 @@ export function lerConfigAzul(): ResultadoConfigAzul {
 
 /** Texto inicial da natureza do produto no modal (editavel pelo operador). */
 export function naturezaProdutoPadrao(): string {
-  return env("AZUL_PRODUTO_NATUREZA");
+  // Sem a variavel: "Papelaria", o que a Ideal sempre usa (09/12/2026).
+  return env("AZUL_PRODUTO_NATUREZA") || NATUREZA_PADRAO_AZUL;
 }
 
 /**

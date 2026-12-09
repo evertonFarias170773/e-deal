@@ -24,6 +24,7 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, Loader2, Plus, Trash2 } from "lucide-react";
 import { formatCurrency } from "@/lib/formatters/currency";
 import {
+  NATUREZA_PADRAO_AZUL,
   SERVICOS_AZUL,
   SOMA_MINIMA_DIMENSOES_CM,
   validarNaturezaProduto,
@@ -89,7 +90,7 @@ export function AzulSecaoDespacho({
   const [preparando, setPreparando] = useState(false);
   const [erroPreparo, setErroPreparo] = useState<string | null>(null);
   const [servico, setServico] = useState<ServicoAzul | "">(servicoDaCotacao(freteServico));
-  const [natureza, setNatureza] = useState("");
+  const [natureza, setNatureza] = useState(NATUREZA_PADRAO_AZUL);
   const [unidadeDestino, setUnidadeDestino] = useState("");
   const [linhas, setLinhas] = useState<LinhaVolume[]>([]);
   const [ie, setIe] = useState("");
@@ -162,7 +163,8 @@ export function AzulSecaoDespacho({
       return;
     }
     setPreparo(r);
-    setNatureza((atual) => atual || r.naturezaPadrao);
+    // Operador ainda nao mexeu: vale o padrao do servidor ("Papelaria" ou AZUL_PRODUTO_NATUREZA).
+    setNatureza((atual) => (!atual.trim() || atual === NATUREZA_PADRAO_AZUL ? r.naturezaPadrao || NATUREZA_PADRAO_AZUL : atual));
     setUnidadeDestino(r.baseDestino?.base ?? "");
     setLinhas(linhasIniciais(r));
     setIe(r.destinatario.ie);

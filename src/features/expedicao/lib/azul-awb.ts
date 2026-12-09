@@ -53,6 +53,13 @@ export const SERVICOS_AZUL: readonly ServicoAzul[] = ["EXPRESSO", "STANDARD"];
  * destino. Na API isso e TipoEntrega "Aeroporto" e TaxaColeta false. Nao ha escolha
  * na tela; a rota ignora qualquer outro valor vindo do corpo.
  */
+/**
+ * Natureza do produto que a secao da AWB traz preenchida (Everton, 09/12/2026: a
+ * Ideal sempre usa "Papelaria"). Continua editavel. AZUL_PRODUTO_NATUREZA no
+ * servidor, quando preenchida, troca este padrao.
+ */
+export const NATUREZA_PADRAO_AZUL = "Papelaria";
+
 export const TIPO_ENTREGA_AZUL: TipoEntregaAzul = "Aeroporto";
 export const TAXA_COLETA_AZUL = false;
 

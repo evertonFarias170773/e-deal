@@ -161,5 +161,10 @@ checar("Correios sem prepostagem: igual a antes", resumo(etiquetaDoPedido({ ...e
 checar("Correios com prepostagem: igual a antes", resumo(etiquetaDoPedido({ ...ent, tipoFrete: "CORREIOS", correiosIdPrepostagem: "X1" })), ["CORREIOS", "Etiqueta Correios (oficial)", false]);
 checar("retirada: igual a antes, mesmo com AWB", resumo(etiquetaDoPedido({ ...ent, modalidadeFrete: "RETIRA", azulAwb: "999" })), ["RETIRADA", "Etiqueta de retirada", false]);
 
+// Natureza padrao (09/12/2026): Papelaria, aceita pela validacao.
+const { NATUREZA_PADRAO_AZUL } = await import("../../src/features/expedicao/lib/azul-awb.ts");
+checar("natureza padrao e Papelaria", NATUREZA_PADRAO_AZUL, "Papelaria");
+checar("Papelaria passa na validacao", validarNaturezaProduto(NATUREZA_PADRAO_AZUL), null);
+
 console.log(falhas === 0 ? "\nTUDO OK (Despachar)" : `\n${falhas} FALHA(S)`);
 process.exitCode = falhas === 0 ? 0 : 1;
