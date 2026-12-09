@@ -16,6 +16,8 @@
  *        - empresa fora de `EMPRESAS_NFSE_LIBERADAS` é recusada em homologação e
  *          em produção, antes de qualquer escrita (a reserva é a primeira);
  *        - empresa 2 em homologação passa como antes;
+ *        - (08/12/2026) empresa 1 (Ideal Gráfica) passa igual, nos dois
+ *          ambientes, e lê o percentual dela;
  *        - empresa 2 em produção passa (não há mais `AMBIENTE_SEM_CAMINHO`);
  *        - ambiente vazio ou desconhecido é recusado;
  *        - o corpo mandado ao n8n não leva o ambiente;
@@ -157,7 +159,7 @@ falso.responder("notas_fiscais:select", { data: { id: "nfe-2", ref: "NFE-12345-0
 
 /* ----------------------------------------------------- C. emitir NFS-e */
 
-checar("emitir: a lista de empresas e a de sempre", EMPRESAS_NFSE_LIBERADAS, [2]);
+checar("emitir: a lista de empresas e a Ideal Grafica e a Biro", EMPRESAS_NFSE_LIBERADAS, [1, 2]);
 
 type Percentual = { data: unknown; error: { message: string } | null };
 const PERCENTUAL_DO_MES: Percentual = { data: [{ competencia: MES_ATUAL, percentual: "15.20" }], error: null };
@@ -176,10 +178,25 @@ async function emitirCom(idEmpresa: number | null, ambiente: string | null, perc
   return { status: r.status, corpo: await r.json() };
 }
 
-for (const [idEmpresa, ambiente] of [[1, "homologacao"], [1, "producao"], [3, "homologacao"], [3, "producao"], [null, "homologacao"]] as [number | null, string][]) {
+for (const [idEmpresa, ambiente] of [[3, "homologacao"], [3, "producao"], [null, "homologacao"]] as [number | null, string][]) {
   const { status, corpo } = await emitirCom(idEmpresa, ambiente);
   checar(`emitir empresa ${idEmpresa} em ${ambiente}: EMPRESA_NAO_LIBERADA`, [status, corpo.success, corpo.code], [422, false, "EMPRESA_NAO_LIBERADA"]);
   checar(`emitir empresa ${idEmpresa} em ${ambiente}: sem reserva, sem webhook, sem escrita`, [rpcs(), saidas, escritas()], [[], [], []]);
+}
+
+for (const ambiente of ["homologacao", "producao"]) {
+  const { status, corpo } = await emitirCom(1, ambiente);
+  checar(`emitir empresa 1 em ${ambiente}: passa`, [status, corpo.success, corpo.ref, corpo.code ?? null], [200, true, "NFS-88888-001", null]);
+  const leitura = falso.chamadas.find((c) => c.tabela === "empresas_percentual_simples");
+  checar(`emitir empresa 1 em ${ambiente}: le o percentual da empresa 1`, leitura?.filtros, [["eq", ["id_empresa", 1]], ["eq", ["competencia", MES_ATUAL]]]);
+  checar(`emitir empresa 1 em ${ambiente}: um webhook, o mesmo corpo da Biro`, saidas.map((s) => [s.url, Object.keys(s.corpo as object).sort()]), [
+    ["https://10074.hostoo.net.br/webhook/emitir-nfse-focus", ["competencia_percentual_simples", "percentual_total_tributos_simples_nacional", "ref", "supabase_url"]]
+  ]);
+}
+
+{
+  const { status, corpo } = await emitirCom(1, "producao", { data: [], error: null });
+  checar("emitir empresa 1 sem percentual do mes: PERCENTUAL_SIMPLES_NAO_CADASTRADO, sem webhook", [status, corpo.code, saidas.length, rpcs()], [422, "PERCENTUAL_SIMPLES_NAO_CADASTRADO", 0, []]);
 }
 
 for (const ambiente of ["homologacao", "producao"]) {

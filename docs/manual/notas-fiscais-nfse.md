@@ -1,12 +1,12 @@
 # Notas fiscais: NFS-e (nota de serviço)
 
-> **Última revisão:** 08/12/2026 (no menu lateral, **Configurações** → **Empresas** abre a tela do percentual; antes o item aparecia apagado, com "em breve"). 30/11/2026 (a **Descrição do serviço** usa o **Nome na nota fiscal** do produto, quando o item tem). 16/11/2026 (no **Histórico**, o menu da NFS-e autorizada ganhou **Copiar chave de acesso**, que copia a chave de 50 dígitos). 12/11/2026 (a descrição do serviço fecha com "Total: R$ X", igual ao **Valor da nota** e acompanhando quando ele é alterado; o rascunho é recusado se não bater). 11/11/2026 (as informações complementares abrem com a **Observação para a nota fiscal** do pedido; selos **Obs. para a NF** e **Obs. interna** no cabeçalho da janela). 10/11/2026 (item com valor fixo: o valor unitário da tabela e da descrição é o subtotal dividido pela quantidade, como na NF-e, e cada linha da descrição termina com "- Subtotal R$ …"). 05/11/2026 (percentual do Simples da Lei 12.741 por empresa e mês, em Configurações → Empresas; sem o mês cadastrado a NFS-e não sai. A descrição do serviço termina nos itens e no frete: saíram a condição de pagamento e a natureza da operação). 04/11/2026: frete na nota integral; endereço do tomador fixo, sem lista; tomador é o pagador do pedido; histórico da NFS-e em aba própria
+> **Última revisão:** 09/12/2026 (o botão **NFS-e** passa a aparecer também em pedido da **IDEAL GRÁFICA**, que emite em **produção**: a nota vale, como a da Birô; no menu lateral, **Configurações** → **Empresas** abre a tela do percentual; antes o item aparecia apagado, com "em breve"). 30/11/2026 (a **Descrição do serviço** usa o **Nome na nota fiscal** do produto, quando o item tem). 16/11/2026 (no **Histórico**, o menu da NFS-e autorizada ganhou **Copiar chave de acesso**, que copia a chave de 50 dígitos). 12/11/2026 (a descrição do serviço fecha com "Total: R$ X", igual ao **Valor da nota** e acompanhando quando ele é alterado; o rascunho é recusado se não bater). 11/11/2026 (as informações complementares abrem com a **Observação para a nota fiscal** do pedido; selos **Obs. para a NF** e **Obs. interna** no cabeçalho da janela). 10/11/2026 (item com valor fixo: o valor unitário da tabela e da descrição é o subtotal dividido pela quantidade, como na NF-e, e cada linha da descrição termina com "- Subtotal R$ …"). 05/11/2026 (percentual do Simples da Lei 12.741 por empresa e mês, em Configurações → Empresas; sem o mês cadastrado a NFS-e não sai. A descrição do serviço termina nos itens e no frete: saíram a condição de pagamento e a natureza da operação). 04/11/2026: frete na nota integral; endereço do tomador fixo, sem lista; tomador é o pagador do pedido; histórico da NFS-e em aba própria
 > **Caminho no menu:** Financeiro → Notas fiscais → aba **Fila Faturamento** → **NFS-e**
 > **Endereço:** `/notas-fiscais`
 
 ## Para que serve
 
-É a emissão da **nota de serviço** (NFS-e) de um pedido, pela janela **Gerar NFS-e**. Só vale para pedido da **BIRÔ IDEAL**: nas outras empresas o botão não aparece.
+É a emissão da **nota de serviço** (NFS-e) de um pedido, pela janela **Gerar NFS-e**. Vale para pedido da **BIRÔ IDEAL** e da **IDEAL GRÁFICA** (no filtro de empresa da fila, **INGRESSO IDEAL**): nas outras empresas (E3) o botão não aparece.
 
 A nota de produtos (NF-e), a fila, o histórico e tudo o que vem depois da nota estão em [Notas fiscais](notas-fiscais.md). Aqui ficam a janela da NFS-e, as regras dela e os avisos que ela dá.
 
@@ -23,7 +23,7 @@ Nomes exatamente como aparecem na tela. Os botões da fila, do histórico e da N
 
 | Nome na tela | Onde fica | O que faz |
 |---|---|---|
-| **NFS-e** | Aba Fila, coluna **Ação**, entre **Nota emitida no sistema antigo** e **Faturar**; só em pedido da **BIRÔ IDEAL** | Abre a janela **Gerar NFS-e**. O texto muda com a nota de serviço do pedido: **NFS-e** (sem nota ou com rascunho), **NFS-e nº N** (autorizada), **NFS-e em análise** e **NFS-e (reenviar)** (o envio falhou). |
+| **NFS-e** | Aba Fila, coluna **Ação**, entre **Nota emitida no sistema antigo** e **Faturar**; só em pedido da **BIRÔ IDEAL** e da **IDEAL GRÁFICA** | Abre a janela **Gerar NFS-e**. O texto muda com a nota de serviço do pedido: **NFS-e** (sem nota ou com rascunho), **NFS-e nº N** (autorizada), **NFS-e em análise** e **NFS-e (reenviar)** (o envio falhou). |
 | **Endereço que vai na nota** | Janela **Gerar NFS-e**, seção **Endereço do tomador** | Só mostra, não se escolhe: é o endereço **principal** do tomador (o pagador do pedido, quando há), o mesmo que a NF-e usa para o destinatário comercial. Para mudar, corrija o endereço principal no cadastro do cliente. |
 | **Serviço fiscal** (lista) | Janela **Gerar NFS-e**, seção **Serviço e itens** | Escolhe o serviço da nota entre os serviços ativos do cadastro. Abaixo aparecem o código de tributação e o NBS do escolhido. Hoje há um serviço só (13.05.01). |
 | Caixa de marcar de cada item | Janela **Gerar NFS-e**, tabela de itens | Diz se o item do pedido entra na nota. Todos vêm marcados, e pelo menos um tem de ficar. |
@@ -54,7 +54,7 @@ Nomes exatamente como aparecem na tela. Os botões da fila, do histórico e da N
 
 ### Emitir a NFS-e (nota de serviço) de um pedido
 
-Só para pedido da **BIRÔ IDEAL** e para quem tem a permissão **Emitir NFS-e (Serviço)**.
+Só para pedido da **BIRÔ IDEAL** e da **IDEAL GRÁFICA** e para quem tem a permissão **Emitir NFS-e (Serviço)**.
 
 1. Na aba **Fila Faturamento**, ache o pedido e clique em **NFS-e**, entre **Nota emitida no sistema antigo** e **Faturar**.
 2. A janela abre com o título **NFS-e · Pedido #N**, o selo do status (Novo enquanto o rascunho não foi criado; depois Rascunho, Em análise, Autorizada ou Erro) e a faixa do ambiente. Em homologação a faixa é amarela e diz "HOMOLOGAÇÃO: NOTA DE TESTE, sem valor fiscal"; em produção é vermelha.
@@ -96,15 +96,16 @@ Cadastro inicial: **BIRÔ IDEAL**, outubro/2026 e novembro/2026 com 15,20%. O de
 #### Saber se a NFS-e emitida pelo Vibe vale (homologação ou produção)
 
 1. Abra a janela **Gerar NFS-e** do pedido e olhe a faixa do ambiente no topo. No **Histórico NF-e / NFS-e**, aba **NFS-e (Serviços)**, olhe a coluna **Ambiente**.
-2. **HOMOLOGAÇÃO** quer dizer nota de teste, sem valor fiscal. Hoje toda NFS-e emitida pelo Vibe sai assim.
-3. Ainda não dá para emitir NFS-e em produção pelo Vibe. A emissão em produção existe no sistema só para a **BIRÔ IDEAL** e não foi ativada.
-4. Para ter uma NFS-e com valor fiscal, emita pelo portal nacional (www.nfse.gov.br). O cancelamento de NFS-e também é pelo portal.
+2. **PRODUÇÃO** é a nota que vale. **HOMOLOGAÇÃO** quer dizer nota de teste, sem valor fiscal.
+3. Hoje a **BIRÔ IDEAL** e a **IDEAL GRÁFICA** emitem em produção: a nota das duas pelo Vibe vale.
+4. Antes de emitir, confira que a faixa mostra **PRODUÇÃO** e a empresa certa. O cancelamento de NFS-e é pelo portal nacional (www.nfse.gov.br).
 
 ## Regras e bloqueios
 
-- NFS-e (nota de serviço): sai pelo botão **NFS-e** da fila, só para pedido da **BIRÔ IDEAL**. Para as outras empresas o botão não aparece e o servidor recusa.
-- Hoje a NFS-e pelo Vibe sai em **HOMOLOGAÇÃO**: é nota de teste, sem valor fiscal (o DANFSe traz o aviso "sem validade jurídica").
-- A emissão em produção existe no sistema só para a **BIRÔ IDEAL** e ainda não foi ativada: a empresa continua em homologação. Enquanto a janela mostrar **HOMOLOGAÇÃO**, a nota não vale, e a NFS-e de verdade continua sendo emitida pelo portal nacional (www.nfse.gov.br).
+- NFS-e (nota de serviço): sai pelo botão **NFS-e** da fila, só para pedido da **BIRÔ IDEAL** e da **IDEAL GRÁFICA**. Para as outras empresas (E3) o botão não aparece e o servidor recusa.
+- O ambiente é o da empresa emissora: hoje a **BIRÔ IDEAL** e a **IDEAL GRÁFICA** emitem em **PRODUÇÃO**. Nota em **HOMOLOGAÇÃO** é teste, sem valor fiscal (o DANFSe traz o aviso "sem validade jurídica"). A faixa da janela sempre mostra qual é.
+- A **IDEAL GRÁFICA** usa o mesmo serviço (13.05.01), o mesmo regime e a mesma regra de ISS da **BIRÔ IDEAL**, e precisa do percentual do Simples dela cadastrado para o mês.
+- Pedido com NFS-e **autorizada** sai da fila e não aceita outra NFS-e, seja qual for o ambiente. Na **IDEAL GRÁFICA**, use o botão só quando o pedido for mesmo de serviço.
 - **Percentual do Simples (Lei 12.741):** a nota usa o percentual da empresa emissora cadastrado para o **mês da emissão**, no horário de Brasília (uma nota emitida em 01/12 usa dezembro). Sem o mês cadastrado, a janela mostra o aviso vermelho, o **Emitir NFS-e** fica apagado e o servidor também recusa. O mês anterior não vale para o mês seguinte. Regime, ISSQN, retenção e IBS/CBS não mudam com isso.
 - Um pedido tem uma NFS-e viva por vez:
   - com nota autorizada, a janela só mostra a nota e não cria outra;
@@ -148,7 +149,7 @@ Cadastro inicial: **BIRÔ IDEAL**, outubro/2026 e novembro/2026 com 15,20%. O de
 
 ## O que não confundir
 
-- **NF-e** e **NFS-e**: a NF-e é a nota dos produtos do pedido; a NFS-e é a nota de serviço, só da **BIRÔ IDEAL**. Um pedido pode ter as duas, cada uma com a própria numeração.
+- **NF-e** e **NFS-e**: a NF-e é a nota dos produtos do pedido; a NFS-e é a nota de serviço, só da **BIRÔ IDEAL** e da **IDEAL GRÁFICA**. Um pedido pode ter as duas, cada uma com a própria numeração.
 - Abas **NF-e (Produtos)** e **NFS-e (Serviços)** do Histórico: são listas separadas, cada uma com a própria busca e os próprios filtros. A NFS-e vem da emitida mais nova para a mais antiga.
 - **Rascunho** e **nota**: o **Criar rascunho** só grava a composição no Vibe. A nota só existe para a prefeitura depois do **Emitir NFS-e**.
 
@@ -156,7 +157,7 @@ Cadastro inicial: **BIRÔ IDEAL**, outubro/2026 e novembro/2026 com 15,20%. O de
 
 | O que aparece | Por que acontece | O que fazer |
 |---|---|---|
-| "A emissão de NFS-e pelo Vibe não está liberada para ..." | O pedido não é da **BIRÔ IDEAL**. | Não há NFS-e pelo Vibe para essa empresa. |
+| "A emissão de NFS-e pelo Vibe não está liberada para ..." | O pedido não é da **BIRÔ IDEAL** nem da **IDEAL GRÁFICA**. | Não há NFS-e pelo Vibe para essa empresa. |
 | "Sem percentual do Simples (Lei 12.741) cadastrado para 11/2026 na ... Cadastre em Configurações → Empresas antes de emitir." | A empresa emissora não tem o percentual do mês da emissão. | Lance o mês em **Configurações** → **Empresas** e abra a janela de novo. Nada foi enviado. |
 | "O cliente não tem CPF (11 dígitos) ou CNPJ (14 dígitos) no cadastro." | O documento do cliente está vazio ou incompleto. | Corrija o cadastro do cliente e abra a janela de novo. |
 | "O tomador não tem endereço cadastrado." / "O tomador não tem endereço principal no cadastro." / "O endereço principal do tomador está com o cadastro incompleto (rua, cidade ou UF)." | Não há endereço principal utilizável no cadastro do tomador. | Corrija o endereço principal no cadastro do cliente e abra a janela de novo. |

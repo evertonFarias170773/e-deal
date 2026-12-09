@@ -50,7 +50,7 @@ import { ehAdministradorServerSide } from "@/lib/auth/verificar-permissao";
  *   vai nulo, e a nota nasce sem texto.
  *
  * EMPRESA
- *   Lista fechada no código (`EMPRESAS_NFSE_LIBERADAS`, hoje só a Ideal Birô).
+ *   Lista fechada no código (`EMPRESAS_NFSE_LIBERADAS`, hoje a Ideal Gráfica e a Ideal Birô).
  *   O cadastro da empresa não libera ninguém.
  *
  * NÃO EMITE. Quem transmite é `/api/fiscal/emitir-nfse`, com a `ref` devolvida.

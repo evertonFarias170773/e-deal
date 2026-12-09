@@ -91,9 +91,14 @@ export function nomeDoArquivoNfse(entrada: {
 /**
  * Empresas que podem emitir NFS-e pela Fila. LISTA FECHADA NO CÓDIGO, de
  * propósito: ligar `habilita_nfse` no cadastro de outra empresa não a libera.
- * 2 = Ideal Birô.
+ * 1 = Ideal Gráfica (desde 08/12/2026), 2 = Ideal Birô. A E3 (3) e a Lisiton
+ * (4) seguem fora.
+ *
+ * Liberar a empresa aqui não muda o ambiente: ele vem de
+ * `empresas.ambiente_nfse`. O fluxo do n8n escolhe a Focus (homologação ou
+ * produção) pelo ambiente gravado na nota.
  */
-export const EMPRESAS_NFSE_LIBERADAS: readonly number[] = [2];
+export const EMPRESAS_NFSE_LIBERADAS: readonly number[] = [1, 2];
 
 /**
  * Empresa emitente a partir do texto de `propostas.empresa`.

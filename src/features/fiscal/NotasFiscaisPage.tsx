@@ -2299,7 +2299,7 @@ export function NotasFiscaisPage() {
    * Botão "NFS-e" da linha do pedido.
    *
    * Só existe para pedido de empresa liberada (lista fechada no código, hoje a
-   * Ideal Birô) e para quem tem `fiscal.emit_nfse`; nas outras linhas não
+   * Ideal Gráfica e a Ideal Birô) e para quem tem `fiscal.emit_nfse`; nas outras linhas não
    * aparece, nem desligado. A empresa é a que a própria Fila já resolveu
    * (`item.id_empresa`, mesma regra de `resolverEmpresaEmitente`).
    *

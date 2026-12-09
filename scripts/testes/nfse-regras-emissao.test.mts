@@ -46,14 +46,16 @@ function checar(nome: string, obtido: unknown, esperado: unknown) {
 }
 
 // 1. Empresa
-checar("empresa: lista fechada so com a Biro", EMPRESAS_NFSE_LIBERADAS, [2]);
+checar("empresa: lista fechada com a Ideal Grafica e a Biro (08/12/2026)", EMPRESAS_NFSE_LIBERADAS, [1, 2]);
 checar(
   "empresa: textos reais de propostas.empresa",
   ["IDEAL BIRÔ SERV. GRAFICOS", "Ideal Biro", "E3 BRINDES LTDA", "E3 Brindes", "IDEAL GRÁFICA EXPRESSA EIRELI", "Ideal Grafica", "", null].map(empresaEmitenteDoTexto),
   [2, 2, 3, 3, 1, 1, 1, 1]
 );
-checar("empresa: so a 2 e liberada", [1, 2, 3, 4, null, undefined].map(empresaLiberadaParaNfse), [false, true, false, false, false, false]);
-checar("empresa: texto nao reconhecido nao libera", empresaLiberadaParaNfse(empresaEmitenteDoTexto("DSEG IMPRESSOS")), false);
+checar("empresa: so a 1 e a 2 sao liberadas", [1, 2, 3, 4, null, undefined].map(empresaLiberadaParaNfse), [true, true, false, false, false, false]);
+checar("empresa: texto da Ideal Grafica libera, o da E3 nao", ["IDEAL GRÁFICA EXPRESSA EIRELI", "E3 BRINDES LTDA"].map((t) => empresaLiberadaParaNfse(empresaEmitenteDoTexto(t))), [true, false]);
+// Desde 08/12/2026: texto nao reconhecido cai na Ideal Grafica (1), a mesma regra da NF-e e da Fila, e a 1 e liberada.
+checar("empresa: texto nao reconhecido cai na Ideal Grafica e libera", [empresaEmitenteDoTexto("DSEG IMPRESSOS"), empresaLiberadaParaNfse(empresaEmitenteDoTexto("DSEG IMPRESSOS"))], [1, true]);
 
 // 2. Status
 const situacoes = (lista: (string | null)[]) => lista.map(situacaoDoStatus);
