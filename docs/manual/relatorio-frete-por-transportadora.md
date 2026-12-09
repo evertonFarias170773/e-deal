@@ -1,6 +1,6 @@
 # Relatório: Frete cobrado por transportadora
 
-> **Última revisão:** 26/11/2026 (coluna e cartão **À parte** / **Cobrado à parte**: a diferença de frete cobrada à parte quando a transportadora foi trocada cobrando a diferença; a última coluna passa a se chamar **Custo do transporte**). 26/11/2026 (coluna e cartão **Abonado**: a diferença de frete absorvida quando a transportadora foi trocada abonando a diferença). 28/10/2026
+> **Última revisão:** 09/12/2026 (grupo **Azul**: o cadastro 70362, AZUL LINHAS AEREAS, e o 808, SVT TRANSPORTES, que era a Azul até 09/12/2026). 26/11/2026 (coluna e cartão **À parte** / **Cobrado à parte**: a diferença de frete cobrada à parte quando a transportadora foi trocada cobrando a diferença; a última coluna passa a se chamar **Custo do transporte**). 26/11/2026 (coluna e cartão **Abonado**: a diferença de frete absorvida quando a transportadora foi trocada abonando a diferença). 28/10/2026
 > **Caminho no menu:** Relatórios → Expedição → Frete cobrado por transportadora
 > **Endereço:** `/relatorios/expedicao/frete-por-transportadora`
 
@@ -48,7 +48,8 @@ Nomes exatamente como aparecem na tela.
 - **Nomes da mesma transportadora são somados numa linha só** (desde 28/10/2026). O nome gravado no despacho varia conforme o cadastro que a tela tinha na hora, e o relatório junta assim:
   - **Correios**: tipo de envio Correios, cadastros 39975 e 663, ou os nomes SEDEX, PAC, Correios e CORREIOS SEDE;
   - **Motoboy**: tipo de envio Motoboy, cadastro 997, ou os nomes Motoboy e B M EXPRESS;
-  - **VEPPO**: cadastro 120018, ou os nomes VEPPO e ESTACAO RODOVIARIA CENTRAL DE PORTO ALEGRE.
+  - **VEPPO**: cadastro 120018, ou os nomes VEPPO e ESTACAO RODOVIARIA CENTRAL DE PORTO ALEGRE;
+  - **Azul**: cadastros 70362 (AZUL LINHAS AEREAS BRASILEIRAS S.A.) e 808 (SVT, a transportadora da Azul até 09/12/2026), ou os nomes Azul, Azul Cargo, SVT TRANSPORTES e SVT PROVEDOR LOGISTICO LTDA.
 
   Vale primeiro o tipo de envio, depois o cadastro, depois o nome; maiúsculas e acentos não contam. As demais transportadoras aparecem pelo nome gravado, como antes, e um nome que o relatório não conhece aparece como está. Um aviso abaixo da tabela lista os nomes gravados que entraram em cada grupo, com a quantidade de despachos. Nada gravado no despacho muda: é só a forma de agrupar.
 - Cada combinação de transportadora e modalidade aparece em linha própria (por exemplo, a mesma transportadora em CIF e em FOB).
