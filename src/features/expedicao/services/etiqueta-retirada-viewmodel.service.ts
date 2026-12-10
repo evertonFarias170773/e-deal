@@ -1,6 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { rotuloClienteComNumero } from "../lib/cliente-rotulo";
-import { resolverIdDestinatarioEtiqueta } from "../lib/destinatario-etiqueta";
+import {
+  idDestinatarioEtiquetaVigente,
+  resolverIdDestinatarioEtiqueta,
+  telefoneComReserva
+} from "../lib/destinatario-etiqueta";
+import { telefoneDestinatario } from "../lib/telefone-destinatario";
+import { idClienteFinalDaIntegracao } from "../lib/cliente-final-integracao.server";
 
 /**
  * Etiqueta da RETIRA NO BALCAO — o terceiro documento da Expedicao.
@@ -103,11 +109,29 @@ export async function montarEtiquetaRetiradaViewModel(
    * escolheu no despacho. Mesma resolucao dos outros dois documentos, pela mesma
    * funcao: id que nao seja o cliente nem o pagador cai no cliente.
    */
-  const idDestinatario = resolverIdDestinatarioEtiqueta(
-    idCliente,
-    proposta.id_faturado !== null && proposta.id_faturado !== undefined ? Number(proposta.id_faturado) : null,
-    exp?.id_cliente_destinatario_etiqueta as number | null | undefined
-  );
+  const idFaturado =
+    proposta.id_faturado !== null && proposta.id_faturado !== undefined ? Number(proposta.id_faturado) : null;
+  const idGravado = exp?.id_cliente_destinatario_etiqueta as number | null | undefined;
+
+  /**
+   * PEDIDO DA INTEGRACAO LISITON (10/12/2026, pedido do Everton; caso 26577):
+   * mesmo destinatario da 10x15. O cliente final vence tudo, pela mesma funcao
+   * (`idDestinatarioEtiquetaVigente` com `idClienteFinalIntegracao`), e o
+   * telefone e o dele; sem telefone, o da 8469 (`telefoneComReserva`).
+   * Os outros pedidos nao passam por aqui e seguem a regra de sempre da
+   * retirada, sem mudanca.
+   */
+  const idClienteFinal = await idClienteFinalDaIntegracao(idInt);
+  const idDestinatario =
+    idClienteFinal !== null
+      ? idDestinatarioEtiquetaVigente({
+          despachoConfirmado: false,
+          idClienteProposta: idCliente,
+          idFaturado,
+          idGravadoNoDespacho: idGravado,
+          idClienteFinalIntegracao: idClienteFinal
+        })
+      : resolverIdDestinatarioEtiqueta(idCliente, idFaturado, idGravado);
 
   const { data: cliente } = idDestinatario !== null
     ? await supabase
@@ -116,6 +140,21 @@ export async function montarEtiquetaRetiradaViewModel(
         .eq("id_cliente", idDestinatario)
         .maybeSingle()
     : { data: null };
+
+  let telefone = fmtTelefone(cliente?.whatsapp_1 || cliente?.telefone_fixo);
+  if (idClienteFinal !== null) {
+    const doFinal = telefoneDestinatario(cliente?.whatsapp_1, cliente?.telefone_fixo);
+    let reserva = "";
+    if (!doFinal && idCliente !== null) {
+      const { data: doPedido } = await supabase
+        .from("clientes")
+        .select("whatsapp_1, telefone_fixo")
+        .eq("id_cliente", idCliente)
+        .maybeSingle();
+      reserva = telefoneDestinatario(doPedido?.whatsapp_1, doPedido?.telefone_fixo);
+    }
+    telefone = telefoneComReserva(doFinal, reserva);
+  }
 
   // Remetente do rodapé: empresa do pedido, casada por nome — mesma consulta da 10x15.
   const nomeEmpresa = String(proposta.empresa ?? "").trim();
@@ -144,7 +183,7 @@ export async function montarEtiquetaRetiradaViewModel(
           ? proposta.cliente || cliente?.nome || cliente?.fantasia || `Pedido #${idInt}`
           : cliente?.nome || cliente?.fantasia || `Cadastro ${idDestinatario}`
       ),
-      telefone: fmtTelefone(cliente?.whatsapp_1 || cliente?.telefone_fixo)
+      telefone
     },
     prontoEm: fmtDataHora(exp?.data_pronto as string | null | undefined),
     remetenteRodape: [
