@@ -1,6 +1,6 @@
 # Contas a Pagar: lançar título (boleto, nota, fatura) e parcelas
 
-> **Última revisão:** 10/12/2026 (quadro **Anexos** no título: nota, XML, boleto, contrato, recibo e comprovante)
+> **Última revisão:** 10/12/2026 (**Importar XML da NF-e** no novo título; quadro **Anexos** no título: nota, XML, boleto, contrato, recibo e comprovante)
 > **Caminho no menu:** Financeiro → Contas a Pagar
 > **Endereço:** `/contas-a-pagar` (lista), `/contas-a-pagar/novo` (novo título), `/contas-a-pagar/<número>` (título)
 
@@ -23,6 +23,8 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 | Nome na tela | Onde fica | O que faz |
 |---|---|---|
 | **Novo título** | Topo da lista | Abre o formulário de título novo. |
+| Quadro **Importar XML da NF-e** (escolher arquivo) | Topo do formulário de título novo | Lê o XML da nota e preenche o título. |
+| **Descartar importação** | Quadro **Importar XML da NF-e**, depois de ler um XML | Limpa o formulário para começar de novo. |
 | **Vencidos**, **Vence hoje**, **Próximos 3 dias**, **Aguardando aprovação** | Cards no topo da lista | Mostram quantas parcelas há em cada caso. Clicar filtra a lista; clicar de novo tira o filtro. |
 | **Buscar fornecedor, CNPJ ou número** | Filtros da lista | Procura pelo nome, código ou CNPJ do fornecedor, pelo número do documento ou pela descrição. |
 | **Todas as empresas** / **Todas as situações** / **De** / **Até** | Filtros da lista | Filtram por empresa, situação do título e período de vencimento. |
@@ -50,6 +52,15 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 2. Escolha a **Empresa** e o **Fornecedor**, o **Tipo de documento**, e preencha **Número** e **Valor total**. Para NF-e, preencha a **Chave de acesso (NF-e)**.
 3. Em **Parcelas**, preencha **Vencimento** e **Valor**. No boleto, cole o **Código de barras ou linha digitável**.
 4. Clique em **Enviar para aprovação** (ou **Salvar rascunho** para terminar depois).
+
+### Importar o XML da NF-e do fornecedor
+
+1. Clique em **Novo título** e escolha a **Empresa** que recebeu a nota.
+2. No quadro **Importar XML da NF-e**, escolha o arquivo .xml da nota.
+3. O sistema confere a chave e se a nota foi emitida para a empresa escolhida, e preenche fornecedor, número, série, chave, emissão, competência, valor e as duplicatas como parcelas.
+4. Se o fornecedor não tinha cadastro, ele é cadastrado como **Fornecedor** com os dados do XML (razão social, CNPJ, IE e endereço). A mensagem verde diz o que aconteceu.
+5. Confira os dados. Se a nota não tem duplicatas, a parcela vem com o valor total e o **Vencimento** em branco: preencha.
+6. Clique em **Salvar rascunho**. O título nasce em **Rascunho** e o XML fica no quadro **Anexos**, como tipo **XML**. Depois, confira e clique em **Enviar para aprovação**.
 
 ### Lançar um título em várias parcelas
 
@@ -95,6 +106,11 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 - A **Conta prevista** tem que ser uma conta ativa da mesma empresa do título.
 - Título **Aprovado**, **Quitado** ou **Cancelado** não se altera nesta tela.
 - Toda gravação fica no histórico do sistema, com quem fez e quando.
+- Importação do XML: só NF-e (modelo 55); a nota tem de ser para o CNPJ da empresa do título; a chave tem de ter o dígito verificador certo; a mesma nota não é importada duas vezes na mesma empresa (enquanto o título anterior não estiver cancelado). Depois de ler o XML, a **Empresa** fica travada; para trocar, use **Descartar importação**.
+- Na importação, emitente já cadastrado como **Cliente** não vira fornecedor: o ADM decide. CNPJ com mais de um cadastro também precisa ser resolvido no cadastro antes.
+- Se as duplicatas não somam o valor da nota (desconto ou parte à vista), o título usa a soma das duplicatas e a mensagem avisa a diferença.
+- O título importado só tem **Salvar rascunho** no primeiro salvar; **Enviar para aprovação** aparece depois, no título salvo.
+- A chave de acesso digitada à mão também é conferida (dígito verificador).
 - Anexo aceita PDF, imagem (PNG, JPG, WEBP) ou XML, até 15 MB por arquivo, e vários por título. Título cancelado não recebe anexo.
 - Remover anexo não apaga o arquivo: ele sai da lista do título, fica guardado e aparece em **Mostrar removidos**, com quem removeu, quando e o motivo.
 - Ver e baixar anexo pede a permissão **Visualizar Contas a Pagar**; enviar e remover pedem **Lançar Contas a Pagar**. O link do arquivo vale por 1 minuto: para abrir de novo, clique outra vez em **Abrir**.
@@ -118,6 +134,11 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 | "Sem permissão para lançar no Contas a Pagar." | Seu perfil não tem a permissão. | Peça ao ADM. |
 | "... só PDF, imagem (PNG, JPG, WEBP) ou XML." ou "... passa de 15 MB." | Arquivo de outro formato ou grande demais. | Salve em PDF ou reduza o arquivo. |
 | "Escolha o tipo do anexo." | O **Tipo do anexo** ficou em branco. | Escolha o tipo antes de **Enviar anexo**. |
+| "Esta NF-e foi emitida para o CNPJ ..., não para ..." | A nota é de outra empresa do grupo (ou de outro destinatário). | Troque a **Empresa** do título ou use o XML certo. |
+| "Esta NF-e (chave ...) já está lançada nesta empresa, no título nº X." | A nota já foi importada ou lançada. | Abra o título X. |
+| "Chave de acesso ... inválida: o dígito verificador não confere." | XML corrompido ou chave digitada errada. | Baixe o XML de novo ou confira a chave. |
+| "Este XML é de modelo 65; a importação aceita só NF-e (modelo 55)." | É uma NFC-e (cupom). | Lance à mão, sem XML. |
+| "O emitente (CPF/CNPJ ...) já está cadastrado como CLIENTE ..." | O fornecedor existe como cliente. | Fale com o ADM. |
 | "Sem permissão para ver anexos do Contas a Pagar." | Seu perfil não tem **Visualizar Contas a Pagar**. | Peça ao ADM. |
 
 ## Veja também
@@ -140,4 +161,7 @@ Arquivos de código de onde esta ficha saiu. O `scripts/checar-manual.mjs` lê e
 - `src/features/contas-a-pagar/services/anexos.service.ts`
 - `src/app/api/contas-a-pagar/`
 - `supabase/migrations/20261210e_cp_anexos.sql`
+- `src/features/contas-a-pagar/lib/nfe-xml.ts`
+- `src/features/contas-a-pagar/services/importar-xml.service.ts`
+- `supabase/migrations/20261210f_cp_importar_xml.sql`
 - `supabase/migrations/20261210d_cp_titulos_parcelas.sql`

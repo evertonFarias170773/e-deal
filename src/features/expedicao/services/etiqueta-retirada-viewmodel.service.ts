@@ -55,13 +55,6 @@ export type EtiquetaRetiradaViewModel = {
   remetenteRodape: string;
 };
 
-function fmtTelefone(bruto: string | null | undefined): string {
-  const d = String(bruto ?? "").replace(/\D/g, "");
-  if (d.length === 11) return d.replace(/^(\d{2})(\d{5})(\d{4})$/, "($1) $2-$3");
-  if (d.length === 10) return d.replace(/^(\d{2})(\d{4})(\d{4})$/, "($1) $2-$3");
-  return String(bruto ?? "").trim();
-}
-
 /** dd/mm/aaaa às HH:MM em horário de São Paulo. Vazio quando não há data. */
 function fmtDataHora(iso: string | null | undefined): string {
   if (!iso) return "";
@@ -141,9 +134,16 @@ export async function montarEtiquetaRetiradaViewModel(
         .maybeSingle()
     : { data: null };
 
-  let telefone = fmtTelefone(cliente?.whatsapp_1 || cliente?.telefone_fixo);
+  /**
+   * TELEFONE (10/12/2026, pedido do Everton; caso 21055): mesma escolha da
+   * 10x15, `telefoneDestinatario` — o primeiro campo que E telefone, na ordem
+   * whatsapp_1, telefone_fixo. Campo com texto (nome da empresa no whatsapp_1)
+   * e ignorado; nenhum serve, a linha sai sem telefone. Antes era o primeiro
+   * campo PREENCHIDO, e o 21055 imprimia o nome da empresa como telefone.
+   */
+  let telefone = telefoneDestinatario(cliente?.whatsapp_1, cliente?.telefone_fixo);
   if (idClienteFinal !== null) {
-    const doFinal = telefoneDestinatario(cliente?.whatsapp_1, cliente?.telefone_fixo);
+    const doFinal = telefone;
     let reserva = "";
     if (!doFinal && idCliente !== null) {
       const { data: doPedido } = await supabase

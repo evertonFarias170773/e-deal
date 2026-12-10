@@ -10,6 +10,8 @@ import { formatCurrency } from "@/lib/formatters/currency";
 import { formatDataCivil, formatDateTime } from "@/lib/formatters/date";
 import { montarArvore } from "./lib/config-contas-pagar";
 import { AnexosTituloCard } from "./components/AnexosTituloCard";
+import { importarXmlNfe } from "./services/importar-xml.service";
+import { enviarAnexo } from "./services/anexos.service";
 import {
   FORMAS_PAGAMENTO_TITULO,
   TIPOS_DOCUMENTO,
@@ -100,6 +102,11 @@ export function TituloFormPage({ id }: { id: number | null }) {
   const [motivoSemelhante, setMotivoSemelhante] = useState("");
   const [motivoCancelar, setMotivoCancelar] = useState("");
   const [recarga, setRecarga] = useState(0);
+  // P5: importação do XML da NF-e (só no título novo). O XML vira anexo depois do primeiro salvar.
+  const [arquivoXml, setArquivoXml] = useState<File | null>(null);
+  const [importando, setImportando] = useState(false);
+  const [avisoImportacao, setAvisoImportacao] = useState("");
+  const importado = id === null && arquivoXml !== null;
 
   useEffect(() => {
     let ativo = true;
@@ -192,6 +199,57 @@ export function TituloFormPage({ id }: { id: number | null }) {
     }));
   }
 
+  async function importarXml(arquivo: File | null) {
+    if (!arquivo) return;
+    const empresa = empresas.find((e) => String(e.id) === form.empresa_id);
+    if (!empresa) return setErro("Escolha a empresa do título antes de importar o XML.");
+    setImportando(true);
+    setErro("");
+    setAviso("");
+    setAvisoImportacao("");
+    const conteudo = await arquivo.text();
+    const r = await importarXmlNfe(conteudo, { id: empresa.id, nome: empresa.nome, cnpj: empresa.cnpj });
+    if (!r.ok) {
+      setImportando(false);
+      setArquivoXml(null);
+      return setErro(r.erro);
+    }
+    // O fornecedor pode ter acabado de nascer: relê a lista para ele aparecer no campo.
+    const op = await lerOpcoesDoFormulario();
+    if (op.ok) setFornecedores(op.dado.fornecedores);
+    const f = op.ok ? op.dado.fornecedores.find((x) => x.cliente_id === r.dado.fornecedorId) : undefined;
+    const n = r.dado.nfe;
+    setForm((atual) => ({
+      ...atual,
+      fornecedor_id: r.dado.fornecedorId,
+      tipo_documento: "NFE",
+      numero_documento: n.numero,
+      serie: n.serie,
+      chave_acesso: n.chave,
+      data_emissao: n.emissao,
+      competencia: n.emissao.slice(0, 7),
+      valor_total: centavosParaTexto(Math.round(r.dado.total * 100)),
+      forma_pagamento: atual.forma_pagamento || f?.forma_pagamento_padrao || (n.duplicatas.length ? "BOLETO" : ""),
+      descricao: atual.descricao || `NF-e ${n.numero}${n.serie ? `/${n.serie}` : ""} de ${n.emitente.nome}`
+    }));
+    setParcelas(
+      r.dado.parcelas.map((p) => ({ ...parcelaVazia(), vencimento: p.vencimento, valor: centavosParaTexto(Math.round(p.valor * 100)) }))
+    );
+    setArquivoXml(arquivo);
+    const quem =
+      r.dado.fornecedorAcao === "CADASTRO_CRIADO"
+        ? `Fornecedor novo cadastrado com os dados do XML (código ${r.dado.fornecedorCodigo}).`
+        : r.dado.fornecedorAcao === "DADOS_DE_PAGAMENTO_CRIADOS"
+          ? `Fornecedor já cadastrado (código ${r.dado.fornecedorCodigo}); os dados de pagamento dele foram criados em branco.`
+          : `Fornecedor já cadastrado (código ${r.dado.fornecedorCodigo}).`;
+    setAvisoImportacao(
+      [`XML lido: NF-e ${n.numero}, chave ${n.chave}.`, quem, r.dado.aviso, "Confira os dados e clique em Salvar rascunho: o XML fica anexado ao título."]
+        .filter(Boolean)
+        .join(" ")
+    );
+    setImportando(false);
+  }
+
   function gerarParcelas() {
     const n = Number(dividirN);
     if (!totalCentavos) return setErro("Informe o valor total antes de dividir.");
@@ -214,7 +272,7 @@ export function TituloFormPage({ id }: { id: number | null }) {
     }
     setGravando(true);
     setErro("");
-    const r = await salvarTitulo(id, form, parcelas, destino, motivo);
+    const r = await salvarTitulo(id, form, parcelas, destino, motivo, importado ? "XML" : "MANUAL");
     setGravando(false);
     if (!r.ok) {
       setErro(r.erro);
@@ -229,6 +287,16 @@ export function TituloFormPage({ id }: { id: number | null }) {
     setSemelhantes(null);
     setMotivoSemelhante("");
     setAviso(destino === "AGUARDANDO_APROVACAO" ? "Título enviado para aprovação." : "Rascunho salvo.");
+    if (id === null && arquivoXml) {
+      // O XML importado vira anexo (tipo XML) do título recém-criado, pelo caminho da P4.
+      setGravando(true);
+      const anexo = await enviarAnexo(r.tituloId, arquivoXml, "XML", "XML da NF-e importado");
+      setGravando(false);
+      if (!anexo.ok) {
+        setErro(`Título ${r.tituloId} salvo, mas o XML não foi anexado: ${anexo.erro} Abra o título e anexe pelo quadro Anexos.`);
+        return;
+      }
+    }
     if (id === null) router.push(`/contas-a-pagar/${r.tituloId}`);
     else setRecarga((n) => n + 1);
   }
@@ -276,10 +344,37 @@ export function TituloFormPage({ id }: { id: number | null }) {
         ) : null}
       </div>
 
+      {id === null && editavel && (
+        <section className="rounded-3xl border border-dashed border-[#9fd3d1] bg-[#f4fbfb] p-5">
+          <h2 className="text-lg font-semibold text-slate-950">Importar XML da NF-e</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Escolha a empresa do título e o arquivo XML da nota: o sistema preenche fornecedor, número, série, chave, emissão,
+            valor e as duplicatas como parcelas. O título nasce como rascunho.
+          </p>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input
+              type="file"
+              accept=".xml,application/xml,text/xml"
+              disabled={importando || importado}
+              onChange={(e) => importarXml(e.target.files?.[0] ?? null)}
+              className="block text-sm"
+            />
+            {importando && <span className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Lendo o XML...</span>}
+            {importado && (
+              <button type="button" onClick={() => { setArquivoXml(null); setAvisoImportacao(""); setForm(tituloVazio()); setParcelas([parcelaVazia()]); }} className={botaoSecundario}>
+                Descartar importação
+              </button>
+            )}
+          </div>
+          {avisoImportacao && <p className="mt-3 text-sm font-medium text-emerald-800">{avisoImportacao}</p>}
+        </section>
+      )}
+
       <Secao titulo="Documento">
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           <Campo rotulo="Empresa">
-            <select disabled={!editavel} value={form.empresa_id} onChange={(e) => setForm({ ...form, empresa_id: e.target.value, conta_prevista_id: "" })} className={inputClass}>
+            {/* Importado do XML: a empresa fica presa ao destinatário conferido. */}
+            <select disabled={!editavel || importado} value={form.empresa_id} onChange={(e) => setForm({ ...form, empresa_id: e.target.value, conta_prevista_id: "" })} className={inputClass}>
               <option value="">Selecione...</option>
               {empresas.map((e) => <option key={e.id} value={e.id}>{e.nome}</option>)}
             </select>
@@ -444,10 +539,15 @@ export function TituloFormPage({ id }: { id: number | null }) {
       {editavel && !semelhantes && (
         <div className="sticky bottom-4 z-10 flex flex-col gap-3 rounded-3xl border border-[#d7e5e8] bg-white/95 p-4 shadow-xl backdrop-blur sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={gravando} onClick={() => salvar("RASCUNHO")} className={botaoSecundario}>Salvar rascunho</button>
-            <button type="button" disabled={gravando} onClick={() => salvar("AGUARDANDO_APROVACAO")} className={botaoPrimario}>
-              {gravando ? "Salvando..." : "Enviar para aprovação"}
+            <button type="button" disabled={gravando} onClick={() => salvar("RASCUNHO")} className={importado ? botaoPrimario : botaoSecundario}>
+              {gravando && importado ? "Salvando..." : "Salvar rascunho"}
             </button>
+            {/* Título importado do XML nasce em rascunho: o envio para aprovação vem depois, já com o XML anexado. */}
+            {!importado && (
+              <button type="button" disabled={gravando} onClick={() => salvar("AGUARDANDO_APROVACAO")} className={botaoPrimario}>
+                {gravando ? "Salvando..." : "Enviar para aprovação"}
+              </button>
+            )}
           </div>
           {id !== null && (
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">

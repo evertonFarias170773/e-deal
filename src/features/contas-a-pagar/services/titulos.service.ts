@@ -119,13 +119,13 @@ export type FornecedorOpcao = {
 
 export type ContaOpcao = { id: number; empresa_id: number; apelido: string; ativa: boolean };
 export type CategoriaOpcao = { id: number; pai_id: number | null; codigo: string | null; nome: string; ativa: boolean };
-export type EmpresaOpcao = { id: number; nome: string };
+export type EmpresaOpcao = { id: number; nome: string; cnpj: string };
 
 export async function lerEmpresas(): Promise<EmpresaOpcao[]> {
   const client = getSupabaseClient();
   if (!client) return [];
-  const { data } = await client.from("empresas").select("id,nome_fantasia,empresa").order("id");
-  return (data ?? []).map((x) => ({ id: Number(x.id), nome: String(x.nome_fantasia || x.empresa || `Empresa ${x.id}`) }));
+  const { data } = await client.from("empresas").select("id,nome_fantasia,empresa,cnpj").order("id");
+  return (data ?? []).map((x) => ({ id: Number(x.id), nome: String(x.nome_fantasia || x.empresa || `Empresa ${x.id}`), cnpj: String(x.cnpj ?? "") }));
 }
 
 export async function lerOpcoesDoFormulario(): Promise<
@@ -145,7 +145,7 @@ export async function lerOpcoesDoFormulario(): Promise<
       .select("cliente_id,bloqueado,forma_pagamento_padrao,cliente:clientes(id_cliente,nome,fantasia,documento,categoria,ativo)"),
     client.from("cp_contas_bancarias").select("id,empresa_id,apelido,ativa").order("apelido"),
     client.from("cp_categorias").select("id,pai_id,codigo,nome,ativa"),
-    client.from("empresas").select("id,nome_fantasia,empresa").order("id"),
+    client.from("empresas").select("id,nome_fantasia,empresa,cnpj").order("id"),
     client.rpc("cp__categoria_obrigatoria")
   ]);
   const erro = f.error ?? c.error ?? cat.error ?? e.error ?? obr.error;
@@ -174,7 +174,7 @@ export async function lerOpcoesDoFormulario(): Promise<
       fornecedores,
       contas: (c.data ?? []) as ContaOpcao[],
       categorias: (cat.data ?? []) as CategoriaOpcao[],
-      empresas: (e.data ?? []).map((x) => ({ id: Number(x.id), nome: String(x.nome_fantasia || x.empresa || `Empresa ${x.id}`) })),
+      empresas: (e.data ?? []).map((x) => ({ id: Number(x.id), nome: String(x.nome_fantasia || x.empresa || `Empresa ${x.id}`), cnpj: String(x.cnpj ?? "") })),
       categoriaObrigatoria: obr.data === true
     }
   };
@@ -217,13 +217,14 @@ export async function salvarTitulo(
   titulo: TituloForm,
   parcelas: ParcelaForm[],
   situacao: "RASCUNHO" | "AGUARDANDO_APROVACAO",
-  motivoSemelhante: string
+  motivoSemelhante: string,
+  origem: "MANUAL" | "XML" = "MANUAL"
 ): Promise<RespostaSalvar> {
   const client = getSupabaseClient();
   if (!client) return { ok: false, erro: "Supabase não inicializado.", duplicidade: false };
   const { data, error } = await client.rpc("cp_titulo_salvar", {
     p_id: id,
-    p_dados: tituloParaBanco(titulo, situacao),
+    p_dados: { ...tituloParaBanco(titulo, situacao), origem },
     p_parcelas: parcelasParaBanco(parcelas),
     p_motivo_semelhante: motivoSemelhante
   });
