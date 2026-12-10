@@ -62,7 +62,57 @@ export function chaveNfeValida(chave: string | null | undefined): boolean {
   return digitoChaveNfe(c.slice(0, 43)) === Number(c[43]);
 }
 
-const ENTIDADES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+export type ChaveLida = {
+  chave: string;
+  /** Código IBGE da UF do emitente (2 dígitos). */
+  uf: string;
+  /** Ano e mês da emissão, "AAAA-MM" (a chave não traz o dia). */
+  anoMes: string;
+  /** CNPJ do emitente (14 dígitos; produtor rural pessoa física vem com zeros à esquerda). */
+  cnpjEmitente: string;
+  modelo: string;
+  /** Série e número sem zeros à esquerda, como aparecem na DANFE. */
+  serie: string;
+  numero: string;
+};
+
+export type ResultadoChave = { ok: true; chave: ChaveLida } | { ok: false; erro: string };
+
+/**
+ * Lê a chave de acesso de 44 dígitos (digitada ou lida por leitor de código de barras da DANFE):
+ * cUF(2) AAMM(4) CNPJ(14) mod(2) série(3) nNF(9) tpEmis(1) cNF(8) DV(1). Confere o dígito e aceita só
+ * modelo 55. Não traz valor, dia da emissão, razão social nem endereço: isso só o XML tem.
+ */
+export function lerChaveNfe(digitada: string): ResultadoChave {
+  const chave = String(digitada ?? "").replace(/\D/g, "");
+  if (chave.length !== 44) {
+    return { ok: false, erro: `A chave de acesso tem 44 dígitos (veio com ${chave.length}).` };
+  }
+  if (!chaveNfeValida(chave)) {
+    return { ok: false, erro: `Chave de acesso ${chave} inválida: o dígito verificador não confere. Confira a digitação ou leia de novo.` };
+  }
+  const modelo = chave.slice(20, 22);
+  if (modelo !== "55") {
+    return { ok: false, erro: `Esta chave é de modelo ${modelo}; aqui entra só NF-e (modelo 55).` };
+  }
+  const mes = Number(chave.slice(4, 6));
+  if (mes < 1 || mes > 12) return { ok: false, erro: "Chave de acesso inválida: o mês da emissão não existe." };
+  const semZeros = (s: string) => s.replace(/^0+(?=\d)/, "");
+  return {
+    ok: true,
+    chave: {
+      chave,
+      uf: chave.slice(0, 2),
+      anoMes: `20${chave.slice(2, 4)}-${chave.slice(4, 6)}`,
+      cnpjEmitente: chave.slice(6, 20),
+      modelo,
+      serie: semZeros(chave.slice(22, 25)),
+      numero: semZeros(chave.slice(25, 34))
+    }
+  };
+}
+
+const ENTIDADES: Record<string, string> ={ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 
 function decodificar(texto: string): string {
   return texto

@@ -1,6 +1,6 @@
 # Contas a Pagar: lançar título (boleto, nota, fatura) e parcelas
 
-> **Última revisão:** 10/12/2026 (**Importar XML da NF-e** no novo título; quadro **Anexos** no título: nota, XML, boleto, contrato, recibo e comprovante)
+> **Última revisão:** 10/12/2026 (botão **Escolher XML**, arrastar o arquivo e leitura da chave da DANFE no **Importar XML da NF-e**; quadro **Anexos** no título: nota, XML, boleto, contrato, recibo e comprovante)
 > **Caminho no menu:** Financeiro → Contas a Pagar
 > **Endereço:** `/contas-a-pagar` (lista), `/contas-a-pagar/novo` (novo título), `/contas-a-pagar/<número>` (título)
 
@@ -23,8 +23,9 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 | Nome na tela | Onde fica | O que faz |
 |---|---|---|
 | **Novo título** | Topo da lista | Abre o formulário de título novo. |
-| Quadro **Importar XML da NF-e** (escolher arquivo) | Topo do formulário de título novo | Lê o XML da nota e preenche o título. |
-| **Descartar importação** | Quadro **Importar XML da NF-e**, depois de ler um XML | Limpa o formulário para começar de novo. |
+| **Escolher XML** (ou arrastar o arquivo .xml para o quadro) | Quadro **Importar XML da NF-e**, no topo do formulário de título novo | Lê o XML da nota e preenche o título. |
+| **Ou leia a chave de acesso da DANFE** e **Ler chave** | Quadro **Importar XML da NF-e** | Recebe a chave de 44 dígitos, digitada ou passada no leitor de código de barras (o leitor já aperta Enter), e preenche chave, série, número e fornecedor. |
+| **Descartar importação** | Quadro **Importar XML da NF-e**, depois de ler um XML ou uma chave | Limpa o formulário para começar de novo. |
 | **Vencidos**, **Vence hoje**, **Próximos 3 dias**, **Aguardando aprovação** | Cards no topo da lista | Mostram quantas parcelas há em cada caso. Clicar filtra a lista; clicar de novo tira o filtro. |
 | **Buscar fornecedor, CNPJ ou número** | Filtros da lista | Procura pelo nome, código ou CNPJ do fornecedor, pelo número do documento ou pela descrição. |
 | **Todas as empresas** / **Todas as situações** / **De** / **Até** | Filtros da lista | Filtram por empresa, situação do título e período de vencimento. |
@@ -56,11 +57,20 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 ### Importar o XML da NF-e do fornecedor
 
 1. Clique em **Novo título** e escolha a **Empresa** que recebeu a nota.
-2. No quadro **Importar XML da NF-e**, escolha o arquivo .xml da nota.
+2. No quadro **Importar XML da NF-e**, clique em **Escolher XML** e escolha o arquivo .xml da nota (ou arraste o arquivo para o quadro).
 3. O sistema confere a chave e se a nota foi emitida para a empresa escolhida, e preenche fornecedor, número, série, chave, emissão, competência, valor e as duplicatas como parcelas.
 4. Se o fornecedor não tinha cadastro, ele é cadastrado como **Fornecedor** com os dados do XML (razão social, CNPJ, IE e endereço). A mensagem verde diz o que aconteceu.
 5. Confira os dados. Se a nota não tem duplicatas, a parcela vem com o valor total e o **Vencimento** em branco: preencha.
 6. Clique em **Salvar rascunho**. O título nasce em **Rascunho** e o XML fica no quadro **Anexos**, como tipo **XML**. Depois, confira e clique em **Enviar para aprovação**.
+
+### Lançar pela chave de acesso da DANFE (sem o XML)
+
+1. Clique em **Novo título** e escolha a **Empresa** que recebeu a nota.
+2. Clique no campo **Ou leia a chave de acesso da DANFE** e passe o leitor de código de barras no código da DANFE (ou digite os 44 números da chave e clique em **Ler chave**).
+3. O sistema confere o dígito da chave, acha o fornecedor pelo CNPJ e preenche chave, série, número, fornecedor e competência.
+4. Preencha olhando a DANFE: **Emissão**, **Valor total** e as parcelas (vencimento e valor de cada duplicata).
+5. Clique em **Salvar rascunho** ou **Enviar para aprovação**.
+6. Se o fornecedor ainda não tem cadastro, a chave não basta (ela não traz razão social nem endereço): use **Escolher XML**.
 
 ### Lançar um título em várias parcelas
 
@@ -139,6 +149,9 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 | "Chave de acesso ... inválida: o dígito verificador não confere." | XML corrompido ou chave digitada errada. | Baixe o XML de novo ou confira a chave. |
 | "Este XML é de modelo 65; a importação aceita só NF-e (modelo 55)." | É uma NFC-e (cupom). | Lance à mão, sem XML. |
 | "O emitente (CPF/CNPJ ...) já está cadastrado como CLIENTE ..." | O fornecedor existe como cliente. | Fale com o ADM. |
+| "Chave de acesso ... inválida: o dígito verificador não confere. Confira a digitação ou leia de novo." | Número digitado errado ou leitura falhou. | Digite de novo ou passe o leitor outra vez. |
+| "A chave de acesso tem 44 dígitos (veio com N)." | Faltou ou sobrou número. | Confira a chave na DANFE. |
+| "O emitente desta nota (CNPJ ...) ainda não tem cadastro. ..." | Fornecedor novo: a chave não traz razão social nem endereço. | Use **Escolher XML**. |
 | "Sem permissão para ver anexos do Contas a Pagar." | Seu perfil não tem **Visualizar Contas a Pagar**. | Peça ao ADM. |
 
 ## Veja também

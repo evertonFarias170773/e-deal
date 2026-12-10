@@ -12,7 +12,7 @@
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { chaveNfeValida, digitoChaveNfe, lerNfeXml, parcelasDaNfe } from "../../src/features/contas-a-pagar/lib/nfe-xml.ts";
+import { chaveNfeValida, digitoChaveNfe, lerChaveNfe, lerNfeXml, parcelasDaNfe } from "../../src/features/contas-a-pagar/lib/nfe-xml.ts";
 import { conferirDestinatario } from "../../src/features/contas-a-pagar/services/importar-xml.service.ts";
 
 let falhas = 0;
@@ -89,6 +89,22 @@ const ruim = lerNfeXml(xmlFicticio({ chave: dvErrado }));
 checar("DV errado recusado", ruim.ok ? "" : ruim.erro, `Chave de acesso ${dvErrado} inválida: o dígito verificador não confere.`);
 checar("arquivo que nao e NF-e", lerNfeXml("<html><body>oi</body></html>").ok, false);
 
+// Chave da DANFE (10/12/2026): mesmas chaves da prova no banco.
+const chavePlastrela = "50261290816133000123550010000543211123456785";
+const lida = lerChaveNfe(chavePlastrela);
+checar("chave valida: campos", lida.ok && lida.chave, {
+  chave: chavePlastrela, uf: "50", anoMes: "2026-12", cnpjEmitente: "90816133000123", modelo: "55", serie: "1", numero: "54321"
+});
+checar("chave com espacos do leitor/digitacao", lerChaveNfe("5026 1290 8161 3300 0123 5500 1000 0543 2111 2345 6785").ok, true);
+const dvTrocado = lerChaveNfe("50261290816133000123550010000543211123456786");
+checar("chave com DV errado recusada", dvTrocado.ok ? "" : dvTrocado.erro,
+  "Chave de acesso 50261290816133000123550010000543211123456786 inválida: o dígito verificador não confere. Confira a digitação ou leia de novo.");
+const curta = lerChaveNfe("1234");
+checar("chave curta recusada", curta.ok ? "" : curta.erro, "A chave de acesso tem 44 dígitos (veio com 4).");
+const b65 = "43" + "2612" + "11444777000161" + "65" + "001" + "000000001" + "1" + "00000001";
+const ch65 = lerChaveNfe(b65 + digitoChaveNfe(b65));
+checar("chave de NFC-e (65) recusada", ch65.ok ? "" : ch65.erro, "Esta chave é de modelo 65; aqui entra só NF-e (modelo 55).");
+
 const RAIZ = process.cwd();
 const ler = (p: string) => readFileSync(path.join(RAIZ, p), "utf8");
 const leitor = ler("src/features/contas-a-pagar/lib/nfe-xml.ts");
@@ -102,6 +118,13 @@ checar("RPC nova sem anon/PUBLIC", m.includes("REVOKE ALL ON FUNCTION public.cp_
 const form = ler("src/features/contas-a-pagar/TituloFormPage.tsx");
 checar("importado: so Salvar rascunho (sem Enviar)", /\{!importado && \(\s*<button[\s\S]{0,120}?salvar\("AGUARDANDO_APROVACAO"\)/.test(form), true);
 checar("XML vira anexo tipo XML depois de salvar", form.includes('enviarAnexo(r.tituloId, arquivoXml, "XML"'), true);
+checar("botao Escolher XML (seletor do navegador escondido)", form.includes("Escolher XML") && /type="file"[\s\S]{0,80}className="hidden"/.test(form), true);
+checar("arrastar e soltar no quadro", form.includes("onDrop=") && form.includes("e.dataTransfer.files"), true);
+checar("campo da chave le com Enter (leitor de codigo de barras)", /e\.key === "Enter"[\s\S]{0,80}lerChave\(\)/.test(form), true);
+const servico = ler("src/features/contas-a-pagar/services/importar-xml.service.ts");
+checar("chave sem cadastro nao cria nada (pede o XML)", /cadastros\.length === 0\)[\s\S]{0,80}semCadastro: true/.test(servico), true);
+checar("chave usa a mesma regra de fornecedor (cp_fornecedor_garantir)", (servico.match(/rpc\("cp_fornecedor_garantir"/g) ?? []).length, 2);
+checar("nao chama Focus nem SEFAZ (sem fetch, URL ou rota de fiscal)", /fetch\(|https?:\/\/|focusnfe\.com|\/api\/(fiscal|nfe)/i.test(servico + leitor), false);
 
 console.log(falhas === 0 ? "\nTUDO OK (Contas a Pagar P5)" : `\n${falhas} FALHA(S)`);
 process.exitCode = falhas === 0 ? 0 : 1;

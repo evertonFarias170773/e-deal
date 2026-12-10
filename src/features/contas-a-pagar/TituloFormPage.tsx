@@ -1,16 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Loader2, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, FileUp, Loader2, Plus, ScanBarcode, Trash2 } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { hasPermissao } from "@/features/auth/usuarios.service";
 import { formatCurrency } from "@/lib/formatters/currency";
 import { formatDataCivil, formatDateTime } from "@/lib/formatters/date";
 import { montarArvore } from "./lib/config-contas-pagar";
 import { AnexosTituloCard } from "./components/AnexosTituloCard";
-import { importarXmlNfe } from "./services/importar-xml.service";
+import { importarXmlNfe, lerChaveDanfe } from "./services/importar-xml.service";
 import { enviarAnexo } from "./services/anexos.service";
 import {
   FORMAS_PAGAMENTO_TITULO,
@@ -107,6 +107,12 @@ export function TituloFormPage({ id }: { id: number | null }) {
   const [importando, setImportando] = useState(false);
   const [avisoImportacao, setAvisoImportacao] = useState("");
   const importado = id === null && arquivoXml !== null;
+  // Chave da DANFE (sem XML): preenche chave, série, número e fornecedor; o resto a pessoa digita.
+  const [campoChave, setCampoChave] = useState("");
+  const [lendoChave, setLendoChave] = useState(false);
+  const [chaveLida, setChaveLida] = useState(false);
+  const [arrastando, setArrastando] = useState(false);
+  const campoArquivoXml = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let ativo = true;
@@ -250,6 +256,54 @@ export function TituloFormPage({ id }: { id: number | null }) {
     setImportando(false);
   }
 
+  async function lerChave() {
+    if (!campoChave.trim()) return setErro("Digite ou leia a chave de acesso.");
+    const empresa = empresas.find((e) => String(e.id) === form.empresa_id);
+    if (!empresa) return setErro("Escolha a empresa do título antes de ler a chave.");
+    setLendoChave(true);
+    setErro("");
+    setAviso("");
+    setAvisoImportacao("");
+    const r = await lerChaveDanfe(campoChave, { id: empresa.id });
+    if (!r.ok) {
+      setLendoChave(false);
+      return setErro(r.erro);
+    }
+    const op = await lerOpcoesDoFormulario();
+    if (op.ok) setFornecedores(op.dado.fornecedores);
+    const f = op.ok ? op.dado.fornecedores.find((x) => x.cliente_id === r.dado.fornecedorId) : undefined;
+    const c = r.dado.chave;
+    setForm((atual) => ({
+      ...atual,
+      fornecedor_id: r.dado.fornecedorId,
+      tipo_documento: "NFE",
+      numero_documento: c.numero,
+      serie: c.serie,
+      chave_acesso: c.chave,
+      competencia: atual.competencia || c.anoMes,
+      forma_pagamento: atual.forma_pagamento || f?.forma_pagamento_padrao || "",
+      descricao: atual.descricao || `NF-e ${c.numero}${c.serie ? `/${c.serie}` : ""} de ${r.dado.fornecedorNome}`
+    }));
+    setCampoChave(c.chave);
+    setChaveLida(true);
+    setLendoChave(false);
+    setAvisoImportacao(
+      `Chave lida: NF-e ${c.numero}, série ${c.serie}, emitida em ${c.anoMes.slice(5, 7)}/${c.anoMes.slice(0, 4)} por ${r.dado.fornecedorNome} (código ${r.dado.fornecedorCodigo}).` +
+        (r.dado.fornecedorAcao === "DADOS_DE_PAGAMENTO_CRIADOS" ? " Os dados de pagamento desse fornecedor foram criados em branco." : "") +
+        " Preencha a emissão, o valor total e as parcelas olhando a DANFE."
+    );
+  }
+
+  function descartarImportacao() {
+    setArquivoXml(null);
+    setChaveLida(false);
+    setCampoChave("");
+    setAvisoImportacao("");
+    setErro("");
+    setForm((atual) => ({ ...tituloVazio(), empresa_id: atual.empresa_id }));
+    setParcelas([parcelaVazia()]);
+  }
+
   function gerarParcelas() {
     const n = Number(dividirN);
     if (!totalCentavos) return setErro("Informe o valor total antes de dividir.");
@@ -345,27 +399,85 @@ export function TituloFormPage({ id }: { id: number | null }) {
       </div>
 
       {id === null && editavel && (
-        <section className="rounded-3xl border border-dashed border-[#9fd3d1] bg-[#f4fbfb] p-5">
+        <section
+          onDragOver={(e) => {
+            if (importado || importando) return;
+            e.preventDefault();
+            setArrastando(true);
+          }}
+          onDragLeave={() => setArrastando(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setArrastando(false);
+            if (!importado && !importando) importarXml(e.dataTransfer.files?.[0] ?? null);
+          }}
+          className={`rounded-3xl border-2 border-dashed p-5 transition ${arrastando ? "border-[#0f9f9a] bg-[#dff8f6]" : "border-[#9fd3d1] bg-[#f4fbfb]"}`}
+        >
           <h2 className="text-lg font-semibold text-slate-950">Importar XML da NF-e</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Escolha a empresa do título e o arquivo XML da nota: o sistema preenche fornecedor, número, série, chave, emissão,
-            valor e as duplicatas como parcelas. O título nasce como rascunho.
+            Escolha a empresa do título e o XML da nota (ou arraste o arquivo para este quadro): o sistema preenche fornecedor,
+            número, série, chave, emissão, valor e as duplicatas como parcelas. O título nasce como rascunho.
           </p>
-          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
             <input
+              ref={campoArquivoXml}
               type="file"
               accept=".xml,application/xml,text/xml"
-              disabled={importando || importado}
-              onChange={(e) => importarXml(e.target.files?.[0] ?? null)}
-              className="block text-sm"
+              className="hidden"
+              onChange={(e) => {
+                importarXml(e.target.files?.[0] ?? null);
+                e.target.value = "";
+              }}
             />
+            <button
+              type="button"
+              disabled={importando || importado || lendoChave}
+              onClick={() => campoArquivoXml.current?.click()}
+              className="flex items-center justify-center gap-2 rounded-2xl bg-[#0f9f9a] px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#0b847f] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <FileUp className="h-5 w-5" /> Escolher XML
+            </button>
+            <span className="text-sm text-slate-500">{arrastando ? "Solte o arquivo para importar" : "ou arraste o arquivo .xml para cá"}</span>
             {importando && <span className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Lendo o XML...</span>}
-            {importado && (
-              <button type="button" onClick={() => { setArquivoXml(null); setAvisoImportacao(""); setForm(tituloVazio()); setParcelas([parcelaVazia()]); }} className={botaoSecundario}>
+          </div>
+
+          <div className="mt-4 border-t border-[#cfe7e6] pt-4">
+            <label className="block space-y-1.5">
+              <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <ScanBarcode className="h-4 w-4" /> Ou leia a chave de acesso da DANFE
+              </span>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  value={campoChave}
+                  onChange={(e) => setCampoChave(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      lerChave();
+                    }
+                  }}
+                  disabled={importando || importado || lendoChave || chaveLida}
+                  inputMode="numeric"
+                  placeholder="44 dígitos: digite ou passe o leitor de código de barras"
+                  className={`${inputClass} font-mono`}
+                />
+                <button type="button" disabled={importando || importado || lendoChave || chaveLida} onClick={lerChave} className={`${botaoSecundario} whitespace-nowrap`}>
+                  {lendoChave ? "Lendo..." : "Ler chave"}
+                </button>
+              </div>
+            </label>
+            <p className="mt-1 text-xs text-slate-500">
+              A chave traz fornecedor, série e número. Valor, data de emissão e parcelas você preenche olhando a DANFE.
+            </p>
+          </div>
+
+          {(importado || chaveLida) && (
+            <div className="mt-3">
+              <button type="button" onClick={descartarImportacao} className={botaoSecundario}>
                 Descartar importação
               </button>
-            )}
-          </div>
+            </div>
+          )}
           {avisoImportacao && <p className="mt-3 text-sm font-medium text-emerald-800">{avisoImportacao}</p>}
         </section>
       )}

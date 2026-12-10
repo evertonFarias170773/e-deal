@@ -1,5 +1,5 @@
 import { getSupabaseClient } from "@/lib/supabase/client";
-import { lerNfeXml, parcelasDaNfe, type NfeLida } from "../lib/nfe-xml";
+import { lerChaveNfe, lerNfeXml, parcelasDaNfe, type ChaveLida, type NfeLida } from "../lib/nfe-xml";
 import { mensagemErroTitulo } from "../lib/titulos";
 
 /**
@@ -37,6 +37,73 @@ export function conferirDestinatario(nfe: NfeLida, empresa: { nome: string; cnpj
   return null;
 }
 
+/** Mensagem se a chave já está num título não cancelado da empresa; null se está livre. */
+async function chaveJaLancada(chave: string, empresaId: number): Promise<string | null> {
+  const client = getSupabaseClient();
+  if (!client) return "Supabase não inicializado.";
+  const { data, error } = await client
+    .from("cp_titulos")
+    .select("id")
+    .eq("empresa_id", empresaId)
+    .eq("chave_acesso", chave)
+    .neq("situacao", "CANCELADO")
+    .limit(1)
+    .maybeSingle();
+  if (error) return mensagemErroTitulo(error);
+  return data ? `Esta NF-e (chave ${chave}) já está lançada nesta empresa, no título nº ${data.id}.` : null;
+}
+
+export type LeituraChave = {
+  chave: ChaveLida;
+  fornecedorId: string;
+  fornecedorAcao: Importacao["fornecedorAcao"];
+  fornecedorCodigo: number | null;
+  fornecedorNome: string;
+};
+
+/**
+ * Chave de acesso da DANFE (digitada ou lida por leitor de código de barras). Mesma regra de
+ * fornecedor da importação do XML (cp_fornecedor_garantir: usa o existente, cria a linha de
+ * pagamento de Fornecedor/Transportadora, recusa Cliente e CNPJ duplicado), MAS sem cadastro não
+ * cria nada: a chave não traz razão social nem endereço, e a resposta pede o XML (`semCadastro`).
+ * Não chama Focus nem SEFAZ.
+ */
+export async function lerChaveDanfe(
+  digitada: string,
+  empresa: { id: number }
+): Promise<{ ok: true; dado: LeituraChave } | { ok: false; erro: string; semCadastro?: boolean }> {
+  const lida = lerChaveNfe(digitada);
+  if (!lida.ok) return lida;
+  const chave = lida.chave;
+
+  const jaLancada = await chaveJaLancada(chave.chave, empresa.id);
+  if (jaLancada) return { ok: false, erro: jaLancada };
+
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, erro: "Supabase não inicializado." };
+  const { data: cadastros, error: errCad } = await client
+    .from("vw_cadastros_lista_completa")
+    .select("id")
+    .eq("documento_numeros", chave.cnpjEmitente)
+    .limit(2);
+  if (errCad) return { ok: false, erro: mensagemErroTitulo(errCad) };
+  if (!cadastros || cadastros.length === 0) {
+    return {
+      ok: false,
+      semCadastro: true,
+      erro: `O emitente desta nota (CNPJ ${formatarCnpj(chave.cnpjEmitente)}) ainda não tem cadastro. A chave não traz razão social nem endereço: use Escolher XML para importar a nota e cadastrar o fornecedor.`
+    };
+  }
+
+  const { data, error } = await client.rpc("cp_fornecedor_garantir", { p_dados: { documento: chave.cnpjEmitente, chave: chave.chave } });
+  if (error) return { ok: false, erro: mensagemErroTitulo(error) };
+  const f = data as { cliente_id: string; id_cliente: number | null; nome: string; acao: Importacao["fornecedorAcao"] };
+  return {
+    ok: true,
+    dado: { chave, fornecedorId: f.cliente_id, fornecedorAcao: f.acao, fornecedorCodigo: f.id_cliente, fornecedorNome: f.nome }
+  };
+}
+
 export async function importarXmlNfe(
   conteudoXml: string,
   empresa: { id: number; nome: string; cnpj: string }
@@ -51,18 +118,8 @@ export async function importarXmlNfe(
   const client = getSupabaseClient();
   if (!client) return { ok: false, erro: "Supabase não inicializado." };
 
-  const { data: existente, error: errExiste } = await client
-    .from("cp_titulos")
-    .select("id")
-    .eq("empresa_id", empresa.id)
-    .eq("chave_acesso", nfe.chave)
-    .neq("situacao", "CANCELADO")
-    .limit(1)
-    .maybeSingle();
-  if (errExiste) return { ok: false, erro: mensagemErroTitulo(errExiste) };
-  if (existente) {
-    return { ok: false, erro: `Esta NF-e (chave ${nfe.chave}) já está lançada nesta empresa, no título nº ${existente.id}.` };
-  }
+  const jaLancada = await chaveJaLancada(nfe.chave, empresa.id);
+  if (jaLancada) return { ok: false, erro: jaLancada };
 
   const e = nfe.emitente;
   const { data, error } = await client.rpc("cp_fornecedor_garantir", {
