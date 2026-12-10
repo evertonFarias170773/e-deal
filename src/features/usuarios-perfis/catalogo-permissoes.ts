@@ -147,8 +147,8 @@ export const CATALOGO_PERMISSOES: Record<string, PermissionDefinition[]> = {
     { key: "contas_pagar.view",    label: "Visualizar Contas a Pagar",      desc: "Permite ver os dados de pagamento dos fornecedores e, nas próximas etapas, os títulos e anexos a pagar.", critica: false },
     { key: "contas_pagar.lancar",  label: "Lançar Contas a Pagar",          desc: "Permite preencher os dados de pagamento do fornecedor e, nas próximas etapas, lançar títulos, recorrências e anexos. Troca de dados bancários feita com esta chave fica pendente até o ADM confirmar.", critica: true },
     { key: "contas_pagar.aprovar", label: "Aprovar Títulos a Pagar",        desc: "Permite aprovar, reprovar ou pedir correção de um título a pagar (quem lançou não aprova o próprio título, exceto o ADM).", critica: true },
-    { key: "contas_pagar.baixar",  label: "Registrar Pagamento (Baixa)",    desc: "Permite registrar o pagamento com comprovante, estornar e resolver pendência de diferença de valor.", critica: true },
-    { key: "contas_pagar.admin",   label: "Administrar Contas a Pagar",     desc: "Permite confirmar ou recusar a troca de dados bancários do fornecedor, bloquear fornecedor e, nas próximas etapas, cadastrar contas bancárias e categorias e cancelar ou reabrir título aprovado.", critica: true }
+    { key: "contas_pagar.baixar",  label: "Registrar Pagamento (Baixa)",    desc: "Permite registrar o pagamento (baixa) com comprovante e estornar a baixa com motivo. Aceitar diferença de valor e registrar complemento é do ADM do Contas a Pagar.", critica: true },
+    { key: "contas_pagar.admin",   label: "Administrar Contas a Pagar",     desc: "Permite confirmar ou recusar a troca de dados bancários do fornecedor, bloquear fornecedor, cadastrar contas bancárias e categorias, aprovar o próprio título, fazer a carga inicial de títulos já aprovados e resolver pendência de diferença de valor (aceitar com motivo ou registrar complemento).", critica: true }
   ],
 
   // ── Fiscal ────────────────────────────────────────────────────────────────

@@ -25,15 +25,20 @@ export async function POST(request: NextRequest, contexto: { params: Promise<{ i
   const id = Number((await contexto.params).id);
   if (!Number.isInteger(id) || id <= 0) return recusa("Título inválido.", 400, "ID");
 
-  if (!(await temPermissao(sessao.supabase, "contas_pagar.lancar"))) {
-    return recusa("Sem permissão para anexar no Contas a Pagar.", 403, "SEM_PERMISSAO");
-  }
-
   let body: Record<string, unknown>;
   try {
     body = (await request.json()) as Record<string, unknown>;
   } catch {
     return recusa("Dados inválidos.", 400, "PAYLOAD");
+  }
+
+  // P7: comprovante de pagamento pode ser enviado por quem tem "Registrar Pagamento (Baixa)"; o
+  // registro dele é feito pela RPC da baixa (cp_baixa_registrar), que confere a mesma permissão.
+  const comprovante = body.finalidade === "COMPROVANTE";
+  const podeLancar = await temPermissao(sessao.supabase, "contas_pagar.lancar");
+  const podeBaixar = comprovante && !podeLancar ? await temPermissao(sessao.supabase, "contas_pagar.baixar") : false;
+  if (!podeLancar && !podeBaixar) {
+    return recusa("Sem permissão para anexar no Contas a Pagar.", 403, "SEM_PERMISSAO");
   }
   const nome = String(body.nome ?? "");
   const mime = mimeDoArquivo(nome, String(body.tipo ?? ""));

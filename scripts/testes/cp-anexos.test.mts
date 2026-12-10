@@ -57,7 +57,11 @@ checar("download confere view antes de ler o anexo", iPerm > 0 && iPerm < iLer, 
 checar("download responde 403 sem a chave", /contas_pagar\.view"\)\)\)\s*\{\s*return recusa\([^)]*403/.test(baixar), true);
 checar("link de 60 s", baixar.includes("VALIDADE_SEGUNDOS = 60"), true);
 const preparar = ler("src/app/api/contas-a-pagar/titulos/[id]/anexos/preparar/route.ts");
-checar("envio confere contas_pagar.lancar com 403", /contas_pagar\.lancar"\)\)\)\s*\{\s*return recusa\([^)]*403/.test(preparar), true);
+// P7: lancar para qualquer anexo; baixar so para o comprovante de pagamento. Sem nenhuma das duas: 403.
+checar("envio confere contas_pagar.lancar (ou baixar so no comprovante) com 403",
+  /const podeLancar = await temPermissao\(sessao\.supabase, "contas_pagar\.lancar"\);/.test(preparar) &&
+  /const podeBaixar = comprovante && !podeLancar \? await temPermissao\(sessao\.supabase, "contas_pagar\.baixar"\) : false;/.test(preparar) &&
+  /if \(!podeLancar && !podeBaixar\) \{\s*return recusa\([^)]*403/.test(preparar), true);
 checar("caminho na pasta do titulo", preparar.includes("`titulo/${id}/${randomUUID()}.${extensao}`"), true);
 const apoio = ler("src/features/contas-a-pagar/lib/rota-cp.server.ts");
 checar("service role so no bucket (sem .from( de tabela)", /servico\.from\(|clienteServicoAnexos\(\)\.from\(/.test(apoio + baixar + preparar), false);

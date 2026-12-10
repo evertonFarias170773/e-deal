@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CalendarClock, CalendarDays, CheckCircle2, Clock, Loader2, Plus } from "lucide-react";
+import { AlertTriangle, Banknote, CalendarClock, CalendarDays, CheckCircle2, Clock, Loader2, Plus, Scale } from "lucide-react";
+import { RegistrarBaixaPainel } from "./components/RegistrarBaixaPainel";
+import { parcelaBaixavel } from "./lib/baixas";
 import { resumoLote, type ResultadoLote } from "./lib/aprovacao";
 import { aprovarLote } from "./services/aprovacao.service";
 import { useAuth } from "@/features/auth/AuthProvider";
@@ -29,7 +31,8 @@ import {
 /**
  * Contas a Pagar → lista (10/12/2026, P3): uma linha por parcela, ordenada por vencimento, com os
  * cards Vencidos, Vence hoje, Próximos 3 dias e Aguardando aprovação. Os cards de vencimento contam
- * parcela aberta de título não cancelado nem quitado.
+ * parcela aberta de título não cancelado nem quitado. P6: aprovação em lote. P7: pagamento de várias
+ * parcelas marcadas e card Pendente de conferência.
  */
 
 const inputClass =
@@ -66,11 +69,16 @@ export function ContasPagarListaPage() {
   const [resultadoLote, setResultadoLote] = useState<ResultadoLote | null>(null);
   const [erroLote, setErroLote] = useState("");
   const [recarga, setRecarga] = useState(0);
+  // P7: pagamento de várias parcelas (de um ou mais títulos aprovados, da mesma empresa) de uma vez.
+  const podeBaixar = hasPermissao(user, "contas_pagar.baixar");
+  const [parcelasMarcadas, setParcelasMarcadas] = useState<Set<number>>(new Set());
+  const [pagando, setPagando] = useState(false);
+  const [avisoPagamento, setAvisoPagamento] = useState("");
 
   const [filtros, setFiltros] = useState<FiltrosLista>(filtrosVazios());
   const [busca, setBusca] = useState("");
   const [linhas, setLinhas] = useState<LinhaParcela[]>([]);
-  const [contadores, setContadores] = useState<Contadores>({ vencidos: 0, hoje: 0, proximos3: 0, aguardando: 0 });
+  const [contadores, setContadores] = useState<Contadores>({ vencidos: 0, hoje: 0, proximos3: 0, aguardando: 0, pendencias: 0 });
   const [erro, setErro] = useState("");
   const [carregado, setCarregado] = useState(false);
   const janelas = useMemo(() => janelasDosCards(hojeEmSaoPaulo()), []);
@@ -133,6 +141,16 @@ export function ContasPagarListaPage() {
     setRecarga((n) => n + 1);
   }
 
+  const alternarParcela = (parcelaId: number) =>
+    setParcelasMarcadas((s) => {
+      const n = new Set(s);
+      if (n.has(parcelaId)) n.delete(parcelaId);
+      else n.add(parcelaId);
+      return n;
+    });
+  const parcelasParaPagar = linhas.filter((l) => parcelasMarcadas.has(l.parcela_id) && parcelaBaixavel(l.titulo_situacao, l.parcela_situacao));
+  const empresasMarcadas = new Set(parcelasParaPagar.map((l) => l.empresa_id));
+
   const alternarCard = (card: string) => setFiltros((f) => ({ ...f, card: f.card === card ? "" : card }));
   const total = linhas.reduce((s, l) => s + (l.parcela_situacao === "CANCELADA" ? 0 : l.valor_a_pagar), 0);
 
@@ -150,7 +168,7 @@ export function ContasPagarListaPage() {
         )}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Card titulo="Vencidos" valor={contadores.vencidos} ativo={filtros.card === "vencidos"} onClick={() => alternarCard("vencidos")}
           tom="bg-red-50 text-red-700" icone={<AlertTriangle className="h-5 w-5" />} />
         <Card titulo="Vence hoje" valor={contadores.hoje} ativo={filtros.card === "hoje"} onClick={() => alternarCard("hoje")}
@@ -159,6 +177,8 @@ export function ContasPagarListaPage() {
           tom="bg-sky-50 text-sky-700" icone={<CalendarDays className="h-5 w-5" />} />
         <Card titulo="Aguardando aprovação" valor={contadores.aguardando} ativo={filtros.card === "aguardando"} onClick={() => alternarCard("aguardando")}
           tom="bg-violet-50 text-violet-700" icone={<Clock className="h-5 w-5" />} />
+        <Card titulo="Pendente de conferência" valor={contadores.pendencias} ativo={filtros.card === "pendencias"} onClick={() => alternarCard("pendencias")}
+          tom="bg-orange-50 text-orange-700" icone={<Scale className="h-5 w-5" />} />
       </div>
 
       <div className="grid gap-3 rounded-3xl border border-[#d7e5e8] bg-white p-4 shadow-sm md:grid-cols-2 xl:grid-cols-5">
@@ -224,6 +244,38 @@ export function ContasPagarListaPage() {
         </div>
       )}
 
+      {podeBaixar && parcelasParaPagar.length > 0 && !pagando && (
+        <div className="flex flex-col gap-3 rounded-3xl border border-emerald-200 bg-emerald-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-emerald-900">
+            {parcelasParaPagar.length} parcela(s) marcada(s) para pagar ·{" "}
+            {formatCurrency(parcelasParaPagar.reduce((s, l) => s + l.valor_a_pagar, 0))}
+            {empresasMarcadas.size > 1 ? " · marque parcelas de uma empresa só" : ""}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setParcelasMarcadas(new Set())} className="rounded-2xl border border-emerald-200 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-800">
+              Desmarcar
+            </button>
+            <button type="button" disabled={empresasMarcadas.size > 1} onClick={() => { setAvisoPagamento(""); setPagando(true); }}
+              className="flex items-center gap-1.5 rounded-2xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">
+              <Banknote className="h-4 w-4" /> Registrar pagamento ({parcelasParaPagar.length})
+            </button>
+          </div>
+        </div>
+      )}
+      {pagando && (
+        <RegistrarBaixaPainel
+          parcelas={parcelasParaPagar}
+          onCancelar={() => setPagando(false)}
+          onFeito={(m) => {
+            setPagando(false);
+            setParcelasMarcadas(new Set());
+            setAvisoPagamento(m);
+            setRecarga((n) => n + 1);
+          }}
+        />
+      )}
+      {avisoPagamento && <p className="text-sm font-medium text-emerald-700">{avisoPagamento}</p>}
+
       {!carregado ? (
         <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Carregando...</p>
       ) : erro ? (
@@ -235,7 +287,7 @@ export function ContasPagarListaPage() {
           <table className="w-full min-w-[900px] text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
               <tr>
-                {podeAprovar && <th className="w-10 px-4 py-3" aria-label="Selecionar" />}
+                {(podeAprovar || podeBaixar) && <th className="w-10 px-4 py-3" aria-label="Selecionar" />}
                 <th className="px-4 py-3">Vencimento</th>
                 <th className="px-4 py-3">Fornecedor</th>
                 <th className="px-4 py-3">Documento</th>
@@ -251,11 +303,15 @@ export function ContasPagarListaPage() {
                 return (
                   <tr key={l.parcela_id} onClick={() => router.push(`/contas-a-pagar/${l.titulo_id}`)}
                     className={`cursor-pointer border-t border-slate-100 hover:bg-slate-50 ${l.titulo_situacao === "CANCELADO" ? "opacity-50" : ""}`}>
-                    {podeAprovar && (
+                    {(podeAprovar || podeBaixar) && (
                       <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                        {l.titulo_situacao === "AGUARDANDO_APROVACAO" && (
+                        {podeAprovar && l.titulo_situacao === "AGUARDANDO_APROVACAO" && (
                           <input type="checkbox" aria-label={`Selecionar título ${l.titulo_id}`} checked={selecionados.has(l.titulo_id)}
                             onChange={() => alternarSelecao(l.titulo_id)} className="h-4 w-4 accent-emerald-700" />
+                        )}
+                        {podeBaixar && parcelaBaixavel(l.titulo_situacao, l.parcela_situacao) && (
+                          <input type="checkbox" aria-label={`Pagar título ${l.titulo_id} parcela ${l.parcela_numero}`} checked={parcelasMarcadas.has(l.parcela_id)}
+                            onChange={() => alternarParcela(l.parcela_id)} className="h-4 w-4 accent-emerald-700" />
                         )}
                       </td>
                     )}

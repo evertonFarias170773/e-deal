@@ -52,6 +52,7 @@ Cada ficha cobre uma tela ou um fluxo e segue sempre o mesmo formato ([_MODELO.m
 - [Carteira (contas a receber)](carteira.md)
 - [Registro de recebíveis](registro-de-recebiveis.md)
 - [Contas a Pagar: lançar título e parcelas](contas-a-pagar.md)
+- [Contas a Pagar: registrar pagamento (baixa), estorno e diferença de valor](contas-a-pagar-pagamentos.md) (comprovante obrigatório, várias parcelas num pagamento, pendência de diferença de valor)
 - [Notas fiscais](notas-fiscais.md)
 - [Notas fiscais: NFS-e (nota de serviço)](notas-fiscais-nfse.md)
 

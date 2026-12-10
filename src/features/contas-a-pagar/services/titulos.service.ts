@@ -45,11 +45,11 @@ export type FiltrosLista = {
   vencimentoDe: string;
   vencimentoAte: string;
   busca: string;
-  /** "vencidos" | "hoje" | "proximos3" | "aguardando" | "" */
+  /** "vencidos" | "hoje" | "proximos3" | "aguardando" | "pendencias" | "" */
   card: string;
 };
 
-export type Contadores = { vencidos: number; hoje: number; proximos3: number; aguardando: number };
+export type Contadores = { vencidos: number; hoje: number; proximos3: number; aguardando: number; pendencias: number };
 
 const COLUNAS =
   "parcela_id,titulo_id,parcela_numero,parcelas_total,vencimento,valor,valor_a_pagar,parcela_situacao,titulo_situacao,empresa_id,empresa_nome,fornecedor_codigo,fornecedor_nome,tipo_documento,numero_documento,serie,valor_total,categoria_nome,forma_pagamento,tem_codigo_barras,tem_pix,semelhante_confirmado";
@@ -77,20 +77,23 @@ export async function listarParcelas(
   else if (f.card === "hoje") lista = emAberto().eq("vencimento", janelas.hoje);
   else if (f.card === "proximos3") lista = emAberto().gte("vencimento", janelas.amanha).lte("vencimento", janelas.ate3dias);
   else if (f.card === "aguardando") lista = base().eq("titulo_situacao", "AGUARDANDO_APROVACAO");
+  // P7: parcela com pagamento de valor diferente, esperando o ADM.
+  else if (f.card === "pendencias") lista = base().eq("parcela_situacao", "PENDENTE_CONFERENCIA");
   if (f.situacao) lista = lista.eq("titulo_situacao", f.situacao);
   if (f.vencimentoDe) lista = lista.gte("vencimento", f.vencimentoDe);
   if (f.vencimentoAte) lista = lista.lte("vencimento", f.vencimentoAte);
   if (f.busca.trim()) lista = lista.ilike("busca", `%${f.busca.trim().toLowerCase()}%`);
 
   const contar = (q: ReturnType<typeof base>) => q.limit(1);
-  const [r, cv, ch, cp, ca] = await Promise.all([
+  const [r, cv, ch, cp, ca, cpd] = await Promise.all([
     lista.order("vencimento", { ascending: true }).order("titulo_id").order("parcela_numero").limit(500),
     contar(emAberto().lt("vencimento", janelas.hoje)),
     contar(emAberto().eq("vencimento", janelas.hoje)),
     contar(emAberto().gte("vencimento", janelas.amanha).lte("vencimento", janelas.ate3dias)),
-    contar(base().eq("titulo_situacao", "AGUARDANDO_APROVACAO"))
+    contar(base().eq("titulo_situacao", "AGUARDANDO_APROVACAO")),
+    contar(base().eq("parcela_situacao", "PENDENTE_CONFERENCIA"))
   ]);
-  const erro = r.error ?? cv.error ?? ch.error ?? cp.error ?? ca.error;
+  const erro = r.error ?? cv.error ?? ch.error ?? cp.error ?? ca.error ?? cpd.error;
   if (erro) return { ok: false, erro: mensagemErroTitulo(erro) };
   return {
     ok: true,
@@ -101,7 +104,7 @@ export async function listarParcelas(
         valor_a_pagar: Number(l.valor_a_pagar),
         valor_total: Number(l.valor_total)
       })),
-      contadores: { vencidos: cv.count ?? 0, hoje: ch.count ?? 0, proximos3: cp.count ?? 0, aguardando: ca.count ?? 0 }
+      contadores: { vencidos: cv.count ?? 0, hoje: ch.count ?? 0, proximos3: cp.count ?? 0, aguardando: ca.count ?? 0, pendencias: cpd.count ?? 0 }
     }
   };
 }

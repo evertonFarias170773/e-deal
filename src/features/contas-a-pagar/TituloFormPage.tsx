@@ -11,6 +11,7 @@ import { formatDataCivil, formatDateTime } from "@/lib/formatters/date";
 import { montarArvore } from "./lib/config-contas-pagar";
 import { AnexosTituloCard } from "./components/AnexosTituloCard";
 import { AprovacaoTituloCard } from "./components/AprovacaoTituloCard";
+import { PagamentosTituloCard } from "./components/PagamentosTituloCard";
 import { avisoAlteracaoAprovado, tituloAceitaAlteracao, tituloCancelavel } from "./lib/aprovacao";
 import { importarXmlNfe, lerChaveDanfe } from "./services/importar-xml.service";
 import { enviarAnexo } from "./services/anexos.service";
@@ -79,6 +80,7 @@ export function TituloFormPage({ id }: { id: number | null }) {
   const podeLancar = hasPermissao(user, "contas_pagar.lancar");
   const podeAprovar = hasPermissao(user, "contas_pagar.aprovar");
   const ehAdminContasPagar = hasPermissao(user, "contas_pagar.admin");
+  const podeBaixar = hasPermissao(user, "contas_pagar.baixar");
 
   const [carregado, setCarregado] = useState(false);
   const [erroLeitura, setErroLeitura] = useState("");
@@ -641,6 +643,22 @@ export function TituloFormPage({ id }: { id: number | null }) {
           ehAdminContasPagar={ehAdminContasPagar}
           versao={recarga}
           onDecidido={(m) => {
+            setErro("");
+            setAviso(m);
+            setRecarga((n) => n + 1);
+          }}
+        />
+      ) : null}
+
+      {id !== null && info && situacao !== "RASCUNHO" && situacao !== "CANCELADO" ? (
+        <PagamentosTituloCard
+          tituloId={id}
+          tituloSituacao={situacao}
+          formaPadrao={texto(info.forma_pagamento) || null}
+          podeBaixar={podeBaixar}
+          ehAdminContasPagar={ehAdminContasPagar}
+          versao={recarga}
+          onMudou={(m) => {
             setErro("");
             setAviso(m);
             setRecarga((n) => n + 1);
