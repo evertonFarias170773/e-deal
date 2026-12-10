@@ -20,6 +20,7 @@ import {
 } from "@/lib/fiscal/correcao-de-cadastro";
 import { PrecoFixoPanel } from "./components/PrecoFixoPanel";
 import { FornecedorPagamentoCard } from "./components/FornecedorPagamentoCard";
+import { categoriaRecebePagamento } from "./lib/fornecedor-pagamento";
 import { useAppToast } from "@/components/common/AppToast";
 import { PageHeader } from "@/components/common/PageHeader";
 import { StatusBadge } from "@/components/common/StatusBadge";
@@ -2447,9 +2448,10 @@ function CompleteForm({
         onConsumirVinculoInicial={onConsumirVinculoInicial}
       />
 
-      {/* Contas a Pagar, P1 (10/12/2026): so na categoria Fornecedor. Grava pelo proprio botao;
-          `recarga` faz o quadro reler a categoria gravada quando o cadastro termina de salvar. */}
-      {form.categoria === "FORNECEDOR" && (
+      {/* Contas a Pagar (10/12/2026): na categoria Fornecedor e na Transportadora (que tambem recebe
+          pagamento sem trocar de categoria). Grava pelo proprio botao; `recarga` faz o quadro
+          reler a categoria gravada quando o cadastro termina de salvar. */}
+      {categoriaRecebePagamento(form.categoria) && (
         <FornecedorPagamentoCard idCliente={mode === "edit" ? form.idCliente : ""} recarga={isSaving} />
       )}
 

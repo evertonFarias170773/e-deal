@@ -1,7 +1,7 @@
 # Fornecedor: dados de pagamento, dados bancários e PIX
 
-> **Última revisão:** 10/12/2026
-> **Caminho no menu:** Clientes → abrir ou editar um cadastro com a categoria **Fornecedor**
+> **Última revisão:** 10/12/2026 (o quadro aparece também em cadastro **Transportadora**)
+> **Caminho no menu:** Clientes → abrir ou editar um cadastro com a categoria **Fornecedor** ou **Transportadora**
 > **Endereço:** `/cadastros/<ID>/editar` (edição) e `/cadastros/<ID>` (ficha, só leitura)
 
 ## Para que serve
@@ -10,7 +10,7 @@ O fornecedor é cadastrado na mesma tela de clientes e transportadoras, com a ca
 
 ## Quem acessa
 
-- O quadro aparece só em cadastro com a categoria **Fornecedor**.
+- O quadro aparece em cadastro com a categoria **Fornecedor** ou **Transportadora**. Em cliente comum, não.
 - **Ver** os dados de pagamento: permissão **Visualizar Contas a Pagar**. Sem ela, o quadro mostra só o aviso "Só quem tem a permissão Visualizar Contas a Pagar vê os dados de pagamento deste fornecedor."
 - **Preencher e salvar**: permissão **Lançar Contas a Pagar**.
 - **Confirmar** ou **recusar** a troca de dados bancários e **bloquear** o fornecedor: permissão **Administrar Contas a Pagar** (o ADM).
@@ -65,7 +65,8 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 - Troca de **Código do banco**, **Banco**, **Agência**, **Conta**, **Tipo de conta**, **Titular**, **CPF/CNPJ do titular**, **Tipo de chave PIX** ou **Chave PIX** feita por quem não é ADM fica pendente até o ADM confirmar. Troca feita pelo ADM já fica confirmada.
 - Enquanto a troca estiver pendente, o pagamento deste fornecedor não pode ser baixado no Contas a Pagar. A baixa de pagamentos chega numa próxima etapa do Contas a Pagar, já com essa trava.
 - Forma de pagamento padrão, condições, produtos e observações não dependem de confirmação.
-- O quadro só grava em cadastro já salvo com a categoria **Fornecedor**. Em cadastro novo aparece "Salve o cadastro para preencher os dados de pagamento."; se a categoria foi trocada e o cadastro ainda não foi salvo, aparece "Salve o cadastro com a categoria Fornecedor para preencher os dados de pagamento."
+- O quadro só grava em cadastro já salvo com a categoria **Fornecedor** ou **Transportadora**. Em cadastro novo aparece "Salve o cadastro para preencher os dados de pagamento."; se a categoria foi trocada e o cadastro ainda não foi salvo, aparece "Salve o cadastro com a categoria Fornecedor ou Transportadora para preencher os dados de pagamento."
+- Transportadora que recebe pagamento continua com a categoria **Transportadora**: não troque para **Fornecedor** nem crie outro cadastro com o mesmo CNPJ. Frete, **Despachar** e nota fiscal dependem da categoria **Transportadora**. Basta preencher o quadro no cadastro dela.
 - Não existem dois fornecedores com o mesmo CPF/CNPJ. Clientes e transportadoras não têm essa trava.
 - A ficha do cadastro mostra o quadro só para ver, sem botões.
 - Toda gravação do quadro fica no histórico do sistema, com quem fez e quando.
@@ -103,3 +104,4 @@ Arquivos de código de onde esta ficha saiu. O `scripts/checar-manual.mjs` lê e
 - `src/features/cadastros/CadastroDetailPage.tsx`
 - `src/features/usuarios-perfis/catalogo-permissoes.ts`
 - `supabase/migrations/20261209d_cp_fornecedores.sql`
+- `supabase/migrations/20261210a_cp_fornecedor_transportadora.sql`

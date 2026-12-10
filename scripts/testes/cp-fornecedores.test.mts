@@ -14,6 +14,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import {
+  categoriaRecebePagamento,
   dadosBancariosMudaram,
   diferencasDadosBancarios,
   formularioVazio,
@@ -99,8 +100,27 @@ for (const chave of ["view", "lancar", "aprovar", "baixar", "admin"]) {
 }
 
 const form = ler("src/features/cadastros/CadastroFormPage.tsx");
-checar("quadro so na categoria Fornecedor (edicao)", /form\.categoria === "FORNECEDOR" && \(\s*<FornecedorPagamentoCard/.test(form), true);
-checar("quadro na ficha so leitura", ler("src/features/cadastros/CadastroDetailPage.tsx").includes("<FornecedorPagamentoCard idCliente={cadastro.idCliente} somenteLeitura />"), true);
+checar("quadro pela regra de categoria (edicao)", /categoriaRecebePagamento\(form\.categoria\) && \(\s*<FornecedorPagamentoCard/.test(form), true);
+const ficha = ler("src/features/cadastros/CadastroDetailPage.tsx");
+checar("quadro na ficha pela mesma regra", /categoriaRecebePagamento\(cadastro\.categoria\) && \(\s*<FornecedorPagamentoCard idCliente=\{cadastro\.idCliente\} somenteLeitura \/>/.test(ficha), true);
+
+// Etapa 1 (10/12/2026): transportadora tambem recebe pagamento, sem trocar de categoria
+checar("Fornecedor recebe pagamento", categoriaRecebePagamento("FORNECEDOR"), true);
+checar("Transportadora recebe pagamento", categoriaRecebePagamento("TRANSPORTADORA"), true);
+checar("Cliente nao", categoriaRecebePagamento("CLIENTE"), false);
+checar("Orgao publico nao", categoriaRecebePagamento("ORGAO_PUBLICO"), false);
+checar("vazio nao", categoriaRecebePagamento(undefined), false);
+checar("filtro Fornecedores usa eh_fornecedor",
+  /query\.tipo === "FORNECEDOR"\)\s*\{[\s\S]*?coluna: "eh_fornecedor", valor: true/.test(leitura), true);
+checar("outros tipos seguem pela categoria", /else if \(query\.tipo\)\s*\{\s*filtrosDaLista\.push\(\{ op: "eq", coluna: "categoria"/.test(leitura), true);
+
+const m10 = ler("supabase/migrations/20261210a_cp_fornecedor_transportadora.sql");
+checar("RPCs aceitam FORNECEDOR ou TRANSPORTADORA", (m10.match(/NOT IN \('FORNECEDOR', 'TRANSPORTADORA'\)/g) ?? []).length, 2);
+checar("eh_fornecedor = categoria FORNECEDOR ou linha em cp_fornecedores",
+  /p_categoria = 'FORNECEDOR'[\s\S]*exists \(select 1 from public\.cp_fornecedores/.test(m10), true);
+checar("view segue security_invoker", m10.includes("WITH (security_invoker = true)"), true);
+checar("funcao nova sem anon/PUBLIC", m10.includes("REVOKE ALL ON FUNCTION public.cp__cadastro_eh_fornecedor(uuid, text) FROM PUBLIC, anon;"), true);
+checar("migration nao mexe em categoria de cadastro", /UPDATE public\.clientes/i.test(m10), false);
 
 const migration = ler("supabase/migrations/20261209d_cp_fornecedores.sql");
 checar("indice unico so para FORNECEDOR", /CREATE UNIQUE INDEX clientes_fornecedor_documento_unico[\s\S]*?WHERE categoria = 'FORNECEDOR'/.test(migration), true);

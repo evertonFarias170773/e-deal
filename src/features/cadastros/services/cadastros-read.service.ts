@@ -488,7 +488,12 @@ export async function getCadastrosReadOnlyList(query: CadastrosListQuery): Promi
   if (!query.mostrarInativos) {
     filtrosDaLista.push({ op: "eq", coluna: "ativo", valor: true });
   }
-  if (query.tipo) {
+  if (query.tipo === "FORNECEDOR") {
+    // Contas a Pagar (10/12/2026): "Fornecedores" = categoria FORNECEDOR ou cadastro com dados
+    // de pagamento (ex.: transportadora que recebe pagamento), coluna eh_fornecedor da view
+    // (migration 20261210a_cp_fornecedor_transportadora).
+    filtrosDaLista.push({ op: "eq", coluna: "eh_fornecedor", valor: true });
+  } else if (query.tipo) {
     filtrosDaLista.push({ op: "eq", coluna: "categoria", valor: query.tipo });
   }
   // Compatibilidade: links antigos ainda podem trazer o filtro de ID separado.

@@ -9,6 +9,18 @@
 
 export type StatusDadosBancarios = "SEM_DADOS" | "PENDENTE" | "CONFIRMADO";
 
+/**
+ * Decisao do Everton (10/12/2026): no Contas a Pagar, fornecedor e qualquer cadastro com dados de
+ * pagamento. O quadro aparece em Fornecedor e em Transportadora; a transportadora NAO troca de
+ * categoria (frete, Despachar e NF-e dependem dela). Cliente comum, nao. O banco aplica a mesma
+ * lista (cp_fornecedor_salvar e cp_fornecedor_bloquear, migration 20261210a).
+ */
+export const CATEGORIAS_COM_DADOS_DE_PAGAMENTO = ["FORNECEDOR", "TRANSPORTADORA"] as const;
+
+export function categoriaRecebePagamento(categoria: string | null | undefined): boolean {
+  return (CATEGORIAS_COM_DADOS_DE_PAGAMENTO as readonly string[]).includes(categoria ?? "");
+}
+
 export const CAMPOS_BANCARIOS = [
   "banco_codigo",
   "banco_nome",

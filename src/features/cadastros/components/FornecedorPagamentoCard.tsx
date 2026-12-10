@@ -6,6 +6,7 @@ import { useAuth } from "@/features/auth/AuthProvider";
 import { hasPermissao } from "@/features/auth/usuarios.service";
 import { formatDateTime } from "@/lib/formatters/date";
 import {
+  categoriaRecebePagamento,
   FORMAS_PAGAMENTO,
   TIPOS_CONTA,
   TIPOS_PIX,
@@ -28,7 +29,7 @@ import {
 
 /**
  * Contas a Pagar, P1 (10/12/2026): quadro "Dados de pagamento do fornecedor", dentro do
- * cadastro (edicao) e da ficha (so leitura). Aparece so quando a categoria e Fornecedor.
+ * cadastro (edicao) e da ficha (so leitura). Aparece na categoria Fornecedor e na Transportadora.
  * Grava a parte por conta propria (botao do quadro), sem passar pelo Salvar do cadastro.
  */
 type Props = {
@@ -174,10 +175,10 @@ export function FornecedorPagamentoCard({ idCliente, somenteLeitura = false, rec
     );
   }
 
-  if (estado && estado.categoria !== "FORNECEDOR") {
+  if (estado && !categoriaRecebePagamento(estado.categoria)) {
     return moldura(
       <p className="text-sm text-slate-500">
-        Salve o cadastro com a categoria Fornecedor para preencher os dados de pagamento.
+        Salve o cadastro com a categoria Fornecedor ou Transportadora para preencher os dados de pagamento.
       </p>
     );
   }

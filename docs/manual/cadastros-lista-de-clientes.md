@@ -1,6 +1,6 @@
 # Clientes: lista de cadastros
 
-> **Última revisão:** 10/12/2026 (filtro **Tipo** ganhou **Fornecedores**; o cadastro de fornecedor tem o quadro **Dados de pagamento do fornecedor**). 02/12/2026, 25/11/2026
+> **Última revisão:** 10/12/2026 (filtro **Tipo** ganhou **Fornecedores**, que inclui transportadora com dados de pagamento; o cadastro de fornecedor e o de transportadora têm o quadro **Dados de pagamento do fornecedor**). 02/12/2026, 25/11/2026
 > **Caminho no menu:** Clientes
 > **Endereço:** `/cadastros`
 
@@ -89,6 +89,7 @@ Clicar na linha do cliente (fora do menu) abre o cadastro direto para editar.
 1. No campo **Tipo**, escolha **Clientes**, **Transportadoras** ou **Fornecedores**.
 2. Para voltar a ver tudo, escolha **Todos**.
 3. O filtro vale junto com a busca: buscar um telefone com **Clientes** escolhido traz só clientes.
+4. **Fornecedores** traz os cadastros com a categoria **Fornecedor** e também as transportadoras que têm dados de pagamento preenchidos. Na linha, a transportadora continua aparecendo como **Transportadoras**.
 
 ### Mostrar cadastros inativos
 
