@@ -172,6 +172,8 @@ export const navigationSections: NavigationSection[] = [
       { label: "Notas fiscais", href: "/notas-fiscais", icon: FileText },
       { label: "Carteira", href: "/contas-a-receber", icon: ReceiptText },
       { label: "Registro de recebíveis", href: "/contas-a-receber/registro", icon: ClipboardCheck },
+      // Contas a Pagar, P3 (10/12/2026): titulos e parcelas. So "Visualizar Contas a Pagar" (hoje so o Super Administrador).
+      { label: "Contas a Pagar", href: "/contas-a-pagar", icon: Landmark, requiresPermissao: "contas_pagar.view" },
       { label: "Conta Corrente", href: "/conta-corrente", icon: Wallet },
       // "Pendências" (/pendencias) saiu do menu em 01/10/2026: a central unica e
       // o menu Tarefas. A tela antiga segue acessivel pelo endereco, so leitura.

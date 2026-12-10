@@ -1,0 +1,455 @@
+"use client";
+
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { AlertTriangle, ArrowLeft, Loader2, Plus, Trash2 } from "lucide-react";
+import { useAuth } from "@/features/auth/AuthProvider";
+import { hasPermissao } from "@/features/auth/usuarios.service";
+import { formatCurrency } from "@/lib/formatters/currency";
+import { formatDataCivil, formatDateTime } from "@/lib/formatters/date";
+import { montarArvore } from "./lib/config-contas-pagar";
+import {
+  FORMAS_PAGAMENTO_TITULO,
+  TIPOS_DOCUMENTO,
+  centavosParaTexto,
+  dividirEmParcelas,
+  paraCentavos,
+  parcelaVazia,
+  rotuloSituacaoParcela,
+  rotuloSituacaoTitulo,
+  somaParcelasCentavos,
+  tituloEditavel,
+  tituloVazio,
+  validarTitulo,
+  type ParcelaForm,
+  type TituloForm
+} from "./lib/titulos";
+import {
+  cancelarTitulo,
+  lerOpcoesDoFormulario,
+  lerTitulo,
+  salvarTitulo,
+  type CategoriaOpcao,
+  type ContaOpcao,
+  type EmpresaOpcao,
+  type FornecedorOpcao,
+  type Semelhante
+} from "./services/titulos.service";
+
+/**
+ * Contas a Pagar → título (10/12/2026, P3): lançar e editar título e parcelas antes da aprovação.
+ * Grava pelo banco (cp_titulo_salvar), que confere permissão, soma das parcelas e duplicidade; o
+ * semelhante (mesmo fornecedor e valor, vencimento a até 3 dias) volta sem gravar e pede motivo.
+ */
+
+const inputClass =
+  "w-full rounded-2xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#0f9f9a] focus:ring-4 focus:ring-[#dff8f6] disabled:bg-slate-100 disabled:text-slate-500";
+const botaoPrimario = "rounded-2xl bg-[#0b2f4a] px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60";
+const botaoSecundario = "rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:opacity-60";
+
+function Campo({ rotulo, children, largo = false }: { rotulo: string; children: ReactNode; largo?: boolean }) {
+  return (
+    <label className={`block space-y-1.5 ${largo ? "md:col-span-2" : ""}`}>
+      <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">{rotulo}</span>
+      {children}
+    </label>
+  );
+}
+
+function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
+  return (
+    <section className="rounded-3xl border border-[#d7e5e8] bg-white p-5 shadow-sm">
+      <h2 className="mb-4 text-lg font-semibold text-slate-950">{titulo}</h2>
+      {children}
+    </section>
+  );
+}
+
+const textoValor = (v: unknown) => (v === null || v === undefined || v === "" ? "" : centavosParaTexto(Math.round(Number(v) * 100)));
+const texto = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+
+export function TituloFormPage({ id }: { id: number | null }) {
+  const router = useRouter();
+  const { user } = useAuth();
+  const podeLancar = hasPermissao(user, "contas_pagar.lancar");
+
+  const [carregado, setCarregado] = useState(false);
+  const [erroLeitura, setErroLeitura] = useState("");
+  const [fornecedores, setFornecedores] = useState<FornecedorOpcao[]>([]);
+  const [contas, setContas] = useState<ContaOpcao[]>([]);
+  const [categorias, setCategorias] = useState<CategoriaOpcao[]>([]);
+  const [empresas, setEmpresas] = useState<EmpresaOpcao[]>([]);
+  const [categoriaObrigatoria, setCategoriaObrigatoria] = useState(false);
+
+  const [form, setForm] = useState<TituloForm>(tituloVazio());
+  const [parcelas, setParcelas] = useState<ParcelaForm[]>([parcelaVazia()]);
+  const [situacao, setSituacao] = useState<string>("RASCUNHO");
+  const [info, setInfo] = useState<Record<string, unknown> | null>(null);
+  const [situacoesParcelas, setSituacoesParcelas] = useState<string[]>([]);
+
+  const [buscaFornecedor, setBuscaFornecedor] = useState("");
+  const [dividirN, setDividirN] = useState("1");
+  const [dividirPrimeiro, setDividirPrimeiro] = useState("");
+  const [gravando, setGravando] = useState(false);
+  const [erro, setErro] = useState("");
+  const [aviso, setAviso] = useState("");
+  const [semelhantes, setSemelhantes] = useState<Semelhante[] | null>(null);
+  const [situacaoPendente, setSituacaoPendente] = useState<"RASCUNHO" | "AGUARDANDO_APROVACAO">("RASCUNHO");
+  const [motivoSemelhante, setMotivoSemelhante] = useState("");
+  const [motivoCancelar, setMotivoCancelar] = useState("");
+  const [recarga, setRecarga] = useState(0);
+
+  useEffect(() => {
+    let ativo = true;
+    Promise.all([lerOpcoesDoFormulario(), id ? lerTitulo(id) : Promise.resolve(null)]).then(([op, tit]) => {
+      if (!ativo) return;
+      if (!op.ok) {
+        setErroLeitura(op.erro);
+        setCarregado(true);
+        return;
+      }
+      setFornecedores(op.dado.fornecedores);
+      setContas(op.dado.contas);
+      setCategorias(op.dado.categorias);
+      setEmpresas(op.dado.empresas);
+      setCategoriaObrigatoria(op.dado.categoriaObrigatoria);
+      if (tit && !tit.ok) {
+        setErroLeitura(tit.erro);
+      } else if (tit && tit.ok) {
+        const t = tit.dado.titulo;
+        setInfo(t);
+        setSituacao(t.situacao);
+        setForm({
+          empresa_id: texto(t.empresa_id),
+          fornecedor_id: texto(t.fornecedor_id),
+          tipo_documento: texto(t.tipo_documento),
+          numero_documento: texto(t.numero_documento),
+          serie: texto(t.serie),
+          chave_acesso: texto(t.chave_acesso),
+          data_emissao: texto(t.data_emissao),
+          competencia: texto(t.competencia).slice(0, 7),
+          valor_total: textoValor(t.valor_total),
+          categoria_id: texto(t.categoria_id),
+          conta_prevista_id: texto(t.conta_prevista_id),
+          forma_pagamento: texto(t.forma_pagamento),
+          descricao: texto(t.descricao),
+          observacoes: texto(t.observacoes)
+        });
+        setParcelas(
+          tit.dado.parcelas.map((p) => ({
+            vencimento: texto(p.vencimento),
+            valor: textoValor(p.valor),
+            desconto: Number(p.desconto) ? textoValor(p.desconto) : "",
+            acrescimo: Number(p.acrescimo) ? textoValor(p.acrescimo) : "",
+            codigo_barras: texto(p.linha_digitavel ?? p.codigo_barras),
+            pix_copia_cola: texto(p.pix_copia_cola),
+            observacoes: texto(p.observacoes)
+          }))
+        );
+        setSituacoesParcelas(tit.dado.parcelas.map((p) => texto(p.situacao)));
+      }
+      setCarregado(true);
+    });
+    return () => {
+      ativo = false;
+    };
+  }, [id, recarga]);
+
+  const editavel = podeLancar && (id === null || tituloEditavel(situacao));
+  const fornecedorAtual = fornecedores.find((f) => f.cliente_id === form.fornecedor_id) ?? null;
+  const fornecedoresFiltrados = useMemo(() => {
+    const q = buscaFornecedor.trim().toLowerCase();
+    const digitos = q.replace(/\D/g, "");
+    return fornecedores.filter(
+      (f) =>
+        f.cliente_id === form.fornecedor_id ||
+        !q ||
+        f.nome.toLowerCase().includes(q) ||
+        (digitos.length >= 3 && f.documento.replace(/\D/g, "").includes(digitos)) ||
+        String(f.codigo ?? "") === q
+    );
+  }, [fornecedores, buscaFornecedor, form.fornecedor_id]);
+  const contasDaEmpresa = contas.filter((c) => String(c.empresa_id) === form.empresa_id && (c.ativa || String(c.id) === form.conta_prevista_id));
+  const arvoreCategorias = useMemo(
+    () => montarArvore(categorias.map((c) => ({ ...c, tipo: "", observacoes: null }))).filter((c) => c.ativa || String(c.id) === form.categoria_id),
+    [categorias, form.categoria_id]
+  );
+  const totalCentavos = paraCentavos(form.valor_total) ?? 0;
+  const somaCentavos = somaParcelasCentavos(parcelas);
+
+  const mudar = (campo: keyof TituloForm, valor: string) => setForm((f) => ({ ...f, [campo]: valor }));
+  const mudarParcela = (i: number, campo: keyof ParcelaForm, valor: string) =>
+    setParcelas((ps) => ps.map((p, j) => (j === i ? { ...p, [campo]: valor } : p)));
+
+  function escolherFornecedor(clienteId: string) {
+    const f = fornecedores.find((x) => x.cliente_id === clienteId);
+    setForm((atual) => ({
+      ...atual,
+      fornecedor_id: clienteId,
+      forma_pagamento: atual.forma_pagamento || f?.forma_pagamento_padrao || ""
+    }));
+  }
+
+  function gerarParcelas() {
+    const n = Number(dividirN);
+    if (!totalCentavos) return setErro("Informe o valor total antes de dividir.");
+    if (!Number.isInteger(n) || n < 1 || n > 60) return setErro("Informe de 1 a 60 parcelas.");
+    if (!dividirPrimeiro) return setErro("Informe o primeiro vencimento.");
+    setErro("");
+    setParcelas(dividirEmParcelas(totalCentavos, n, dividirPrimeiro));
+  }
+
+  async function salvar(destino: "RASCUNHO" | "AGUARDANDO_APROVACAO", motivo = "") {
+    const problema = validarTitulo(form, parcelas, { categoriaObrigatoria });
+    if (problema) {
+      setErro(problema);
+      setAviso("");
+      return;
+    }
+    if (fornecedorAtual?.bloqueado && (id === null || info?.fornecedor_id !== form.fornecedor_id)) {
+      setErro("Fornecedor bloqueado: não recebe título novo.");
+      return;
+    }
+    setGravando(true);
+    setErro("");
+    const r = await salvarTitulo(id, form, parcelas, destino, motivo);
+    setGravando(false);
+    if (!r.ok) {
+      setErro(r.erro);
+      setAviso("");
+      return;
+    }
+    if (!r.gravado) {
+      setSituacaoPendente(destino);
+      setSemelhantes(r.semelhantes);
+      return;
+    }
+    setSemelhantes(null);
+    setMotivoSemelhante("");
+    setAviso(destino === "AGUARDANDO_APROVACAO" ? "Título enviado para aprovação." : "Rascunho salvo.");
+    if (id === null) router.push(`/contas-a-pagar/${r.tituloId}`);
+    else setRecarga((n) => n + 1);
+  }
+
+  async function cancelar() {
+    if (!id) return;
+    if (!motivoCancelar.trim()) return setErro("Informe o motivo do cancelamento.");
+    setGravando(true);
+    const r = await cancelarTitulo(id, motivoCancelar.trim());
+    setGravando(false);
+    if (!r.ok) return setErro(r.erro);
+    setMotivoCancelar("");
+    setAviso("Título cancelado.");
+    setRecarga((n) => n + 1);
+  }
+
+  if (!carregado) {
+    return <p className="flex items-center gap-2 px-4 py-6 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Carregando...</p>;
+  }
+  if (erroLeitura) {
+    return <p className="px-4 py-6 text-sm font-medium text-red-600">{erroLeitura}</p>;
+  }
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-5 px-4 py-6">
+      <div className="flex flex-col gap-2">
+        <Link href="/contas-a-pagar" className="flex items-center gap-1.5 text-sm font-semibold text-slate-500 hover:text-slate-800">
+          <ArrowLeft className="h-4 w-4" /> Contas a Pagar
+        </Link>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-950">
+          {id ? `Título ${id}` : "Novo título"}
+          {id ? <span className="ml-3 rounded-full bg-slate-100 px-3 py-1 align-middle text-sm font-semibold text-slate-700">{rotuloSituacaoTitulo(situacao)}</span> : null}
+        </h1>
+        {!podeLancar && <p className="text-sm text-slate-500">Só quem tem a permissão Lançar Contas a Pagar altera títulos. Você está vendo só para consulta.</p>}
+        {podeLancar && id !== null && !tituloEditavel(situacao) && (
+          <p className="text-sm text-slate-500">Título {rotuloSituacaoTitulo(situacao).toLowerCase()}: não pode mais ser alterado aqui.</p>
+        )}
+        {info?.semelhante_motivo ? (
+          <p className="text-sm text-amber-800">
+            Lançado com aviso de título semelhante (títulos {texto((info.semelhante_titulos as number[] | null)?.join(", "))}). Motivo: {texto(info.semelhante_motivo)}
+          </p>
+        ) : null}
+        {situacao === "CANCELADO" && info ? (
+          <p className="text-sm text-red-700">Cancelado em {formatDateTime(texto(info.cancelado_em))}. Motivo: {texto(info.cancelado_motivo)}</p>
+        ) : null}
+      </div>
+
+      <Secao titulo="Documento">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <Campo rotulo="Empresa">
+            <select disabled={!editavel} value={form.empresa_id} onChange={(e) => setForm({ ...form, empresa_id: e.target.value, conta_prevista_id: "" })} className={inputClass}>
+              <option value="">Selecione...</option>
+              {empresas.map((e) => <option key={e.id} value={e.id}>{e.nome}</option>)}
+            </select>
+          </Campo>
+          <Campo rotulo="Fornecedor" largo>
+            <div className="space-y-1.5">
+              {editavel && (
+                <input value={buscaFornecedor} onChange={(e) => setBuscaFornecedor(e.target.value)} placeholder="Filtrar por nome, CNPJ ou código" className={inputClass} />
+              )}
+              <select disabled={!editavel} value={form.fornecedor_id} onChange={(e) => escolherFornecedor(e.target.value)} className={inputClass}>
+                <option value="">Selecione...</option>
+                {fornecedoresFiltrados.map((f) => (
+                  <option key={f.cliente_id} value={f.cliente_id} disabled={f.bloqueado && f.cliente_id !== info?.fornecedor_id}>
+                    {f.nome}{f.codigo ? ` #${f.codigo}` : ""}{f.categoria === "TRANSPORTADORA" ? " (transportadora)" : ""}{!f.ativo ? " (inativo)" : ""}{f.bloqueado ? " (bloqueado)" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </Campo>
+          <Campo rotulo="Tipo de documento">
+            <select disabled={!editavel} value={form.tipo_documento} onChange={(e) => mudar("tipo_documento", e.target.value)} className={inputClass}>
+              <option value="">Selecione...</option>
+              {TIPOS_DOCUMENTO.map((t) => <option key={t.valor} value={t.valor}>{t.rotulo}</option>)}
+            </select>
+          </Campo>
+          <Campo rotulo="Número"><input disabled={!editavel} value={form.numero_documento} onChange={(e) => mudar("numero_documento", e.target.value)} className={inputClass} /></Campo>
+          <Campo rotulo="Série"><input disabled={!editavel} value={form.serie} onChange={(e) => mudar("serie", e.target.value)} className={inputClass} /></Campo>
+          <Campo rotulo="Chave de acesso (NF-e)" largo>
+            <input disabled={!editavel} value={form.chave_acesso} onChange={(e) => mudar("chave_acesso", e.target.value)} placeholder="44 dígitos" className={inputClass} />
+          </Campo>
+          <Campo rotulo="Emissão"><input type="date" disabled={!editavel} value={form.data_emissao} onChange={(e) => mudar("data_emissao", e.target.value)} className={inputClass} /></Campo>
+          <Campo rotulo="Competência"><input type="month" disabled={!editavel} value={form.competencia} onChange={(e) => mudar("competencia", e.target.value)} className={inputClass} /></Campo>
+          <Campo rotulo="Valor total"><input disabled={!editavel} value={form.valor_total} onChange={(e) => mudar("valor_total", e.target.value)} placeholder="0,00" className={inputClass} /></Campo>
+          <Campo rotulo="Forma de pagamento">
+            <select disabled={!editavel} value={form.forma_pagamento} onChange={(e) => mudar("forma_pagamento", e.target.value)} className={inputClass}>
+              <option value="">Selecione...</option>
+              {FORMAS_PAGAMENTO_TITULO.map((f) => <option key={f.valor} value={f.valor}>{f.rotulo}</option>)}
+            </select>
+          </Campo>
+          <Campo rotulo="Conta prevista">
+            <select disabled={!editavel} value={form.conta_prevista_id} onChange={(e) => mudar("conta_prevista_id", e.target.value)} className={inputClass}>
+              <option value="">Nenhuma</option>
+              {contasDaEmpresa.map((c) => <option key={c.id} value={c.id}>{c.apelido}</option>)}
+            </select>
+          </Campo>
+          <Campo rotulo={categoriaObrigatoria ? "Categoria" : "Categoria (opcional)"}>
+            <select disabled={!editavel} value={form.categoria_id} onChange={(e) => mudar("categoria_id", e.target.value)} className={inputClass}>
+              <option value="">{arvoreCategorias.length ? "Nenhuma" : "Nenhuma categoria cadastrada"}</option>
+              {arvoreCategorias.map((c) => <option key={c.id} value={c.id}>{c.caminho}</option>)}
+            </select>
+          </Campo>
+          <Campo rotulo="Descrição" largo><input disabled={!editavel} value={form.descricao} onChange={(e) => mudar("descricao", e.target.value)} className={inputClass} /></Campo>
+          <Campo rotulo="Observações" largo><input disabled={!editavel} value={form.observacoes} onChange={(e) => mudar("observacoes", e.target.value)} className={inputClass} /></Campo>
+        </div>
+        {fornecedorAtual?.bloqueado && <p className="mt-3 text-sm font-medium text-red-700">Fornecedor bloqueado: não recebe título novo.</p>}
+      </Secao>
+
+      <Secao titulo="Parcelas">
+        {editavel && (
+          <div className="mb-4 flex flex-col gap-3 rounded-2xl bg-slate-50 p-3 sm:flex-row sm:items-end">
+            <Campo rotulo="Dividir o total em"><input value={dividirN} onChange={(e) => setDividirN(e.target.value)} className={inputClass} /></Campo>
+            <Campo rotulo="Primeiro vencimento"><input type="date" value={dividirPrimeiro} onChange={(e) => setDividirPrimeiro(e.target.value)} className={inputClass} /></Campo>
+            <button type="button" onClick={gerarParcelas} className={botaoSecundario}>Gerar parcelas</button>
+            <p className="text-xs text-slate-500 sm:max-w-xs">Uma parcela por mês. A diferença de centavos vai na última; os valores podem ser ajustados depois.</p>
+          </div>
+        )}
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[980px] text-sm">
+            <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="py-2 pr-2">Nº</th>
+                <th className="py-2 pr-2">Vencimento</th>
+                <th className="py-2 pr-2">Valor</th>
+                <th className="py-2 pr-2">Desconto</th>
+                <th className="py-2 pr-2">Acréscimo</th>
+                <th className="py-2 pr-2">Código de barras ou linha digitável</th>
+                <th className="py-2 pr-2">PIX copia e cola</th>
+                <th className="py-2" />
+              </tr>
+            </thead>
+            <tbody>
+              {parcelas.map((p, i) => (
+                <tr key={i} className="border-t border-slate-100 align-top">
+                  <td className="py-2 pr-2 pt-4 font-semibold">
+                    {i + 1}
+                    {situacoesParcelas[i] && situacoesParcelas[i] !== "ABERTA" ? (
+                      <span className="block text-xs font-normal text-slate-500">{rotuloSituacaoParcela(situacoesParcelas[i])}</span>
+                    ) : null}
+                  </td>
+                  <td className="py-2 pr-2"><input type="date" disabled={!editavel} value={p.vencimento} onChange={(e) => mudarParcela(i, "vencimento", e.target.value)} className={inputClass} /></td>
+                  <td className="py-2 pr-2"><input disabled={!editavel} value={p.valor} onChange={(e) => mudarParcela(i, "valor", e.target.value)} className={inputClass} /></td>
+                  <td className="py-2 pr-2"><input disabled={!editavel} value={p.desconto} onChange={(e) => mudarParcela(i, "desconto", e.target.value)} className={inputClass} /></td>
+                  <td className="py-2 pr-2"><input disabled={!editavel} value={p.acrescimo} onChange={(e) => mudarParcela(i, "acrescimo", e.target.value)} className={inputClass} /></td>
+                  <td className="py-2 pr-2"><input disabled={!editavel} value={p.codigo_barras} onChange={(e) => mudarParcela(i, "codigo_barras", e.target.value)} className={inputClass} /></td>
+                  <td className="py-2 pr-2"><input disabled={!editavel} value={p.pix_copia_cola} onChange={(e) => mudarParcela(i, "pix_copia_cola", e.target.value)} className={inputClass} /></td>
+                  <td className="py-2 pt-3">
+                    {editavel && parcelas.length > 1 && (
+                      <button type="button" title="Remover parcela" onClick={() => setParcelas((ps) => ps.filter((_, j) => j !== i))} className="rounded-xl p-2 text-red-600 hover:bg-red-50">
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          {editavel ? (
+            <button type="button" onClick={() => setParcelas((ps) => [...ps, parcelaVazia()])} className={`${botaoSecundario} flex items-center gap-1.5 self-start`}>
+              <Plus className="h-4 w-4" /> Adicionar parcela
+            </button>
+          ) : <span />}
+          <p className={`text-sm font-semibold ${somaCentavos === totalCentavos ? "text-emerald-700" : "text-amber-700"}`}>
+            Soma das parcelas {formatCurrency(somaCentavos / 100)} de {formatCurrency(totalCentavos / 100)}
+            {somaCentavos !== totalCentavos ? ` (diferença ${formatCurrency((totalCentavos - somaCentavos) / 100)})` : ""}
+          </p>
+        </div>
+      </Secao>
+
+      {semelhantes && (
+        <section className="rounded-3xl border border-amber-300 bg-amber-50 p-5">
+          <p className="flex items-center gap-2 font-semibold text-amber-900">
+            <AlertTriangle className="h-5 w-5" /> Título parecido já lançado
+          </p>
+          <p className="mt-1 text-sm text-amber-900">
+            Mesmo fornecedor e mesmo valor de parcela, com vencimento a até 3 dias. Nada foi gravado. Confira se não é o mesmo pagamento;
+            se não for, escreva o motivo e confirme.
+          </p>
+          <ul className="mt-3 space-y-1 text-sm text-amber-900">
+            {semelhantes.map((s) => (
+              <li key={`${s.titulo_id}-${s.parcela}`}>
+                <Link href={`/contas-a-pagar/${s.titulo_id}`} target="_blank" className="font-semibold underline">Título {s.titulo_id}</Link>
+                {" "}parcela {s.parcela} · vence {formatDataCivil(s.vencimento)} · {formatCurrency(Number(s.valor))}
+                {s.numero_documento ? ` · documento ${s.numero_documento}` : ""} · {rotuloSituacaoTitulo(s.situacao)}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
+            <Campo rotulo="Motivo" largo>
+              <input value={motivoSemelhante} onChange={(e) => setMotivoSemelhante(e.target.value)} className={inputClass} />
+            </Campo>
+            <button type="button" disabled={gravando || !motivoSemelhante.trim()} onClick={() => salvar(situacaoPendente, motivoSemelhante.trim())} className={botaoPrimario}>
+              Confirmar e salvar
+            </button>
+            <button type="button" onClick={() => { setSemelhantes(null); setMotivoSemelhante(""); }} className={botaoSecundario}>Voltar</button>
+          </div>
+        </section>
+      )}
+
+      {erro && <p className="text-sm font-medium text-red-600">{erro}</p>}
+      {aviso && <p className="text-sm font-medium text-emerald-700">{aviso}</p>}
+
+      {editavel && !semelhantes && (
+        <div className="sticky bottom-4 z-10 flex flex-col gap-3 rounded-3xl border border-[#d7e5e8] bg-white/95 p-4 shadow-xl backdrop-blur sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={gravando} onClick={() => salvar("RASCUNHO")} className={botaoSecundario}>Salvar rascunho</button>
+            <button type="button" disabled={gravando} onClick={() => salvar("AGUARDANDO_APROVACAO")} className={botaoPrimario}>
+              {gravando ? "Salvando..." : "Enviar para aprovação"}
+            </button>
+          </div>
+          {id !== null && (
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <input value={motivoCancelar} onChange={(e) => setMotivoCancelar(e.target.value)} placeholder="Motivo do cancelamento" className={`${inputClass} sm:w-64`} />
+              <button type="button" disabled={gravando} onClick={cancelar} className="rounded-2xl border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-700 disabled:opacity-60">
+                Cancelar título
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

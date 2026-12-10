@@ -95,7 +95,9 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 Arquivos de código de onde esta ficha saiu. O `scripts/checar-manual.mjs` lê esta lista: quando um deles muda e a ficha não, ele avisa. Um caminho por item, entre crases, a partir da raiz do repositório; pasta termina com `/` e vale para tudo dentro dela.
 
 - `src/app/(erp)/configuracoes/contas-a-pagar/page.tsx`
-- `src/features/contas-a-pagar/`
+- `src/features/contas-a-pagar/ConfigContasPagarPage.tsx`
+- `src/features/contas-a-pagar/lib/config-contas-pagar.ts`
+- `src/features/contas-a-pagar/services/config-contas-pagar.service.ts`
 - `src/app/(erp)/configuracoes/page.tsx`
 - `src/constants/navigation.ts`
 - `supabase/migrations/20261210c_cp_contas_bancarias_categorias.sql`
