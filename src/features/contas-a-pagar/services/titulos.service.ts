@@ -208,7 +208,7 @@ export type Semelhante = {
 };
 
 export type RespostaSalvar =
-  | { ok: true; gravado: true; tituloId: number }
+  | { ok: true; gravado: true; tituloId: number; mudancas: string[] }
   | { ok: true; gravado: false; semelhantes: Semelhante[] }
   | { ok: false; erro: string; duplicidade: boolean };
 
@@ -229,9 +229,9 @@ export async function salvarTitulo(
     p_motivo_semelhante: motivoSemelhante
   });
   if (error) return { ok: false, erro: mensagemErroTitulo(error), duplicidade: error.code === "CPDUP" };
-  const r = data as { gravado: boolean; titulo?: { id: number }; semelhantes?: Semelhante[] };
+  const r = data as { gravado: boolean; titulo?: { id: number }; semelhantes?: Semelhante[]; mudancas?: string[] };
   if (!r.gravado) return { ok: true, gravado: false, semelhantes: r.semelhantes ?? [] };
-  return { ok: true, gravado: true, tituloId: Number(r.titulo?.id) };
+  return { ok: true, gravado: true, tituloId: Number(r.titulo?.id), mudancas: r.mudancas ?? [] };
 }
 
 export async function cancelarTitulo(id: number, motivo: string): Promise<Resultado<null>> {

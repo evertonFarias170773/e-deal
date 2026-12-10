@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CalendarClock, CalendarDays, Clock, Loader2, Plus } from "lucide-react";
+import { AlertTriangle, CalendarClock, CalendarDays, CheckCircle2, Clock, Loader2, Plus } from "lucide-react";
+import { resumoLote, type ResultadoLote } from "./lib/aprovacao";
+import { aprovarLote } from "./services/aprovacao.service";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { hasPermissao } from "@/features/auth/usuarios.service";
 import { formatCurrency } from "@/lib/formatters/currency";
@@ -57,6 +59,13 @@ export function ContasPagarListaPage() {
   const router = useRouter();
   const { user } = useAuth();
   const podeLancar = hasPermissao(user, "contas_pagar.lancar");
+  const podeAprovar = hasPermissao(user, "contas_pagar.aprovar");
+  // P6: aprovação em lote (títulos aguardando aprovação marcados na lista).
+  const [selecionados, setSelecionados] = useState<Set<number>>(new Set());
+  const [aprovando, setAprovando] = useState(false);
+  const [resultadoLote, setResultadoLote] = useState<ResultadoLote | null>(null);
+  const [erroLote, setErroLote] = useState("");
+  const [recarga, setRecarga] = useState(0);
 
   const [filtros, setFiltros] = useState<FiltrosLista>(filtrosVazios());
   const [busca, setBusca] = useState("");
@@ -99,7 +108,30 @@ export function ContasPagarListaPage() {
     return () => {
       ativo = false;
     };
-  }, [filtros, janelas]);
+  }, [filtros, janelas, recarga]);
+
+  const alternarSelecao = (tituloId: number) =>
+    setSelecionados((s) => {
+      const n = new Set(s);
+      if (n.has(tituloId)) n.delete(tituloId);
+      else n.add(tituloId);
+      return n;
+    });
+  const aguardandoNaTela = [...new Set(linhas.filter((l) => l.titulo_situacao === "AGUARDANDO_APROVACAO").map((l) => l.titulo_id))];
+  const marcadosNaTela = [...selecionados].filter((t) => aguardandoNaTela.includes(t));
+
+  async function aprovarSelecionados() {
+    if (marcadosNaTela.length === 0) return;
+    setAprovando(true);
+    setErroLote("");
+    setResultadoLote(null);
+    const r = await aprovarLote(marcadosNaTela);
+    setAprovando(false);
+    if (!r.ok) return setErroLote(r.erro);
+    setResultadoLote(r.dado);
+    setSelecionados(new Set());
+    setRecarga((n) => n + 1);
+  }
 
   const alternarCard = (card: string) => setFiltros((f) => ({ ...f, card: f.card === card ? "" : card }));
   const total = linhas.reduce((s, l) => s + (l.parcela_situacao === "CANCELADA" ? 0 : l.valor_a_pagar), 0);
@@ -160,6 +192,38 @@ export function ContasPagarListaPage() {
         </div>
       </div>
 
+      {podeAprovar && aguardandoNaTela.length > 0 && (
+        <div className="flex flex-col gap-3 rounded-3xl border border-violet-200 bg-violet-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-violet-900">
+            {aguardandoNaTela.length} título(s) aguardando aprovação nesta lista. Marque na primeira coluna e aprove de uma vez;
+            título que você lançou ou enviou volta recusado, sem atrapalhar os outros.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setSelecionados(new Set(aguardandoNaTela))} className="rounded-2xl border border-violet-200 bg-white px-4 py-2.5 text-sm font-semibold text-violet-800">
+              Marcar todos
+            </button>
+            <button type="button" disabled={aprovando || marcadosNaTela.length === 0} onClick={aprovarSelecionados}
+              className="flex items-center gap-1.5 rounded-2xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">
+              {aprovando ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+              Aprovar selecionados ({marcadosNaTela.length})
+            </button>
+          </div>
+        </div>
+      )}
+      {erroLote && <p className="text-sm font-medium text-red-600">{erroLote}</p>}
+      {resultadoLote && (
+        <div className="rounded-3xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+          <p className="font-semibold">{resumoLote(resultadoLote)} A mercadoria dos aprovados ficou marcada como recebida.</p>
+          {resultadoLote.recusados.length > 0 && (
+            <ul className="mt-2 space-y-1 text-red-700">
+              {resultadoLote.recusados.map((r) => (
+                <li key={r.titulo_id}>Título {r.titulo_id}: {r.motivo}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
       {!carregado ? (
         <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Carregando...</p>
       ) : erro ? (
@@ -171,6 +235,7 @@ export function ContasPagarListaPage() {
           <table className="w-full min-w-[900px] text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
               <tr>
+                {podeAprovar && <th className="w-10 px-4 py-3" aria-label="Selecionar" />}
                 <th className="px-4 py-3">Vencimento</th>
                 <th className="px-4 py-3">Fornecedor</th>
                 <th className="px-4 py-3">Documento</th>
@@ -186,6 +251,14 @@ export function ContasPagarListaPage() {
                 return (
                   <tr key={l.parcela_id} onClick={() => router.push(`/contas-a-pagar/${l.titulo_id}`)}
                     className={`cursor-pointer border-t border-slate-100 hover:bg-slate-50 ${l.titulo_situacao === "CANCELADO" ? "opacity-50" : ""}`}>
+                    {podeAprovar && (
+                      <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                        {l.titulo_situacao === "AGUARDANDO_APROVACAO" && (
+                          <input type="checkbox" aria-label={`Selecionar título ${l.titulo_id}`} checked={selecionados.has(l.titulo_id)}
+                            onChange={() => alternarSelecao(l.titulo_id)} className="h-4 w-4 accent-emerald-700" />
+                        )}
+                      </td>
+                    )}
                     <td className={`px-4 py-3 font-semibold ${vencida ? "text-red-600" : "text-slate-900"}`}>{formatDataCivil(l.vencimento)}</td>
                     <td className="px-4 py-3">
                       <span className="font-semibold text-slate-900">{l.fornecedor_nome}</span>

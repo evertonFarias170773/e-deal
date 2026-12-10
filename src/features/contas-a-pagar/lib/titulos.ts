@@ -9,6 +9,7 @@ export const SITUACOES_TITULO: Array<{ valor: string; rotulo: string }> = [
   { valor: "RASCUNHO", rotulo: "Rascunho" },
   { valor: "AGUARDANDO_APROVACAO", rotulo: "Aguardando aprovação" },
   { valor: "APROVADO", rotulo: "Aprovado" },
+  { valor: "REPROVADO", rotulo: "Reprovado" },
   { valor: "QUITADO", rotulo: "Quitado" },
   { valor: "CANCELADO", rotulo: "Cancelado" }
 ];

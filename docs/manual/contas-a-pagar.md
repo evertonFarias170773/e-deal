@@ -1,6 +1,6 @@
 # Contas a Pagar: lançar título (boleto, nota, fatura) e parcelas
 
-> **Última revisão:** 10/12/2026 (botão **Escolher XML**, arrastar o arquivo e leitura da chave da DANFE no **Importar XML da NF-e**; quadro **Anexos** no título: nota, XML, boleto, contrato, recibo e comprovante)
+> **Última revisão:** 10/12/2026 (aprovação: **Aprovar**, **Pedir correção**, **Reprovar**, **Aprovar selecionados** na lista, título aprovado alterado volta para aprovação; botão **Escolher XML**, arrastar o arquivo e leitura da chave da DANFE no **Importar XML da NF-e**; quadro **Anexos** no título: nota, XML, boleto, contrato, recibo e comprovante)
 > **Caminho no menu:** Financeiro → Contas a Pagar
 > **Endereço:** `/contas-a-pagar` (lista), `/contas-a-pagar/novo` (novo título), `/contas-a-pagar/<número>` (título)
 
@@ -8,12 +8,13 @@
 
 Aqui se lança o que a empresa tem a pagar: boleto, NF-e, NFS-e, fatura, recibo, contrato ou despesa sem documento, com as parcelas e os vencimentos, e se anexam a nota, o XML, o boleto e os demais documentos do título. A lista mostra as parcelas por vencimento, com os avisos de vencidos, vence hoje, próximos 3 dias e aguardando aprovação. O sistema recusa lançamento em duplicidade (o mesmo boleto, a mesma nota ou o mesmo número de documento duas vezes).
 
-Nesta etapa o título vai até **Aguardando aprovação**. Aprovar e registrar o pagamento chegam nas próximas etapas.
+O título vai de **Rascunho** para **Aguardando aprovação** e daí para **Aprovado** (ou **Reprovado**, ou volta para rascunho com correção pedida). Registrar o pagamento chega na próxima etapa.
 
 ## Quem acessa
 
 - **Ver** a lista e os títulos: permissão **Visualizar Contas a Pagar**.
-- **Lançar, editar e cancelar** título antes da aprovação: permissão **Lançar Contas a Pagar**.
+- **Lançar, editar e cancelar** título: permissão **Lançar Contas a Pagar**.
+- **Aprovar, reprovar e pedir correção**: permissão **Aprovar Títulos a Pagar**. Quem lançou ou enviou o título para aprovação não aprova o próprio título, exceto quem tem **Administrar Contas a Pagar**. Não há limite de valor.
 - Hoje (10/12/2026) só o Super Administrador tem essas permissões. O perfil Administrador não tem.
 
 ## Botões e ações da tela
@@ -38,6 +39,10 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 | **Adicionar parcela** / lixeira (**Remover parcela**) | Quadro **Parcelas** | Inclui ou tira uma parcela. |
 | **Salvar rascunho** | Rodapé do formulário | Grava sem mandar para aprovação. |
 | **Enviar para aprovação** | Rodapé do formulário | Grava e deixa o título em **Aguardando aprovação**. |
+| **Salvar alterações** | Rodapé do título aprovado | Grava a mudança. Se mudou o que a aprovação cobre, o título volta para **Aguardando aprovação**. |
+| **Motivo**, **Aprovar**, **Pedir correção**, **Reprovar** | Quadro **Aprovação** do título aguardando aprovação | Decidem o título. O motivo é obrigatório para reprovar e pedir correção. |
+| **Histórico** | Quadro **Aprovação** | Lista cada decisão: aprovado, reprovado, correção pedida ou volta para aprovação, com quem, quando, valor e motivo. |
+| Caixa de seleção, **Marcar todos**, **Aprovar selecionados (N)** | Lista (só para quem aprova, nas linhas de título aguardando aprovação) | Aprova vários títulos de uma vez. |
 | **Motivo do cancelamento** e **Cancelar título** | Rodapé do título já gravado | Cancela o título e as parcelas. O motivo é obrigatório. |
 | **Motivo**, **Confirmar e salvar**, **Voltar** | Aviso **Título parecido já lançado** | Confirma o lançamento de um título parecido com outro, gravando o motivo. |
 | **Arquivo**, **Tipo do anexo** (**Nota fiscal**, **XML**, **Boleto**, **Contrato**, **Recibo**, **Comprovante**), **Descrição (opcional)**, **Enviar anexo** | Quadro **Anexos** do título já gravado | Envia um arquivo para o título. |
@@ -96,11 +101,34 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 3. Clique em **Enviar anexo**. O arquivo aparece na lista do quadro, com tipo, tamanho e data.
 4. Para ver, clique em **Abrir** ou **Baixar**. Para tirar um anexo errado, clique em **Remover**, escreva o motivo e **Confirmar remoção**.
 
+### Aprovar, reprovar ou pedir correção de um título
+
+1. Abra o título aguardando aprovação (o card **Aguardando aprovação** filtra a lista).
+2. Confira os dados, as parcelas e os anexos.
+3. No quadro **Aprovação**:
+   - **Aprovar**: o título fica **Aprovado** e a mercadoria fica marcada como recebida.
+   - **Pedir correção**: escreva no **Motivo** o que falta; o título volta para **Rascunho** de quem lançou, com o motivo no quadro.
+   - **Reprovar**: escreva o **Motivo**; o título fica **Reprovado** e não segue para pagamento.
+4. Se o título foi lançado ou enviado por você, os botões não aparecem: outra pessoa aprova (o ADM do Contas a Pagar pode aprovar o próprio).
+
+### Aprovar vários títulos de uma vez
+
+1. Na lista, clique no card **Aguardando aprovação**.
+2. Marque os títulos na primeira coluna (ou clique em **Marcar todos**).
+3. Clique em **Aprovar selecionados (N)**.
+4. O quadro verde diz quantos foram aprovados. Título que você lançou ou enviou aparece em vermelho, com o motivo; os outros ficam aprovados mesmo assim.
+
+### Alterar um título já aprovado
+
+1. Abra o título aprovado, altere e clique em **Salvar alterações**.
+2. Mudou empresa, fornecedor, valor total, vencimento, valor, desconto ou acréscimo de parcela, quantidade de parcelas, forma de pagamento, código de barras ou PIX: o título volta para **Aguardando aprovação** e precisa ser aprovado de novo. O **Histórico** mostra o que mudou.
+3. Mudou só descrição, observações, categoria, conta prevista, número, série, chave ou datas do documento: continua aprovado.
+
 ### Corrigir ou cancelar um título lançado
 
 1. Abra o título pela lista.
 2. Enquanto estiver em **Rascunho** ou **Aguardando aprovação**, altere e clique de novo em **Salvar rascunho** ou **Enviar para aprovação**.
-3. Para desistir dele, escreva o **Motivo do cancelamento** e clique em **Cancelar título**.
+3. Para desistir dele (em **Rascunho**, **Aguardando aprovação** ou **Reprovado**), escreva o **Motivo do cancelamento** e clique em **Cancelar título**.
 
 ## Regras e bloqueios
 
@@ -114,7 +142,10 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 - O fornecedor da lista é qualquer cadastro com dados de pagamento preenchidos (Fornecedor ou Transportadora).
 - **Categoria** é opcional por enquanto, até a lista de categorias ser cadastrada.
 - A **Conta prevista** tem que ser uma conta ativa da mesma empresa do título.
-- Título **Aprovado**, **Quitado** ou **Cancelado** não se altera nesta tela.
+- Título **Reprovado**, **Quitado** ou **Cancelado** não se altera nesta tela. Título **Aprovado** se altera, mas volta para aprovação quando muda o que a aprovação cobre.
+- Título **Aprovado** não se cancela nesta tela. **Reprovado** se cancela (e libera o boleto, a chave e o número).
+- A aprovação já marca a mercadoria como recebida.
+- Títulos já aprovados no sistema antigo entram pela carga inicial direto como **Aprovado**; no **Histórico** aparecem como "(carga inicial do sistema antigo)", com quem fez a carga.
 - Toda gravação fica no histórico do sistema, com quem fez e quando.
 - Importação do XML: só NF-e (modelo 55); a nota tem de ser para o CNPJ da empresa do título; a chave tem de ter o dígito verificador certo; a mesma nota não é importada duas vezes na mesma empresa (enquanto o título anterior não estiver cancelado). Depois de ler o XML, a **Empresa** fica travada; para trocar, use **Descartar importação**.
 - Na importação, emitente já cadastrado como **Cliente** não vira fornecedor: o ADM decide. CNPJ com mais de um cadastro também precisa ser resolvido no cadastro antes.
@@ -152,6 +183,9 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 | "Chave de acesso ... inválida: o dígito verificador não confere. Confira a digitação ou leia de novo." | Número digitado errado ou leitura falhou. | Digite de novo ou passe o leitor outra vez. |
 | "A chave de acesso tem 44 dígitos (veio com N)." | Faltou ou sobrou número. | Confira a chave na DANFE. |
 | "O emitente desta nota (CNPJ ...) ainda não tem cadastro. ..." | Fornecedor novo: a chave não traz razão social nem endereço. | Use **Escolher XML**. |
+| "Título N: quem lançou ou enviou o título para aprovação não pode aprová-lo." | Você lançou ou enviou o título. | Peça a outra pessoa com **Aprovar Títulos a Pagar**. |
+| "Informe o motivo da reprovação." / "Informe o que precisa ser corrigido." | **Motivo** em branco. | Escreva o motivo. |
+| "Título N está ... e não pode ser aprovado." | Outra pessoa já decidiu, ou o título não foi enviado para aprovação. | Recarregue a página. |
 | "Sem permissão para ver anexos do Contas a Pagar." | Seu perfil não tem **Visualizar Contas a Pagar**. | Peça ao ADM. |
 
 ## Veja também
@@ -170,6 +204,11 @@ Arquivos de código de onde esta ficha saiu. O `scripts/checar-manual.mjs` lê e
 - `src/features/contas-a-pagar/services/titulos.service.ts`
 - `src/features/contas-a-pagar/components/PortaoContasPagar.tsx`
 - `src/features/contas-a-pagar/components/AnexosTituloCard.tsx`
+- `src/features/contas-a-pagar/components/AprovacaoTituloCard.tsx`
+- `src/features/contas-a-pagar/lib/aprovacao.ts`
+- `src/features/contas-a-pagar/services/aprovacao.service.ts`
+- `supabase/migrations/20261210i_cp_aprovacao.sql`
+- `supabase/migrations/20261210j_cp_mudancas_aprovacao_texto.sql`
 - `src/features/contas-a-pagar/lib/anexos.ts`
 - `src/features/contas-a-pagar/services/anexos.service.ts`
 - `src/app/api/contas-a-pagar/`

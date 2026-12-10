@@ -10,6 +10,8 @@ import { formatCurrency } from "@/lib/formatters/currency";
 import { formatDataCivil, formatDateTime } from "@/lib/formatters/date";
 import { montarArvore } from "./lib/config-contas-pagar";
 import { AnexosTituloCard } from "./components/AnexosTituloCard";
+import { AprovacaoTituloCard } from "./components/AprovacaoTituloCard";
+import { avisoAlteracaoAprovado, tituloAceitaAlteracao, tituloCancelavel } from "./lib/aprovacao";
 import { importarXmlNfe, lerChaveDanfe } from "./services/importar-xml.service";
 import { enviarAnexo } from "./services/anexos.service";
 import {
@@ -22,7 +24,6 @@ import {
   rotuloSituacaoParcela,
   rotuloSituacaoTitulo,
   somaParcelasCentavos,
-  tituloEditavel,
   tituloVazio,
   validarTitulo,
   type ParcelaForm,
@@ -76,6 +77,8 @@ export function TituloFormPage({ id }: { id: number | null }) {
   const router = useRouter();
   const { user } = useAuth();
   const podeLancar = hasPermissao(user, "contas_pagar.lancar");
+  const podeAprovar = hasPermissao(user, "contas_pagar.aprovar");
+  const ehAdminContasPagar = hasPermissao(user, "contas_pagar.admin");
 
   const [carregado, setCarregado] = useState(false);
   const [erroLeitura, setErroLeitura] = useState("");
@@ -170,7 +173,9 @@ export function TituloFormPage({ id }: { id: number | null }) {
     };
   }, [id, recarga]);
 
-  const editavel = podeLancar && (id === null || tituloEditavel(situacao));
+  const editavel = podeLancar && (id === null || tituloAceitaAlteracao(situacao));
+  const aprovado = id !== null && situacao === "APROVADO";
+  const cancelavel = podeLancar && id !== null && tituloCancelavel(situacao);
   const fornecedorAtual = fornecedores.find((f) => f.cliente_id === form.fornecedor_id) ?? null;
   const fornecedoresFiltrados = useMemo(() => {
     const q = buscaFornecedor.trim().toLowerCase();
@@ -340,7 +345,13 @@ export function TituloFormPage({ id }: { id: number | null }) {
     }
     setSemelhantes(null);
     setMotivoSemelhante("");
-    setAviso(destino === "AGUARDANDO_APROVACAO" ? "Título enviado para aprovação." : "Rascunho salvo.");
+    setAviso(
+      aprovado
+        ? avisoAlteracaoAprovado(r.mudancas)
+        : destino === "AGUARDANDO_APROVACAO"
+          ? "Título enviado para aprovação."
+          : "Rascunho salvo."
+    );
     if (id === null && arquivoXml) {
       // O XML importado vira anexo (tipo XML) do título recém-criado, pelo caminho da P4.
       setGravando(true);
@@ -385,8 +396,14 @@ export function TituloFormPage({ id }: { id: number | null }) {
           {id ? <span className="ml-3 rounded-full bg-slate-100 px-3 py-1 align-middle text-sm font-semibold text-slate-700">{rotuloSituacaoTitulo(situacao)}</span> : null}
         </h1>
         {!podeLancar && <p className="text-sm text-slate-500">Só quem tem a permissão Lançar Contas a Pagar altera títulos. Você está vendo só para consulta.</p>}
-        {podeLancar && id !== null && !tituloEditavel(situacao) && (
+        {podeLancar && id !== null && !tituloAceitaAlteracao(situacao) && (
           <p className="text-sm text-slate-500">Título {rotuloSituacaoTitulo(situacao).toLowerCase()}: não pode mais ser alterado aqui.</p>
+        )}
+        {podeLancar && aprovado && (
+          <p className="rounded-2xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            Título aprovado. Mudar empresa, fornecedor, valor, vencimento, desconto, acréscimo, parcelas, forma de pagamento,
+            código de barras ou PIX devolve o título para aguardando aprovação. Descrição, observações e categoria não devolvem.
+          </p>
         )}
         {info?.semelhante_motivo ? (
           <p className="text-sm text-amber-800">
@@ -615,6 +632,22 @@ export function TituloFormPage({ id }: { id: number | null }) {
         </p>
       )}
 
+      {id !== null && info ? (
+        <AprovacaoTituloCard
+          tituloId={id}
+          titulo={{ ...info, situacao }}
+          usuarioId={user?.id ?? null}
+          podeAprovar={podeAprovar}
+          ehAdminContasPagar={ehAdminContasPagar}
+          versao={recarga}
+          onDecidido={(m) => {
+            setErro("");
+            setAviso(m);
+            setRecarga((n) => n + 1);
+          }}
+        />
+      ) : null}
+
       {semelhantes && (
         <section className="rounded-3xl border border-amber-300 bg-amber-50 p-5">
           <p className="flex items-center gap-2 font-semibold text-amber-900">
@@ -648,8 +681,15 @@ export function TituloFormPage({ id }: { id: number | null }) {
       {erro && <p className="text-sm font-medium text-red-600">{erro}</p>}
       {aviso && <p className="text-sm font-medium text-emerald-700">{aviso}</p>}
 
-      {editavel && !semelhantes && (
+      {(editavel || cancelavel) && !semelhantes && (
         <div className="sticky bottom-4 z-10 flex flex-col gap-3 rounded-3xl border border-[#d7e5e8] bg-white/95 p-4 shadow-xl backdrop-blur sm:flex-row sm:items-center sm:justify-between">
+          {aprovado ? (
+            <button type="button" disabled={gravando} onClick={() => salvar("AGUARDANDO_APROVACAO")} className={botaoPrimario}>
+              {gravando ? "Salvando..." : "Salvar alterações"}
+            </button>
+          ) : !editavel ? (
+            <span />
+          ) : (
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={gravando} onClick={() => salvar("RASCUNHO")} className={importado ? botaoPrimario : botaoSecundario}>
               {gravando && importado ? "Salvando..." : "Salvar rascunho"}
@@ -661,7 +701,8 @@ export function TituloFormPage({ id }: { id: number | null }) {
               </button>
             )}
           </div>
-          {id !== null && (
+          )}
+          {cancelavel && (
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <input value={motivoCancelar} onChange={(e) => setMotivoCancelar(e.target.value)} placeholder="Motivo do cancelamento" className={`${inputClass} sm:w-64`} />
               <button type="button" disabled={gravando} onClick={cancelar} className="rounded-2xl border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-700 disabled:opacity-60">
