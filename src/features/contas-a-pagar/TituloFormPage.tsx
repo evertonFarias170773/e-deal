@@ -9,6 +9,7 @@ import { hasPermissao } from "@/features/auth/usuarios.service";
 import { formatCurrency } from "@/lib/formatters/currency";
 import { formatDataCivil, formatDateTime } from "@/lib/formatters/date";
 import { montarArvore } from "./lib/config-contas-pagar";
+import { AnexosTituloCard } from "./components/AnexosTituloCard";
 import {
   FORMAS_PAGAMENTO_TITULO,
   TIPOS_DOCUMENTO,
@@ -398,6 +399,14 @@ export function TituloFormPage({ id }: { id: number | null }) {
           </p>
         </div>
       </Secao>
+
+      {id !== null ? (
+        <AnexosTituloCard tituloId={id} podeAnexar={podeLancar && situacao !== "CANCELADO"} />
+      ) : (
+        <p className="rounded-3xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">
+          Anexos (nota, XML, boleto, contrato, recibo, comprovante): salve o título para anexar.
+        </p>
+      )}
 
       {semelhantes && (
         <section className="rounded-3xl border border-amber-300 bg-amber-50 p-5">

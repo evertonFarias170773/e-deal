@@ -1,12 +1,12 @@
 # Contas a Pagar: lançar título (boleto, nota, fatura) e parcelas
 
-> **Última revisão:** 10/12/2026
+> **Última revisão:** 10/12/2026 (quadro **Anexos** no título: nota, XML, boleto, contrato, recibo e comprovante)
 > **Caminho no menu:** Financeiro → Contas a Pagar
 > **Endereço:** `/contas-a-pagar` (lista), `/contas-a-pagar/novo` (novo título), `/contas-a-pagar/<número>` (título)
 
 ## Para que serve
 
-Aqui se lança o que a empresa tem a pagar: boleto, NF-e, NFS-e, fatura, recibo, contrato ou despesa sem documento, com as parcelas e os vencimentos. A lista mostra as parcelas por vencimento, com os avisos de vencidos, vence hoje, próximos 3 dias e aguardando aprovação. O sistema recusa lançamento em duplicidade (o mesmo boleto, a mesma nota ou o mesmo número de documento duas vezes).
+Aqui se lança o que a empresa tem a pagar: boleto, NF-e, NFS-e, fatura, recibo, contrato ou despesa sem documento, com as parcelas e os vencimentos, e se anexam a nota, o XML, o boleto e os demais documentos do título. A lista mostra as parcelas por vencimento, com os avisos de vencidos, vence hoje, próximos 3 dias e aguardando aprovação. O sistema recusa lançamento em duplicidade (o mesmo boleto, a mesma nota ou o mesmo número de documento duas vezes).
 
 Nesta etapa o título vai até **Aguardando aprovação**. Aprovar e registrar o pagamento chegam nas próximas etapas.
 
@@ -37,6 +37,10 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 | **Enviar para aprovação** | Rodapé do formulário | Grava e deixa o título em **Aguardando aprovação**. |
 | **Motivo do cancelamento** e **Cancelar título** | Rodapé do título já gravado | Cancela o título e as parcelas. O motivo é obrigatório. |
 | **Motivo**, **Confirmar e salvar**, **Voltar** | Aviso **Título parecido já lançado** | Confirma o lançamento de um título parecido com outro, gravando o motivo. |
+| **Arquivo**, **Tipo do anexo** (**Nota fiscal**, **XML**, **Boleto**, **Contrato**, **Recibo**, **Comprovante**), **Descrição (opcional)**, **Enviar anexo** | Quadro **Anexos** do título já gravado | Envia um arquivo para o título. |
+| **Abrir** / **Baixar** | Linha do anexo | Abre o arquivo numa aba nova ou baixa com o nome original. |
+| **Remover**, **Motivo da remoção**, **Confirmar remoção**, **Voltar** | Linha do anexo | Tira o anexo da lista do título. O motivo é obrigatório. |
+| **Mostrar removidos (N)** | Quadro **Anexos** (só aparece quando há anexo removido) | Mostra também os anexos removidos, com quando e por quê. |
 
 ## Passo a passo
 
@@ -64,6 +68,13 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 1. Clique no card **Vence hoje**, **Próximos 3 dias** ou **Vencidos**.
 2. A lista mostra só as parcelas abertas daquele caso. Vencimento em vermelho é parcela vencida.
 
+### Anexar a nota, o XML ou o boleto ao título
+
+1. Abra o título (salve antes, se for novo: o quadro **Anexos** aparece depois de gravado).
+2. No quadro **Anexos**, escolha o **Arquivo** e o **Tipo do anexo** (arquivo .xml já vem como **XML**). Se quiser, escreva uma **Descrição (opcional)**.
+3. Clique em **Enviar anexo**. O arquivo aparece na lista do quadro, com tipo, tamanho e data.
+4. Para ver, clique em **Abrir** ou **Baixar**. Para tirar um anexo errado, clique em **Remover**, escreva o motivo e **Confirmar remoção**.
+
 ### Corrigir ou cancelar um título lançado
 
 1. Abra o título pela lista.
@@ -84,6 +95,9 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 - A **Conta prevista** tem que ser uma conta ativa da mesma empresa do título.
 - Título **Aprovado**, **Quitado** ou **Cancelado** não se altera nesta tela.
 - Toda gravação fica no histórico do sistema, com quem fez e quando.
+- Anexo aceita PDF, imagem (PNG, JPG, WEBP) ou XML, até 15 MB por arquivo, e vários por título. Título cancelado não recebe anexo.
+- Remover anexo não apaga o arquivo: ele sai da lista do título, fica guardado e aparece em **Mostrar removidos**, com quem removeu, quando e o motivo.
+- Ver e baixar anexo pede a permissão **Visualizar Contas a Pagar**; enviar e remover pedem **Lançar Contas a Pagar**. O link do arquivo vale por 1 minuto: para abrir de novo, clique outra vez em **Abrir**.
 
 ## O que não confundir
 
@@ -102,6 +116,9 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 | "Código de barras ou linha digitável inválido ..." | Faltou ou sobrou dígito. | Cole de novo o código do boleto. |
 | "Fornecedor bloqueado: não recebe título novo." | O ADM bloqueou o fornecedor. | Fale com o ADM. |
 | "Sem permissão para lançar no Contas a Pagar." | Seu perfil não tem a permissão. | Peça ao ADM. |
+| "... só PDF, imagem (PNG, JPG, WEBP) ou XML." ou "... passa de 15 MB." | Arquivo de outro formato ou grande demais. | Salve em PDF ou reduza o arquivo. |
+| "Escolha o tipo do anexo." | O **Tipo do anexo** ficou em branco. | Escolha o tipo antes de **Enviar anexo**. |
+| "Sem permissão para ver anexos do Contas a Pagar." | Seu perfil não tem **Visualizar Contas a Pagar**. | Peça ao ADM. |
 
 ## Veja também
 
@@ -118,4 +135,9 @@ Arquivos de código de onde esta ficha saiu. O `scripts/checar-manual.mjs` lê e
 - `src/features/contas-a-pagar/lib/titulos.ts`
 - `src/features/contas-a-pagar/services/titulos.service.ts`
 - `src/features/contas-a-pagar/components/PortaoContasPagar.tsx`
+- `src/features/contas-a-pagar/components/AnexosTituloCard.tsx`
+- `src/features/contas-a-pagar/lib/anexos.ts`
+- `src/features/contas-a-pagar/services/anexos.service.ts`
+- `src/app/api/contas-a-pagar/`
+- `supabase/migrations/20261210e_cp_anexos.sql`
 - `supabase/migrations/20261210d_cp_titulos_parcelas.sql`
