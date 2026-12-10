@@ -21,6 +21,7 @@ import { codecs } from "@/lib/url-state";
 import { useUrlFilters } from "@/hooks/useUrlFilters";
 import { useDebouncedInput } from "@/hooks/useDebouncedValue";
 import { AjusteContaCorrenteModal } from "./components/AjusteContaCorrenteModal";
+import { FornecedorPagamentoCard } from "./components/FornecedorPagamentoCard";
 import { NovaTarefaModal } from "@/features/tarefas/components/NovaTarefaModal";
 import { useTarefas } from "@/features/tarefas/TarefasProvider";
 import { useAuth } from "@/features/auth/AuthProvider";
@@ -637,6 +638,10 @@ export function CadastroDetailPage({ cadastro, dataSource = "mock" }: CadastroDe
               <p className="text-sm text-slate-500">Nenhum cadastro relacionado informado.</p>
             )}
           </DetailCard>
+
+          {cadastro.categoria === "FORNECEDOR" && (
+            <FornecedorPagamentoCard idCliente={cadastro.idCliente} somenteLeitura />
+          )}
 
           <DetailCard title="Resumo fiscal e credito">
             <InfoGrid

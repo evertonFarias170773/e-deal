@@ -1,12 +1,12 @@
 # Clientes: lista de cadastros
 
-> **Última revisão:** 02/12/2026 (qualquer endereço pode ser marcado como **Principal**; o principal anterior vira **Entrega**). 25/11/2026
+> **Última revisão:** 10/12/2026 (filtro **Tipo** ganhou **Fornecedores**; o cadastro de fornecedor tem o quadro **Dados de pagamento do fornecedor**). 02/12/2026, 25/11/2026
 > **Caminho no menu:** Clientes
 > **Endereço:** `/cadastros`
 
 ## Para que serve
 
-É a lista de todos os cadastros: clientes e transportadoras. Aqui você acha um cliente pelo ID, pelo documento, pelo nome, pelo telefone, pelo WhatsApp ou pelo e-mail, e dali abre, edita ou cria uma proposta para ele.
+É a lista de todos os cadastros: clientes, transportadoras e fornecedores. O fornecedor é cadastrado aqui mesmo, com a categoria **Fornecedor**; os dados de pagamento dele ficam num quadro dentro do cadastro (veja [Fornecedor: dados de pagamento](cadastros-fornecedor-dados-de-pagamento.md)). Aqui você acha um cliente pelo ID, pelo documento, pelo nome, pelo telefone, pelo WhatsApp ou pelo e-mail, e dali abre, edita ou cria uma proposta para ele.
 
 ## Quem acessa
 
@@ -26,7 +26,7 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 | **Cadastros ativos** | Card no topo | Mostra quantos cadastros ativos existem. |
 | **Aniversariantes do dia** | Card no topo (só aparece quando há algum) | Abre a lista dos clientes com data comemorativa hoje. |
 | Campo **Buscar por ID do cliente, documento, nome fantasia, nome, telefone, WhatsApp ou e-mail** | Barra de filtros | Busca o cliente. A lista atualiza sozinha depois que você para de digitar. |
-| **Tipo** (**Todos**, **Clientes**, **Transportadoras**) | Barra de filtros | Mostra todos os cadastros ou só um tipo. |
+| **Tipo** (**Todos**, **Clientes**, **Transportadoras**, **Fornecedores**) | Barra de filtros | Mostra todos os cadastros ou só um tipo. |
 | **Mostrar inativos** | Barra de filtros | Inclui na lista os cadastros inativados. |
 | **Limpar filtros** | Barra de filtros | Apaga a busca, volta o **Tipo** para **Todos** e desmarca **Mostrar inativos**. |
 | **Encontrado por ...** | Abaixo do nome do cliente, na lista | Diz por qual campo o cliente apareceu na busca (veja abaixo). |
@@ -84,9 +84,9 @@ Clicar na linha do cliente (fora do menu) abre o cadastro direto para editar.
 2. Ele diz qual campo bateu: **WhatsApp 1**, **WhatsApp 2**, **Telefone**, **E-mail** ou **E-mail de contato**, seguido do valor gravado.
 3. Quando o cliente veio pelo ID, pelo nome ou pelo documento, o rótulo não aparece: o motivo já está à vista na linha.
 
-### Ver só clientes ou só transportadoras
+### Ver só clientes, só transportadoras ou só fornecedores
 
-1. No campo **Tipo**, escolha **Clientes** ou **Transportadoras**.
+1. No campo **Tipo**, escolha **Clientes**, **Transportadoras** ou **Fornecedores**.
 2. Para voltar a ver tudo, escolha **Todos**.
 3. O filtro vale junto com a busca: buscar um telefone com **Clientes** escolhido traz só clientes.
 
@@ -178,6 +178,7 @@ Clicar na linha do cliente (fora do menu) abre o cadastro direto para editar.
 - [Cadastros: Recebidos pelo link](cadastros-recebidos-pelo-link.md)
 - [Proposta: aba Geral](proposta-geral.md)
 - [Maestro: perguntar ao assistente](maestro.md)
+- [Fornecedor: dados de pagamento, dados bancários e PIX](cadastros-fornecedor-dados-de-pagamento.md)
 
 ## Arquivos de origem
 

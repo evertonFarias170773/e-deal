@@ -139,6 +139,18 @@ export const CATALOGO_PERMISSOES: Record<string, PermissionDefinition[]> = {
     { key: "financeiro.aprovar", label: "Aprovacao Financeira",   desc: "Sera substituido por contas_receber.baixa na Fase 4.",                  critica: true  }
   ],
 
+  // ── Contas a Pagar ────────────────────────────────────────────────────────
+  // Etapa 1 (10/12/2026). Ate a Ideal decidir quem e o auxiliar, nenhum perfil tem estas
+  // chaves: so o Super Administrador ('*'). O banco confere a mesma regra da tela
+  // (cp__exigir_permissao, migration 20261209d_cp_fornecedores).
+  "Contas a Pagar": [
+    { key: "contas_pagar.view",    label: "Visualizar Contas a Pagar",      desc: "Permite ver os dados de pagamento dos fornecedores e, nas próximas etapas, os títulos e anexos a pagar.", critica: false },
+    { key: "contas_pagar.lancar",  label: "Lançar Contas a Pagar",          desc: "Permite preencher os dados de pagamento do fornecedor e, nas próximas etapas, lançar títulos, recorrências e anexos. Troca de dados bancários feita com esta chave fica pendente até o ADM confirmar.", critica: true },
+    { key: "contas_pagar.aprovar", label: "Aprovar Títulos a Pagar",        desc: "Permite aprovar, reprovar ou pedir correção de um título a pagar (quem lançou não aprova o próprio título, exceto o ADM).", critica: true },
+    { key: "contas_pagar.baixar",  label: "Registrar Pagamento (Baixa)",    desc: "Permite registrar o pagamento com comprovante, estornar e resolver pendência de diferença de valor.", critica: true },
+    { key: "contas_pagar.admin",   label: "Administrar Contas a Pagar",     desc: "Permite confirmar ou recusar a troca de dados bancários do fornecedor, bloquear fornecedor e, nas próximas etapas, cadastrar contas bancárias e categorias e cancelar ou reabrir título aprovado.", critica: true }
+  ],
+
   // ── Fiscal ────────────────────────────────────────────────────────────────
   "Fiscal (NF-e / NFS-e)": [
     { key: "fiscal.view",       label: "Visualizar Painel Fiscal",     desc: "Permite ver a fila de faturamento e o histórico de notas fiscais.",                   critica: false },

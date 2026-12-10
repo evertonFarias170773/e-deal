@@ -1133,6 +1133,18 @@ function toNullableDecimal(value: unknown) {
   return Number.isFinite(normalized) ? normalized : null;
 }
 
+/**
+ * Contas a Pagar, P1 (10/12/2026): o banco recusa CPF/CNPJ repetido SO entre cadastros com
+ * categoria FORNECEDOR (indice clientes_fornecedor_documento_unico, migration
+ * 20261209d_cp_fornecedores). Clientes e transportadoras seguem sem essa trava no banco.
+ */
+const MENSAGEM_FORNECEDOR_DOCUMENTO_REPETIDO =
+  "Já existe um fornecedor com este CPF/CNPJ. Abra o cadastro do fornecedor existente em vez de criar outro.";
+
+function ehFornecedorDocumentoRepetido(error: { message?: string; details?: string }) {
+  return `${error.message ?? ""} ${error.details ?? ""}`.includes("clientes_fornecedor_documento_unico");
+}
+
 function normalizeDocumento(value: unknown) {
   return toText(value).replace(/\D/g, "");
 }
@@ -1640,6 +1652,9 @@ export async function createCadastro(
     //
     // `error.code` do PostgREST e string; o `Number(error.code)` abaixo devolveria
     // 23505 no campo `status`, como se fosse codigo HTTP.
+    if (error.code === "23505" && ehFornecedorDocumentoRepetido(error)) {
+      return { success: false, errorMessage: MENSAGEM_FORNECEDOR_DOCUMENTO_REPETIDO };
+    }
     if (error.code === "23505") {
       return {
         success: false,
@@ -1753,6 +1768,9 @@ export async function updateCadastro(
     .single();
 
   if (error) {
+    if (error.code === "23505" && ehFornecedorDocumentoRepetido(error)) {
+      return { success: false, errorMessage: MENSAGEM_FORNECEDOR_DOCUMENTO_REPETIDO };
+    }
     return {
       success: false,
       errorMessage: error.message || "Nao foi possivel atualizar o cadastro no Supabase.",

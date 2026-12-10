@@ -44,7 +44,8 @@ const TIPOS_FILTRO = ["", ...CADASTRO_TIPOS] as const;
 
 const TIPO_ROTULOS: Record<string, string> = {
   CLIENTE: "Clientes",
-  TRANSPORTADORA: "Transportadoras"
+  TRANSPORTADORA: "Transportadoras",
+  FORNECEDOR: "Fornecedores"
 };
 
 type SearchState = {

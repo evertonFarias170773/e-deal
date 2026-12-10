@@ -44,7 +44,7 @@ export type CadastrosListaItem = {
 };
 
 /** Tipos de cadastro existentes em public.clientes.categoria. */
-export const CADASTRO_TIPOS = ["CLIENTE", "TRANSPORTADORA"] as const;
+export const CADASTRO_TIPOS = ["CLIENTE", "TRANSPORTADORA", "FORNECEDOR"] as const;
 export type CadastroTipo = (typeof CADASTRO_TIPOS)[number];
 
 export type CadastrosListQuery = {

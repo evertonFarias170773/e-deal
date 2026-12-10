@@ -19,6 +19,7 @@ import {
   type CampoDeCorrecao
 } from "@/lib/fiscal/correcao-de-cadastro";
 import { PrecoFixoPanel } from "./components/PrecoFixoPanel";
+import { FornecedorPagamentoCard } from "./components/FornecedorPagamentoCard";
 import { useAppToast } from "@/components/common/AppToast";
 import { PageHeader } from "@/components/common/PageHeader";
 import { StatusBadge } from "@/components/common/StatusBadge";
@@ -2445,6 +2446,12 @@ function CompleteForm({
         tipoRelacaoInicial={tipoRelacaoInicial}
         onConsumirVinculoInicial={onConsumirVinculoInicial}
       />
+
+      {/* Contas a Pagar, P1 (10/12/2026): so na categoria Fornecedor. Grava pelo proprio botao;
+          `recarga` faz o quadro reler a categoria gravada quando o cadastro termina de salvar. */}
+      {form.categoria === "FORNECEDOR" && (
+        <FornecedorPagamentoCard idCliente={mode === "edit" ? form.idCliente : ""} recarga={isSaving} />
+      )}
 
       {canViewCredito && (
         <FormSection title="Crédito / Financeiro" description="Informacoes financeiras, comerciais e flags operacionais.">
