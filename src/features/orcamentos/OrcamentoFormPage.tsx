@@ -165,6 +165,7 @@ import {
   valorDigitadoDoCliente,
   valorTravadoPeloCard
 } from "@/features/orcamentos/lib/origem-frete";
+import { origemExibida, tituloDoCardFrete } from "@/features/orcamentos/lib/rotulo-card-frete";
 import { avisoDaDiferencaNaTela, salvarItemSoNaTela, salvarSemMudancaEmPropostaPaga } from "@/features/orcamentos/lib/salvar-item-paga";
 import {
   MENSAGEM_DESCONTO_DA_GERENCIA,
@@ -8369,25 +8370,16 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                            {frete.transportadora === "Azul Cargo"
-                              // "AZUL STANDARD" gravado nao repete o AZUL no titulo (lib/cotacao-azul).
-                              ? `AZUL CARGO ${frete.servico.replace(/^AZUL +/i, "")}`
-                              : frete.servico === "SEDEX"
-                              ? "SEDEX EXPRESS"
-                              : frete.servico === "PAC"
-                              ? "PAC ECONÔMICO"
-                              : frete.servico === "SÃO MIGUEL"
-                              ? "TRANSP. SÃO MIGUEL"
-                              : frete.servico === "UNESUL"
-                              ? "TRANSP. UNESUL"
-                              : frete.servico === "MOTOBOY"
-                              ? "ENTREGA MOTOBOY"
-                              : /* A VEPPO e parceira com calculo automatico (`servico` "VEPPO",
-                                   cotada ou relida do banco), nao frete manual. */
-                                (frete.servico || "").toUpperCase() === "VEPPO" || (frete.transportadora || "").toUpperCase() === "VEPPO"
-                              ? "VEPPO"
-                              : "MANUAL / TRANSP."}
+                          {/* Rótulo e origem gravada (lib/rotulo-card-frete, 10/12/2026): a Azul
+                              relida do banco deixou de aparecer como "MANUAL / TRANSP.". */}
+                          <span data-frete-rotulo className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                            {tituloDoCardFrete(frete)}
+                            {/* Manual já se diz no título; a marca aparece no card de cotação. */}
+                            {origemExibida(frete) === "COTAÇÃO" ? (
+                              <span data-frete-origem-exibida className="ml-1.5 font-semibold text-slate-400/90">
+                                · COTAÇÃO
+                              </span>
+                            ) : null}
                           </span>
                           <h4 className="font-bold text-slate-900 text-base mt-0.5">{frete.transportadora}</h4>
                           <p className="text-sm text-slate-500 font-medium">Prazo: {frete.prazo}</p>
