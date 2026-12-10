@@ -25,7 +25,8 @@ import {
   Truck,
   UserCog,
   Users,
-  Wallet
+  Wallet,
+  Landmark
 } from "lucide-react";
 import type { NavigationItem, NavigationSection } from "@/lib/types";
 import { areasComRelatorio, relatoriosDaArea } from "@/features/relatorios/registro";
@@ -273,6 +274,9 @@ export const navigationSections: NavigationSection[] = [
       { label: "Empresas", href: "/configuracoes/empresas", icon: Building2, requiresPermissao: "fiscal.emit_nfse", abreSecaoConfig: true },
       // Mesma permissão da tela (30/11/2026): ADM ou "Configurar Integrações".
       { label: "Integração Lisiton", href: "/configuracoes/integracao-lisiton", icon: Cpu, requiresPermissao: "config.integracoes" },
+      // Contas a Pagar, P2 (10/12/2026): contas bancarias de pagamento e categorias. Mesma regra da
+      // tela e do banco: so "Administrar Contas a Pagar" (hoje so o Super Administrador).
+      { label: "Contas a Pagar", href: "/configuracoes/contas-a-pagar", icon: Landmark, requiresPermissao: "contas_pagar.admin", abreSecaoConfig: true },
       { label: "Integrações", href: "/configuracoes/integracoes", icon: Blocks, disabled: true },
       { label: "Faturamento e Cobranças", href: "/configuracoes/faturamento", icon: Receipt, disabled: true },
       { label: "Parâmetros Fiscais", href: "/configuracoes/fiscal", icon: SlidersHorizontal, disabled: true },

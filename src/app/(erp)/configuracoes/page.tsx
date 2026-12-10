@@ -11,7 +11,8 @@ import {
   Settings, 
   ArrowRight,
   ShieldCheck,
-  PackageCheck
+  PackageCheck,
+  Landmark
 } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { hasPermissao } from "@/features/auth/usuarios.service";
@@ -110,8 +111,10 @@ export default function ConfiguracoesHubPage() {
   const podeEmpresas = user.isSuperAdmin || user.isAdmin || hasPermissao(user, "fiscal.emit_nfse");
   // Integração Lisiton (27/11/2026): empresa dos pedidos criados pela API.
   const podeIntegracaoLisiton = user.isSuperAdmin || user.isAdmin || hasPermissao(user, "config.integracoes");
+  // Contas a Pagar (10/12/2026): so "Administrar Contas a Pagar", sem o atalho de isAdmin (regra do banco).
+  const podeContasPagar = hasPermissao(user, "contas_pagar.admin");
 
-  if (!isAuthorized && !podeEmpresas && !podeIntegracaoLisiton) {
+  if (!isAuthorized && !podeEmpresas && !podeIntegracaoLisiton && !podeContasPagar) {
     return (
       <div className="max-w-7xl mx-auto py-6 px-4">
         <AcessoNegado />
@@ -178,6 +181,14 @@ export default function ConfiguracoesHubPage() {
             description="Empresa em que nascem os pedidos que o sistema da Lisiton cria pela API (Ideal Gráfica, Ideal Birô ou E3 Brindes)."
             href="/configuracoes/integracao-lisiton"
             icon={Cpu}
+          />
+        ) : null}
+        {podeContasPagar ? (
+          <ConfigHubCard
+            title="Contas a Pagar"
+            description="Contas bancárias de onde as empresas pagam (uso e saldo inicial) e as categorias das despesas, em árvore."
+            href="/configuracoes/contas-a-pagar"
+            icon={Landmark}
           />
         ) : null}
         <ConfigHubCard

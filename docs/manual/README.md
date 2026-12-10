@@ -84,6 +84,7 @@ Cada ficha cobre uma tela ou um fluxo e segue sempre o mesmo formato ([_MODELO.m
 
 - [Saúde da infraestrutura](saude-da-infraestrutura.md) (só administradores)
 - [Integração Lisiton](configuracoes-integracao-lisiton.md) (empresa dos pedidos que a Lisiton cria pela API)
+- [Contas a Pagar: contas bancárias e categorias](configuracoes-contas-a-pagar.md) (contas de onde as empresas pagam, saldo inicial e plano de categorias)
 
 ## Como manter
 
