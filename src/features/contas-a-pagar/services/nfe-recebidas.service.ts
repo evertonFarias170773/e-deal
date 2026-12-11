@@ -1,7 +1,7 @@
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { fetchComSessao } from "@/lib/supabase/sessao";
 import { mensagemErroTitulo } from "../lib/titulos";
-import type { LinhaSimulacao } from "../lib/nfe-recebidas";
+import { MOTIVO_ANTERIOR_AUTOMACAO, type LinhaSimulacao } from "../lib/nfe-recebidas";
 
 /**
  * Contas a Pagar, etapa 2 (11/12/2026): notas de fornecedor recebidas pela Focus, pela tela.
@@ -50,18 +50,44 @@ async function lerJson(r: Response): Promise<Record<string, unknown>> {
   }
 }
 
-/** Quadro "Notas recebidas": notas no quadro e aceitas esperando o XML. */
-export async function listarQuadro(): Promise<Resultado<NotaRecebida[]>> {
+const CAMPOS_NOTA = "id,empresa_id,chave,emitente_documento,emitente_nome,valor_total,data_emissao,estado,motivo,nfe_completa,manifestacao,aceita_em,titulo_id,ultimo_erro";
+const normalizar = (lista: Record<string, unknown>[]) =>
+  lista.map((n) => ({ ...n, valor_total: n.valor_total === null ? null : Number(n.valor_total) })) as NotaRecebida[];
+
+/**
+ * Quadro "Notas recebidas": notas no quadro (menos as emitidas antes da ligação) e aceitas esperando o
+ * XML. Com `anteriores`, só as emitidas antes da ligação (filtro "Anteriores à automação").
+ */
+export async function listarQuadro(anteriores = false): Promise<Resultado<NotaRecebida[]>> {
   const client = getSupabaseClient();
   if (!client) return { ok: false, erro: "Supabase não inicializado." };
-  const { data, error } = await client
-    .from("cp_nfe_recebidas")
-    .select("id,empresa_id,chave,emitente_documento,emitente_nome,valor_total,data_emissao,estado,motivo,nfe_completa,manifestacao,aceita_em,titulo_id,ultimo_erro")
-    .or("estado.eq.NO_QUADRO,and(estado.eq.CIENCIA_REGISTRADA,aceita_em.not.is.null)")
-    .order("data_emissao", { ascending: false })
-    .limit(300);
-  if (error) return { ok: false, erro: mensagemErroTitulo(error) };
-  return { ok: true, dado: (data ?? []).map((n) => ({ ...n, valor_total: n.valor_total === null ? null : Number(n.valor_total) })) as NotaRecebida[] };
+  const padrao = `${MOTIVO_ANTERIOR_AUTOMACAO}%`;
+  if (anteriores) {
+    const { data, error } = await client.from("cp_nfe_recebidas").select(CAMPOS_NOTA)
+      .eq("estado", "NO_QUADRO").like("motivo", padrao).order("data_emissao", { ascending: false }).limit(500);
+    if (error) return { ok: false, erro: mensagemErroTitulo(error) };
+    return { ok: true, dado: normalizar(data ?? []) };
+  }
+  const [quadro, aceitas] = await Promise.all([
+    client.from("cp_nfe_recebidas").select(CAMPOS_NOTA).eq("estado", "NO_QUADRO").not("motivo", "like", padrao)
+      .order("data_emissao", { ascending: false }).limit(300),
+    client.from("cp_nfe_recebidas").select(CAMPOS_NOTA).eq("estado", "CIENCIA_REGISTRADA").not("aceita_em", "is", null)
+      .order("data_emissao", { ascending: false }).limit(300)
+  ]);
+  const erro = quadro.error ?? aceitas.error;
+  if (erro) return { ok: false, erro: mensagemErroTitulo(erro) };
+  const juntas = normalizar([...(quadro.data ?? []), ...(aceitas.data ?? [])]);
+  juntas.sort((x, y) => String(y.data_emissao ?? "").localeCompare(String(x.data_emissao ?? "")));
+  return { ok: true, dado: juntas };
+}
+
+/** Quantas notas estão no filtro "Anteriores à automação". */
+export async function contarAnteriores(): Promise<number> {
+  const client = getSupabaseClient();
+  if (!client) return 0;
+  const { count } = await client.from("cp_nfe_recebidas").select("id", { count: "exact", head: true })
+    .eq("estado", "NO_QUADRO").like("motivo", `${MOTIVO_ANTERIOR_AUTOMACAO}%`);
+  return count ?? 0;
 }
 
 export async function lerAutomacao(): Promise<Resultado<Automacao[]>> {

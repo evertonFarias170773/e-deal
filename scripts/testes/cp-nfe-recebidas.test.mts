@@ -18,7 +18,9 @@ import { lerNfeXml, type NfeLida } from "../../src/features/contas-a-pagar/lib/n
 import {
   analisarNotaParaTitulo,
   cfopEhCompra,
+  decisaoVisivel,
   descricaoCfop,
+  MOTIVO_ANTERIOR_AUTOMACAO,
   montarTituloAutomatico,
   xmlCompleto
 } from "../../src/features/contas-a-pagar/lib/nfe-recebidas.ts";
@@ -107,6 +109,14 @@ const rotaRodada = ler("src/app/api/contas-a-pagar/nfe-recebidas/rodada/route.ts
 checar("rota da rodada exige o segredo (503 sem, 401 errado)", rotaRodada.includes("CP_NFE_RODADA_SEGREDO") && rotaRodada.includes("status: 503") && rotaRodada.includes("status: 401"), true);
 checar("rodada só para empresas ligadas", rodadaLib.includes('.eq("ativo", true)'), true);
 checar("token nunca logado", /console\.(log|error)\([^)]*token/i.test(rodadaLib + focus + rotaRodada), false);
+
+// Revisão de 11/12/2026: emitidas antes da ligação ficam no filtro "Anteriores à automação".
+checar("motivo do banco começa com a constante do filtro", sql.includes(`'motivo', '${MOTIVO_ANTERIOR_AUTOMACAO} ('`), true);
+checar("simulação mostra anterior como filtro", [decisaoVisivel("QUADRO", `${MOTIVO_ANTERIOR_AUTOMACAO} (11/12/2026).`), decisaoVisivel("QUADRO", "Fornecedor sem cadastro no Vibe.")], ["ANTERIOR", "QUADRO"]);
+const servicoTela = ler("src/features/contas-a-pagar/services/nfe-recebidas.service.ts");
+checar("quadro principal exclui as anteriores e elas têm consulta própria", servicoTela.includes('.not("motivo", "like", padrao)') && servicoTela.includes('.like("motivo", padrao)'), true);
+const quadroTela = ler("src/features/contas-a-pagar/components/NotasRecebidasQuadro.tsx");
+checar("contagem do quadro sem as anteriores e botão do filtro", quadroTela.includes("Notas recebidas ({qtdPrincipal})") && quadroTela.includes("Anteriores à automação ({qtdAnteriores})"), true);
 
 const form = ler("src/features/contas-a-pagar/TituloFormPage.tsx");
 checar("Ler chave procura na Focus", form.includes("procurarChaveNaFocus("), true);

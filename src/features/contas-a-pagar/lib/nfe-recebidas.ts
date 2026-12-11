@@ -138,6 +138,12 @@ export type LinhaSimulacao = {
   depoisDoXml?: { titulo: boolean; motivo: string; parcelas?: Array<{ vencimento: string; valor: string }>; total?: string };
 };
 
+/**
+ * Começo do motivo gravado por cp__nfe_classificar para nota emitida antes da ligação. Essas notas ficam
+ * no filtro "Anteriores à automação", fora do quadro principal e da contagem (revisão de 11/12/2026).
+ */
+export const MOTIVO_ANTERIOR_AUTOMACAO = "Emitida antes de a automação ser ligada";
+
 export const ESTADOS_NOTA: Record<string, string> = {
   NOVA: "Nova (ciência a registrar)",
   CIENCIA_REGISTRADA: "Ciência registrada, aguardando o XML",
@@ -151,8 +157,13 @@ export const DECISOES_SIMULACAO: Record<string, string> = {
   JA_TEM_CIENCIA: "Já tem ciência: importaria quando o XML chegar",
   JA_LANCADA: "Já lançada: pularia sem erro",
   QUADRO: "Quadro Notas recebidas",
+  ANTERIOR: "Filtro Anteriores à automação",
   IGNORADA: "Ignorada (cancelada ou denegada)"
 };
 
 export const rotuloEstadoNota = (e: string) => ESTADOS_NOTA[e] ?? e;
 export const rotuloDecisao = (d: string) => DECISOES_SIMULACAO[d] ?? d;
+
+/** Decisão para mostrar: nota do quadro emitida antes da ligação vai para o filtro Anteriores à automação. */
+export const decisaoVisivel = (decisao: string, motivo: string) =>
+  decisao === "QUADRO" && motivo.startsWith(MOTIVO_ANTERIOR_AUTOMACAO) ? "ANTERIOR" : decisao;

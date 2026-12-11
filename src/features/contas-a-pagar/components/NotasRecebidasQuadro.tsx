@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronUp, FileInput, Loader2 } from "lucide-react";
 import { formatCurrency } from "@/lib/formatters/currency";
 import { formatDateTime } from "@/lib/formatters/date";
-import { aceitarNota, ignorarNota, listarQuadro, type NotaRecebida } from "../services/nfe-recebidas.service";
+import { aceitarNota, contarAnteriores, ignorarNota, listarQuadro, type NotaRecebida } from "../services/nfe-recebidas.service";
 
 /**
  * Quadro "Notas recebidas" da lista do Contas a Pagar (etapa 2, 11/12/2026): notas emitidas contra a
@@ -17,6 +17,11 @@ import { aceitarNota, ignorarNota, listarQuadro, type NotaRecebida } from "../se
 export function NotasRecebidasQuadro({ empresas }: { empresas: Array<{ id: number; nome: string }> }) {
   const router = useRouter();
   const [notas, setNotas] = useState<NotaRecebida[]>([]);
+  // Revisão de 11/12/2026: nota emitida antes da ligação fica no filtro "Anteriores à automação",
+  // fora do quadro principal e da contagem; continua podendo ser aceita ou ignorada por lá.
+  const [anteriores, setAnteriores] = useState(false);
+  const [qtdPrincipal, setQtdPrincipal] = useState(0);
+  const [qtdAnteriores, setQtdAnteriores] = useState(0);
   const [aberto, setAberto] = useState(true);
   const [recarga, setRecarga] = useState(0);
   const [ocupado, setOcupado] = useState<number | null>(null);
@@ -27,17 +32,19 @@ export function NotasRecebidasQuadro({ empresas }: { empresas: Array<{ id: numbe
 
   useEffect(() => {
     let ativo = true;
-    listarQuadro().then((r) => {
+    Promise.all([listarQuadro(anteriores), anteriores ? listarQuadro(false) : null, contarAnteriores()]).then(([r, principal, qtd]) => {
       if (!ativo) return;
       if (r.ok) setNotas(r.dado);
       else setErro(r.erro);
+      setQtdPrincipal(anteriores ? (principal?.ok ? principal.dado.length : 0) : r.ok ? r.dado.length : 0);
+      setQtdAnteriores(qtd);
     });
     return () => {
       ativo = false;
     };
-  }, [recarga]);
+  }, [recarga, anteriores]);
 
-  if (notas.length === 0 && !erro && !aviso) return null;
+  if (qtdPrincipal === 0 && qtdAnteriores === 0 && !anteriores && !erro && !aviso) return null;
   const nomeEmpresa = (id: number) => empresas.find((e) => e.id === id)?.nome ?? `Empresa ${id}`;
 
   async function aceitar(n: NotaRecebida) {
@@ -72,7 +79,7 @@ export function NotasRecebidasQuadro({ empresas }: { empresas: Array<{ id: numbe
     <section className="rounded-3xl border border-sky-200 bg-sky-50/60 p-4 shadow-sm">
       <button type="button" onClick={() => setAberto((a) => !a)} className="flex w-full items-center justify-between gap-3 text-left">
         <span className="flex items-center gap-2 text-base font-semibold text-sky-950">
-          <FileInput className="h-5 w-5" /> Notas recebidas ({notas.length})
+          <FileInput className="h-5 w-5" /> Notas recebidas ({qtdPrincipal})
         </span>
         {aberto ? <ChevronUp className="h-5 w-5 text-sky-800" /> : <ChevronDown className="h-5 w-5 text-sky-800" />}
       </button>
@@ -82,6 +89,22 @@ export function NotasRecebidasQuadro({ empresas }: { empresas: Array<{ id: numbe
             Notas emitidas contra a empresa que a automação não lançou sozinha. Aceitar registra a ciência da operação (quando a nota
             ainda precisa) e importa a nota; Ignorar tira do quadro.
           </p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setAnteriores(false)}
+              className={`rounded-xl px-3 py-1.5 text-xs font-semibold ${!anteriores ? "bg-sky-800 text-white" : "border border-sky-200 bg-white text-sky-900"}`}>
+              Para decidir ({qtdPrincipal})
+            </button>
+            <button type="button" onClick={() => setAnteriores(true)}
+              className={`rounded-xl px-3 py-1.5 text-xs font-semibold ${anteriores ? "bg-sky-800 text-white" : "border border-sky-200 bg-white text-sky-900"}`}>
+              Anteriores à automação ({qtdAnteriores})
+            </button>
+          </div>
+          {anteriores && (
+            <p className="text-xs text-sky-900">
+              Notas emitidas antes de a automação ser ligada. Não contam no quadro; aceite por aqui as que ainda precisam ser lançadas.
+            </p>
+          )}
+          {notas.length === 0 && <p className="text-sm text-slate-500">Nenhuma nota neste filtro.</p>}
           {erro && <p className="text-sm font-medium text-red-600">{erro}</p>}
           {aviso && <p className="text-sm font-medium text-emerald-800">{aviso}</p>}
           <div className="overflow-x-auto rounded-2xl border border-sky-100 bg-white">

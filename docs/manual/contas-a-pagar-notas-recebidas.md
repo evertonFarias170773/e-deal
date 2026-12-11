@@ -1,6 +1,6 @@
 # Contas a Pagar: notas de fornecedor recebidas pela Focus (automação e quadro Notas recebidas)
 
-> **Última revisão:** 11/12/2026 (criação: automação de hora em hora por empresa, ciência da operação, título automático aguardando aprovação, quadro **Notas recebidas** com **Aceitar** e **Ignorar**, **Ler chave** procurando a nota na Focus, **Simular**)
+> **Última revisão:** 11/12/2026 (filtro **Anteriores à automação** fora da contagem do quadro; rodada de hora em hora pelo n8n, no minuto 7; criação: automação de hora em hora por empresa, ciência da operação, título automático aguardando aprovação, quadro **Notas recebidas** com **Aceitar** e **Ignorar**, **Ler chave** procurando a nota na Focus, **Simular**)
 > **Caminho no menu:** Financeiro → Contas a Pagar (quadro **Notas recebidas**) e Configurações → Contas a Pagar (liga e desliga)
 > **Endereço:** `/contas-a-pagar`, `/contas-a-pagar/novo?nfe=<número da nota recebida>` e `/configuracoes/contas-a-pagar`
 
@@ -11,7 +11,9 @@ Toda NF-e emitida contra o CNPJ de uma empresa do grupo aparece na Focus. Com a 
 1. registra a **ciência da operação** na Sefaz (é o que libera o XML completo da nota; ciência não confirma a compra);
 2. quando o XML completo chega (em geral cerca de 1 hora depois), cria o título pela mesma regra da importação do XML, em **Aguardando aprovação**, com o XML anexado e a origem marcada como automática.
 
-O que a automação não lança sozinha vai para o quadro **Notas recebidas** da lista, com o motivo, para a conferência decidir.
+O que a automação não lança sozinha vai para o quadro **Notas recebidas** da lista, com o motivo, para a conferência decidir. As notas emitidas antes de a automação ser ligada ficam à parte, no filtro **Anteriores à automação**, sem contar no quadro.
+
+A rodada roda de hora em hora, no minuto 7 (horário de Brasília), chamada por um fluxo do n8n. Com a empresa desligada, ela não faz nada.
 
 ## Quem acessa
 
@@ -28,7 +30,8 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 | **Notas recebidas pela Focus (automação)** | Configurações → Contas a Pagar | Quadro com uma linha por empresa: token da Focus no servidor, situação (ligada desde quando) e última rodada. |
 | **Ligar** / **Desligar** e **Confirmar** | Linha da empresa | Liga ou desliga a automação da empresa. Ao ligar, a data e a hora ficam gravadas: nota emitida antes disso vai para o quadro. |
 | **Simular**, **Como se tivesse sido ligada em**, **Simular**, **Fechar** | Linha da empresa | Mostra o que a rodada faria com cada nota da empresa, sem registrar ciência e sem criar título. |
-| **Notas recebidas (N)** | Lista do Contas a Pagar, abaixo dos cards (só aparece quando há nota) | Abre ou fecha o quadro das notas que precisam de decisão. |
+| **Notas recebidas (N)** | Lista do Contas a Pagar, abaixo dos cards (só aparece quando há nota) | Abre ou fecha o quadro das notas que precisam de decisão. O número não conta as anteriores à automação. |
+| **Para decidir (N)** / **Anteriores à automação (N)** | Topo do quadro **Notas recebidas** | Troca entre as notas para decidir e as emitidas antes da ligação. Nas duas dá para **Aceitar** e **Ignorar**. |
 | **Aceitar** | Linha da nota no quadro | Registra a ciência na Sefaz (só se a nota ainda precisa) e importa a nota: com o XML completo, abre a importação para conferir; sem ele, a nota é importada quando o XML chegar. |
 | **Abrir importação** | Linha da nota já aceita | Abre o **Novo título** com o XML da nota, para conferir e salvar. |
 | **Ignorar**, **Motivo (opcional)**, **Confirmar**, **Voltar** | Linha da nota no quadro | Tira a nota do quadro. |
@@ -50,6 +53,12 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
    - sem o XML completo, a ciência é registrada e a nota fica como aceita; quando o XML chegar, a rodada cria o título (ou clique em **Abrir importação** mais tarde).
 3. Se a nota não é para pagar (por exemplo, remessa para conserto), clique em **Ignorar** e em **Confirmar**.
 
+### Lançar uma nota emitida antes da ligação
+
+1. No quadro **Notas recebidas**, clique em **Anteriores à automação (N)**.
+2. Ache a nota e clique em **Aceitar** (o mesmo de uma nota do quadro principal).
+3. As outras podem ficar ali: não contam no quadro e não precisam ser ignoradas uma por uma.
+
 ### Lançar pela chave da DANFE
 
 1. Em **Novo título**, escolha a **Empresa** e leia a chave em **Ou leia a chave de acesso da DANFE**.
@@ -58,7 +67,7 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 ## Regras e bloqueios
 
 - **Ciência automática** só para nota de **fornecedor conhecido** (um cadastro só, categoria **Fornecedor**, ativo e não bloqueado no Contas a Pagar) emitida **a partir da data de ligação**. Confirmação, desconhecimento e operação não realizada nunca são registrados pelo Vibe.
-- **Vão para o quadro**, sem ciência e sem título: fornecedor sem cadastro, com mais de um cadastro, cadastrado como cliente, inativo ou bloqueado; nota emitida antes de ligar; nota de entrada emitida pelo próprio fornecedor.
+- **Vão para o quadro**, sem ciência e sem título: fornecedor sem cadastro, com mais de um cadastro, cadastrado como cliente, inativo ou bloqueado; nota de entrada emitida pelo próprio fornecedor. Nota emitida antes de ligar fica no filtro **Anteriores à automação**, sem ciência e sem título, fora da contagem.
 - **Depois do XML, também vão para o quadro**: nota sem duplicata; nota que não é de compra pelo CFOP (devolução, remessa, retorno, conserto, bonificação, amostra, demonstração, comodato, transferência, outras saídas); título parecido com outro já lançado (mesmo fornecedor e valor, vencimento a até 3 dias); qualquer recusa do lançamento.
 - **Nota já lançada à mão**: a automação pula sem erro e liga a nota ao título. **Nota já lançada pela automação**: a importação por XML ou por chave recusa com "Esta nota já está lançada no título X", com o link **Abrir o título X**.
 - Nota cancelada ou denegada pelo emitente é ignorada. Se for cancelada depois de virar título, volta ao quadro pedindo para conferir o título.

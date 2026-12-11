@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { FileInput, Loader2 } from "lucide-react";
 import { formatCurrency } from "@/lib/formatters/currency";
 import { formatDateTime, hojeEmSaoPaulo } from "@/lib/formatters/date";
-import { rotuloDecisao, type LinhaSimulacao } from "../lib/nfe-recebidas";
+import { decisaoVisivel, rotuloDecisao, type LinhaSimulacao } from "../lib/nfe-recebidas";
 import { lerEmpresas, type EmpresaOpcao } from "../services/titulos.service";
 import {
   definirAutomacao,
@@ -73,7 +73,7 @@ export function AutomacaoNfeCard() {
   }
 
   const contagem = (simLinhas ?? []).reduce<Record<string, number>>((c, l) => {
-    const k = l.depoisDoXml ? (l.depoisDoXml.titulo ? "TITULO" : "QUADRO_DEPOIS_DO_XML") : l.decisao;
+    const k = l.depoisDoXml ? (l.depoisDoXml.titulo ? "TITULO" : "QUADRO_DEPOIS_DO_XML") : decisaoVisivel(l.decisao, l.motivo);
     c[k] = (c[k] ?? 0) + 1;
     return c;
   }, {});
@@ -86,7 +86,7 @@ export function AutomacaoNfeCard() {
       <p className="mt-1 text-sm text-slate-600">
         De hora em hora, para cada empresa ligada: nota de fornecedor conhecido emitida a partir da ligação recebe a ciência da
         operação e, quando o XML completo chega, vira título aguardando aprovação com o XML anexado. O resto vai para o quadro
-        Notas recebidas da lista. Desligada, nada acontece.
+        Notas recebidas da lista; as emitidas antes da ligação ficam no filtro Anteriores à automação. Desligada, nada acontece.
       </p>
       {status && !status.rodadaConfigurada && (
         <p className="mt-2 rounded-2xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -192,7 +192,7 @@ export function AutomacaoNfeCard() {
                         <td className="px-2 py-1.5 whitespace-nowrap">{l.emissao ? formatDateTime(l.emissao) : "—"}</td>
                         <td className="px-2 py-1.5">{l.emitente}</td>
                         <td className="px-2 py-1.5 text-right">{formatCurrency(l.valor)}</td>
-                        <td className="px-2 py-1.5 font-semibold">{rotuloDecisao(l.decisao)}</td>
+                        <td className="px-2 py-1.5 font-semibold">{rotuloDecisao(decisaoVisivel(l.decisao, l.motivo))}</td>
                         <td className="px-2 py-1.5 text-slate-600">
                           {l.motivo}
                           {l.depoisDoXml && (
