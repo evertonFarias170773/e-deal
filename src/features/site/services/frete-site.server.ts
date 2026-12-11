@@ -142,6 +142,38 @@ export async function cotarFreteDoSite(service: SupabaseClient, entrada: Entrada
 
   if (!(await consumir(service, "global", LIMITE_GLOBAL))) return { tipo: "limite" };
 
+  const r = await cotarCepSemGravar(service, { cep: entrada.cep, pesoGramas, valor });
+  if (r.tipo === "recusado") return r;
+
+  // Cotação com falha não fica guardada: a próxima tentativa cota de novo.
+  if (r.completa) {
+    if (cache.size >= CACHE_MAXIMO) cache.clear();
+    cache.set(chave, { ate: Date.now() + CACHE_MS, resposta: r.resposta, cartoes: r.cartoes });
+  }
+  return { tipo: "ok", resposta: r.resposta, cartoes: r.cartoes, pesoGramas };
+}
+
+export type ResultadoCotacaoCep =
+  | { tipo: "ok"; resposta: RespostaFreteSite; cartoes: CartaoFreteSite[]; /** nenhuma fonte falhou */ completa: boolean }
+  | { tipo: "recusado"; erro: string };
+
+/**
+ * A cotação do site a partir do CEP, do peso e do valor, SEM GRAVAR NADA
+ * (11/12/2026, extraída de `cotarFreteDoSite` para a rota do parceiro).
+ *
+ * Não chama o contador do limite nem guarda cache: isso fica com quem chama.
+ * O resto é a cotação de sempre do site: Azul só nos serviços das unidades
+ * elegíveis da cidade, VEPPO só onde o fluxo do n8n usa a distância já
+ * gravada e não grava nada em `enderecos` (`veppoSemGravar`), 12 s por fonte.
+ *
+ * `idIntPedido` (só o parceiro): pedido com VEPPO escolhida antes de
+ * 03/11/2026 cota sem os 20%, como a recotação da Expedição. Só leitura.
+ */
+export async function cotarCepSemGravar(
+  service: SupabaseClient,
+  entrada: { cep: string; pesoGramas: number; valor: number; idIntPedido?: number }
+): Promise<ResultadoCotacaoCep> {
+  const { pesoGramas, valor } = entrada;
   const { endereco, mensagem } = await enderecoFreteDeCep(entrada.cep);
   if (!endereco) return { tipo: "recusado", erro: mensagem ?? "CEP não localizado." };
   const temCidade = Boolean(endereco.cidade && endereco.uf);
@@ -168,6 +200,7 @@ export async function cotarFreteDoSite(service: SupabaseClient, entrada: Entrada
     valorTotal: valor,
     supabase: service,
     verificarUnidadeAzul: true,
+    idIntPedido: entrada.idIntPedido,
     controle: {
       pesoExato: true,
       aoDescartarSemValor: (fonte, servicos) => anotar(fonte, `${[...new Set(servicos)].join(", ")} sem valor`),
@@ -200,12 +233,5 @@ export async function cotarFreteDoSite(service: SupabaseClient, entrada: Entrada
     })),
     nao_cotaram: [...falhas].map(([fonte, motivo]) => ({ fonte: ROTULO_FONTE_DE_FRETE[fonte], motivo }))
   };
-
-  // Cotação com falha não fica guardada: a próxima tentativa cota de novo.
-  const cartoes: CartaoFreteSite[] = cotacao.opcoes;
-  if (falhas.size === 0) {
-    if (cache.size >= CACHE_MAXIMO) cache.clear();
-    cache.set(chave, { ate: Date.now() + CACHE_MS, resposta, cartoes });
-  }
-  return { tipo: "ok", resposta, cartoes, pesoGramas };
+  return { tipo: "ok", resposta, cartoes: cotacao.opcoes, completa: falhas.size === 0 };
 }

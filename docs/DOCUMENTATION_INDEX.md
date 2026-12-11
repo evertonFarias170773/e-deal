@@ -156,6 +156,10 @@ Visão de produto e evolução do Maestro.
 
 API externa, só leitura, para a Lisiton consultar um pedido pelo `id_int` e gerar a etiqueta no Melhor Envio (29/09/2026): autenticação por `x-api-key`, exemplo com curl, resposta, códigos de erro e a origem do peso aferido.
 
+## [`api/frete-cotacao-parceiro.md`](./api/frete-cotacao-parceiro.md)
+
+API externa, só cálculo, para o Imposition (portal do link do cliente) cotar o frete de um pedido para um CEP novo (11/12/2026): pedido + token do link + CEP, chave `IMPOSITION_FRETE_KEY`, mesmo cálculo do site, nenhuma escrita.
+
 ## [`technical/MATRIZ-SEGURANCA-ESCRITA-SUPABASE.md`](./technical/MATRIZ-SEGURANCA-ESCRITA-SUPABASE.md)
 
 Fonte específica para operações de leitura e escrita.
