@@ -52,7 +52,7 @@
  *   frete complementar acham a opção escolhida por esse id.
  */
 import type { PropostaFrete } from "@/features/orcamentos/types";
-import { valorCotadoValido } from "@/features/orcamentos/lib/cotacao-sem-valor";
+import { CotacaoFalhouError, valorCotadoValido } from "@/features/orcamentos/lib/cotacao-sem-valor";
 
 /** Nome devolvido pela Azul (`NomeServico`) → texto gravado no Vibe. */
 const NOME_GRAVADO_POR_SERVICO_AZUL: Readonly<Record<string, string>> = {
@@ -179,13 +179,28 @@ export function nomeServicoAzul(nomeApi: unknown): string | null {
 /**
  * Corpo do webhook → itens crus. Aceita array, objeto único (formato antigo)
  * e corpo vazio (zero opções). Qualquer outra coisa é resposta inválida.
+ *
+ * FALHA DO FLUXO (11/12/2026): o n8n responde `{ok:false, erro, codigo}`
+ * quando a Azul recusa (de 09/12 a 11/12 foi o login com a senha antiga).
+ * Antes isso virava um item sem serviço, descartado em silêncio, e a Azul
+ * sumia da lista. Agora lança `CotacaoFalhouError`, e cada tela mostra
+ * "falha na cotação" na fonte. Resposta com cotação não muda.
  */
 export function lerCorpoCotacaoAzul(corpo: string): Record<string, unknown>[] {
   if (!corpo.trim()) return [];
   const data: unknown = JSON.parse(corpo);
-  if (Array.isArray(data)) return data as Record<string, unknown>[];
-  if (data && typeof data === "object") return [data as Record<string, unknown>];
-  throw new Error("Resposta inválida da cotação Azul Cargo.");
+  const itens: Record<string, unknown>[] | null = Array.isArray(data)
+    ? (data as Record<string, unknown>[])
+    : data && typeof data === "object"
+      ? [data as Record<string, unknown>]
+      : null;
+  if (itens === null) throw new Error("Resposta inválida da cotação Azul Cargo.");
+  const falhou = (i: unknown) => Boolean(i) && typeof i === "object" && (i as Record<string, unknown>).ok === false;
+  if (itens.length > 0 && itens.every(falhou)) {
+    const f = itens[0];
+    throw new CotacaoFalhouError("Azul Cargo", String(f.erro ?? f.codigo ?? "").slice(0, 300));
+  }
+  return itens;
 }
 
 /** Id transitório do card, por posição na lista final (ver cabeçalho). */

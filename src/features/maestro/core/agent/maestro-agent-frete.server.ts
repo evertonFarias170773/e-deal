@@ -24,7 +24,7 @@ import {
 // Expedição e frete do pedido complementar).
 import { cotarVeppoNoServidor } from '@/features/orcamentos/services/frete-veppo.server';
 import type { PropostaFrete } from '@/features/orcamentos/types';
-import type { FonteDeFrete } from '@/features/orcamentos/lib/cotacao-sem-valor';
+import { CotacaoFalhouError, ROTULO_FONTE_DE_FRETE, type FonteDeFrete } from '@/features/orcamentos/lib/cotacao-sem-valor';
 import type { StatusCotacaoVeppo } from '@/features/orcamentos/lib/cidade-veppo';
 import { resolverCepViaCep } from '../simple/maestro-cep-resolver.server';
 
@@ -166,9 +166,16 @@ export async function cotarOpcoesFretePorEndereco(
 ): Promise<CotacaoFreteResult> {
   const controle = params.controle;
   const pesoGramas = Math.max(0, controle?.pesoExato ? params.pesoGramas : Math.round(params.pesoGramas));
-  const porFonte = controle?.porFonte ?? ((_fonte: FonteDeFrete, cotar: () => Promise<PropostaFrete[]>) => cotar());
-  const semValor = (fonte: FonteDeFrete) => (servicos: string[]) => controle?.aoDescartarSemValor?.(fonte, servicos);
   const avisos: string[] = [];
+  const porFonteBase = controle?.porFonte ?? ((_fonte: FonteDeFrete, cotar: () => Promise<PropostaFrete[]>) => cotar());
+  // Fonte que RECUSOU (n8n com ok:false, 11/12/2026) vira aviso, em vez de sumir
+  // da lista. Cotação que dá certo não muda. O site trata no próprio porFonte.
+  const porFonte = (fonte: FonteDeFrete, cotar: () => Promise<PropostaFrete[]>) =>
+    porFonteBase(fonte, cotar).catch((erro: unknown) => {
+      if (erro instanceof CotacaoFalhouError) avisos.push(`${ROTULO_FONTE_DE_FRETE[fonte]}: falha na cotação`);
+      throw erro;
+    });
+  const semValor = (fonte: FonteDeFrete) => (servicos: string[]) => controle?.aoDescartarSemValor?.(fonte, servicos);
   const opcoes: OpcaoFrete[] = [];
 
   if (!endereco || endereco.cep.replace(/\D/g, '').length !== 8) {

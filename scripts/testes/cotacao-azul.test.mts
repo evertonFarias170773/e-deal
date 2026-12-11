@@ -137,4 +137,15 @@ for (const c of cards) {
   assert.ok(servicoDoFrete(TRANSPORTADORAS_PARCEIRAS.AZUL, frete) !== null, c.servico);
 }
 
-console.log("cotacao-azul.test.mts: ok (plano por peso nos 10 casos; duas cotações viram 3 cards sem ECOMM duplicado, Total x d antes da margem; margem 1,15 só no ECOMM e sem rótulo nos demais; nomes reconhecidos como Azul)");
+// 4. ok:false do n8n (11/12/2026): falha visível, não lista vazia. Cotação boa não muda.
+{
+  const { CotacaoFalhouError } = await import("../../src/features/orcamentos/lib/cotacao-sem-valor.ts");
+  const falha = '{"ok":false,"erro":"401 - Token inválido.","origem":"AZUL_CARGO","codigo":"FRETE_ERRO"}';
+  assert.throws(() => lerCorpoCotacaoAzul(falha), (e: unknown) => e instanceof CotacaoFalhouError && e.message === "falha na cotação");
+  assert.throws(() => lerCorpoCotacaoAzul(`[${falha}]`), (e: unknown) => e instanceof CotacaoFalhouError);
+  assert.equal(lerCorpoCotacaoAzul('[{"ID_Cotacao":1,"Prazo":3,"Total":90.97,"Servico":"ECOMM"}]').length, 1);
+  assert.equal(lerCorpoCotacaoAzul('{"ID_Cotacao":1,"Prazo":3,"Total":90.97,"Servico":"ECOMM","ok":true}').length, 1);
+  assert.deepEqual(lerCorpoCotacaoAzul(""), []);
+}
+
+console.log("cotacao-azul.test.mts: ok (plano por peso nos 10 casos; duas cotações viram 3 cards sem ECOMM duplicado, Total x d antes da margem; margem 1,15 só no ECOMM e sem rótulo nos demais; nomes reconhecidos como Azul; ok:false do n8n vira CotacaoFalhouError)");

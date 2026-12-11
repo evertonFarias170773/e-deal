@@ -16,6 +16,7 @@ import { cardsDaRespostaSedex } from "../../src/features/orcamentos/lib/cotacao-
 import { mapearCotacoesAzul, planejarCotacaoAzul } from "../../src/features/orcamentos/lib/cotacao-azul.ts";
 import {
   CotacaoSemValorError,
+  CotacaoFalhouError,
   fontesQueNaoCotaram,
   valorCotadoValido,
   veppoDeviaTerCotado
@@ -104,6 +105,7 @@ checar(
   ]),
   ["Correios (SEDEX/PAC): respondeu sem valor", "Azul Cargo: não respondeu", "VEPPO: não cotou"]
 );
+checar("fonte que recusou diz falha na cotação", fontesQueNaoCotaram([{ fonte: "AZUL", erro: new CotacaoFalhouError("Azul Cargo", "401") }, { fonte: "SEDEX" }]), ["Azul Cargo: falha na cotação"]);
 checar("descarte parcial vira linha", fontesQueNaoCotaram([{ fonte: "SEDEX", descartados: ["PAC"] }]), ["Correios (SEDEX/PAC): PAC sem valor"]);
 checar("tudo cotou: sem aviso", fontesQueNaoCotaram([{ fonte: "SEDEX" }, { fonte: "AZUL" }, { fonte: "TRANSPORTADORAS" }, { fonte: "VEPPO" }]), []);
 checar(

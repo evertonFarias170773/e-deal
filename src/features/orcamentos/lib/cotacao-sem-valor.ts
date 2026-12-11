@@ -41,6 +41,22 @@ export class CotacaoSemValorError extends Error {
   }
 }
 
+/**
+ * A fonte RECUSOU a cotação (11/12/2026): o fluxo do n8n devolveu `ok:false`
+ * (ex.: login da Azul recusado). Diferente de "não respondeu" (rede, tempo) e
+ * de "sem valor": a tela diz "falha na cotação" na fonte que falhou.
+ */
+export class CotacaoFalhouError extends Error {
+  readonly fonte: string;
+  readonly detalhe: string;
+  constructor(fonte: string, detalhe = "") {
+    super("falha na cotação");
+    this.name = "CotacaoFalhouError";
+    this.fonte = fonte;
+    this.detalhe = detalhe;
+  }
+}
+
 export type FonteDeFrete = "SEDEX" | "AZUL" | "TRANSPORTADORAS" | "VEPPO";
 
 export const ROTULO_FONTE_DE_FRETE: Record<FonteDeFrete, string> = {
@@ -78,7 +94,9 @@ export function fontesQueNaoCotaram(resultados: readonly ResultadoDaFonte[]): st
   const linhas: string[] = [];
   for (const r of resultados) {
     const rotulo = ROTULO_FONTE_DE_FRETE[r.fonte];
-    if (r.erro instanceof CotacaoSemValorError) {
+    if (r.erro instanceof CotacaoFalhouError) {
+      linhas.push(`${rotulo}: falha na cotação`);
+    } else if (r.erro instanceof CotacaoSemValorError) {
       linhas.push(`${rotulo}: respondeu sem valor`);
     } else if (r.erro !== undefined && r.erro !== null) {
       linhas.push(`${rotulo}: não respondeu`);

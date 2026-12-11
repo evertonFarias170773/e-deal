@@ -13,6 +13,7 @@ import {
   type OpcaoFrete
 } from "@/features/maestro/core/agent/maestro-agent-frete.server";
 import {
+  CotacaoFalhouError,
   CotacaoSemValorError,
   ROTULO_FONTE_DE_FRETE,
   veppoDeviaTerCotado,
@@ -215,7 +216,7 @@ export async function cotarCepSemGravar(
           // A leitura das unidades dentro da cotação é outra: confere de novo pela lista daqui.
           return fonte === "AZUL" ? cards.filter((c) => servicosDaAzul.includes(c.servico.replace(/^AZUL /, ""))) : cards;
         } catch (erro) {
-          anotar(fonte, erro instanceof CotacaoSemValorError ? "respondeu sem valor" : "não respondeu");
+          anotar(fonte, erro instanceof CotacaoFalhouError ? "falha na cotação" : erro instanceof CotacaoSemValorError ? "respondeu sem valor" : "não respondeu");
           console.warn(`[site-frete] ${fonte}:`, erro instanceof Error ? erro.message : erro);
           return [];
         }
