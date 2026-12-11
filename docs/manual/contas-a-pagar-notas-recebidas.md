@@ -1,0 +1,102 @@
+# Contas a Pagar: notas de fornecedor recebidas pela Focus (automação e quadro Notas recebidas)
+
+> **Última revisão:** 11/12/2026 (criação: automação de hora em hora por empresa, ciência da operação, título automático aguardando aprovação, quadro **Notas recebidas** com **Aceitar** e **Ignorar**, **Ler chave** procurando a nota na Focus, **Simular**)
+> **Caminho no menu:** Financeiro → Contas a Pagar (quadro **Notas recebidas**) e Configurações → Contas a Pagar (liga e desliga)
+> **Endereço:** `/contas-a-pagar`, `/contas-a-pagar/novo?nfe=<número da nota recebida>` e `/configuracoes/contas-a-pagar`
+
+## Para que serve
+
+Toda NF-e emitida contra o CNPJ de uma empresa do grupo aparece na Focus. Com a automação ligada para a empresa, o Vibe olha essas notas de hora em hora e lança sozinho as notas de compra de fornecedor conhecido:
+
+1. registra a **ciência da operação** na Sefaz (é o que libera o XML completo da nota; ciência não confirma a compra);
+2. quando o XML completo chega (em geral cerca de 1 hora depois), cria o título pela mesma regra da importação do XML, em **Aguardando aprovação**, com o XML anexado e a origem marcada como automática.
+
+O que a automação não lança sozinha vai para o quadro **Notas recebidas** da lista, com o motivo, para a conferência decidir.
+
+## Quem acessa
+
+- **Ligar e desligar** a automação e **Simular**: permissão **Administrar Contas a Pagar**.
+- Quadro **Notas recebidas** (**Aceitar**, **Ignorar**, **Abrir importação**): permissão **Lançar Contas a Pagar**.
+- Hoje (11/12/2026) só o Super Administrador tem essas permissões.
+
+## Botões e ações da tela
+
+Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros de grafia.
+
+| Nome na tela | Onde fica | O que faz |
+|---|---|---|
+| **Notas recebidas pela Focus (automação)** | Configurações → Contas a Pagar | Quadro com uma linha por empresa: token da Focus no servidor, situação (ligada desde quando) e última rodada. |
+| **Ligar** / **Desligar** e **Confirmar** | Linha da empresa | Liga ou desliga a automação da empresa. Ao ligar, a data e a hora ficam gravadas: nota emitida antes disso vai para o quadro. |
+| **Simular**, **Como se tivesse sido ligada em**, **Simular**, **Fechar** | Linha da empresa | Mostra o que a rodada faria com cada nota da empresa, sem registrar ciência e sem criar título. |
+| **Notas recebidas (N)** | Lista do Contas a Pagar, abaixo dos cards (só aparece quando há nota) | Abre ou fecha o quadro das notas que precisam de decisão. |
+| **Aceitar** | Linha da nota no quadro | Registra a ciência na Sefaz (só se a nota ainda precisa) e importa a nota: com o XML completo, abre a importação para conferir; sem ele, a nota é importada quando o XML chegar. |
+| **Abrir importação** | Linha da nota já aceita | Abre o **Novo título** com o XML da nota, para conferir e salvar. |
+| **Ignorar**, **Motivo (opcional)**, **Confirmar**, **Voltar** | Linha da nota no quadro | Tira a nota do quadro. |
+| **Ler chave** | **Novo título**, quadro **Importar XML da NF-e** | Agora procura a nota na Focus: com o XML completo, preenche o título inteiro como a importação do XML; sem ele, traz emissão e valor. |
+
+## Passo a passo
+
+### Ligar a automação de uma empresa
+
+1. Em **Configurações → Contas a Pagar**, no quadro **Notas recebidas pela Focus (automação)**, confira se o **Token da Focus** da empresa está **Configurado**.
+2. Clique em **Simular** e depois em **Simular** para ver o que aconteceria com as notas da empresa.
+3. Clique em **Ligar** e em **Confirmar**. Notas emitidas a partir deste momento entram na rodada de hora em hora.
+
+### Decidir uma nota do quadro Notas recebidas
+
+1. Na lista do Contas a Pagar, abra **Notas recebidas** e leia **Por que está aqui**.
+2. Para lançar a nota, clique em **Aceitar**:
+   - com o XML completo, abre o **Novo título** já preenchido: confira e clique em **Salvar rascunho** ou **Enviar para aprovação**;
+   - sem o XML completo, a ciência é registrada e a nota fica como aceita; quando o XML chegar, a rodada cria o título (ou clique em **Abrir importação** mais tarde).
+3. Se a nota não é para pagar (por exemplo, remessa para conserto), clique em **Ignorar** e em **Confirmar**.
+
+### Lançar pela chave da DANFE
+
+1. Em **Novo título**, escolha a **Empresa** e leia a chave em **Ou leia a chave de acesso da DANFE**.
+2. Se a Focus já tem o XML completo da nota, o título vem inteiro (fornecedor, valor, duplicatas). Senão, vêm chave, série, número, fornecedor, emissão e valor; preencha as parcelas olhando a DANFE.
+
+## Regras e bloqueios
+
+- **Ciência automática** só para nota de **fornecedor conhecido** (um cadastro só, categoria **Fornecedor**, ativo e não bloqueado no Contas a Pagar) emitida **a partir da data de ligação**. Confirmação, desconhecimento e operação não realizada nunca são registrados pelo Vibe.
+- **Vão para o quadro**, sem ciência e sem título: fornecedor sem cadastro, com mais de um cadastro, cadastrado como cliente, inativo ou bloqueado; nota emitida antes de ligar; nota de entrada emitida pelo próprio fornecedor.
+- **Depois do XML, também vão para o quadro**: nota sem duplicata; nota que não é de compra pelo CFOP (devolução, remessa, retorno, conserto, bonificação, amostra, demonstração, comodato, transferência, outras saídas); título parecido com outro já lançado (mesmo fornecedor e valor, vencimento a até 3 dias); qualquer recusa do lançamento.
+- **Nota já lançada à mão**: a automação pula sem erro e liga a nota ao título. **Nota já lançada pela automação**: a importação por XML ou por chave recusa com "Esta nota já está lançada no título X", com o link **Abrir o título X**.
+- Nota cancelada ou denegada pelo emitente é ignorada. Se for cancelada depois de virar título, volta ao quadro pedindo para conferir o título.
+- O título automático nasce **Aguardando aprovação** e passa pela aprovação como qualquer outro. Quem aprova pode ser qualquer pessoa com **Aprovar Títulos a Pagar** (não há "quem lançou").
+- Uma falha numa nota ou numa empresa não para as outras. Ciência recusada 5 vezes manda a nota para o quadro com o erro.
+- **Aceitar** registra a ciência de uma nota por vez, no clique. Nada registra ciência ao listar, ao simular ou ao ler a chave.
+- Desligada, a empresa não entra na rodada. Hoje (11/12/2026) todas as empresas estão **desligadas**.
+
+## O que não confundir
+
+- **Ciência da operação** só diz à Sefaz que a empresa sabe da nota; não aceita nem confirma a compra.
+- **Ignorar** tira a nota do quadro; não cancela nada na Sefaz nem no fornecedor.
+- O quadro **Notas recebidas** é de notas sem título; títulos lançados ficam na lista de parcelas.
+
+## Erros comuns
+
+| O que aparece | Por que acontece | O que fazer |
+|---|---|---|
+| "Esta nota já está lançada no título X." | A nota já virou título (à mão ou pela automação). | Clique em **Abrir o título X**. |
+| "A Sefaz ainda não liberou o XML completo desta nota. Tente de novo mais tarde." | A ciência foi registrada há pouco. | Espere cerca de 1 hora e clique em **Abrir importação**. |
+| "A Sefaz não registrou a ciência: ..." | A Focus ou a Sefaz recusou o evento. | Tente de novo mais tarde; se repetir, fale com o ADM. |
+| "Token da Focus desta empresa não configurado no servidor." | Falta a variável do token da empresa no servidor. | Fale com o ADM. |
+| "Esta nota está ... e não pode ser aceita." | Outra pessoa ou a rodada já tratou a nota. | Recarregue a página. |
+
+## Veja também
+
+- [Contas a Pagar: lançar título (boleto, nota, fatura) e parcelas](contas-a-pagar.md)
+- [Contas a Pagar: contas bancárias e categorias](configuracoes-contas-a-pagar.md)
+
+## Arquivos de origem
+
+Arquivos de código de onde esta ficha saiu. O `scripts/checar-manual.mjs` lê esta lista: quando um deles muda e a ficha não, ele avisa. Um caminho por item, entre crases, a partir da raiz do repositório; pasta termina com `/` e vale para tudo dentro dela.
+
+- `src/features/contas-a-pagar/components/NotasRecebidasQuadro.tsx`
+- `src/features/contas-a-pagar/components/AutomacaoNfeCard.tsx`
+- `src/features/contas-a-pagar/lib/nfe-recebidas.ts`
+- `src/features/contas-a-pagar/lib/focus-recebidas.server.ts`
+- `src/features/contas-a-pagar/lib/nfe-rodada.server.ts`
+- `src/features/contas-a-pagar/services/nfe-recebidas.service.ts`
+- `src/app/api/contas-a-pagar/nfe-recebidas/`
+- `supabase/migrations/20261211b_cp_nfe_recebidas.sql`

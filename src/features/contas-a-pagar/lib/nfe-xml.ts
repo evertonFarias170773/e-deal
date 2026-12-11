@@ -41,6 +41,8 @@ export type NfeLida = {
   duplicatas: Duplicata[];
   /** cStat do protocolo de autorização, quando o XML é o nfeProc (100 = autorizada). */
   protocoloStatus: string;
+  /** CFOP de cada item (det/prod/CFOP), na ordem do XML. Etapa 2: separa compra de devolução, remessa etc. */
+  cfops: string[];
 };
 
 export type ResultadoLeitura = { ok: true; nfe: NfeLida } | { ok: false; erro: string };
@@ -208,7 +210,8 @@ export function lerNfeXml(xml: string): ResultadoLeitura {
       },
       valorNota: numero(texto(icmsTot, "vNF")),
       duplicatas,
-      protocoloStatus: texto(bloco(conteudo, "infProt"), "cStat")
+      protocoloStatus: texto(bloco(conteudo, "infProt"), "cStat"),
+      cfops: blocos(corpo, "det").map((d) => digitos(texto(bloco(d, "prod"), "CFOP")))
     }
   };
 }

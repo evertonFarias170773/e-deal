@@ -1,6 +1,6 @@
 # Contas a Pagar: contas bancárias e categorias (plano de contas)
 
-> **Última revisão:** 10/12/2026
+> **Última revisão:** 11/12/2026 (quadro **Notas recebidas pela Focus (automação)**: **Ligar**, **Desligar** e **Simular** por empresa)
 > **Caminho no menu:** Configurações → Contas a Pagar
 > **Endereço:** `/configuracoes/contas-a-pagar`
 
@@ -32,6 +32,7 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 | **Tipo** (**Despesa operacional**, **Impostos e encargos**, **Pessoal**, **Investimento e imobilizado**, **Financeira**, **Outra**) | Formulário da categoria | Classificação da categoria. |
 | **Categoria ativa** | Formulário da categoria | Desmarcado, a categoria fica **Inativa** (aparece apagada na lista). |
 | **Salvar categoria** / **Cancelar** | Formulário da categoria | Grava ou fecha sem gravar. |
+| **Ligar** / **Desligar**, **Simular** | Quadro **Notas recebidas pela Focus (automação)** | Liga ou desliga, por empresa, a automação que lança as notas de fornecedor recebidas pela Focus, e simula o que ela faria. Veja a ficha [notas recebidas](contas-a-pagar-notas-recebidas.md). |
 
 ## Passo a passo
 
@@ -89,6 +90,7 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 ## Veja também
 
 - [Fornecedor: dados de pagamento, dados bancários e PIX](cadastros-fornecedor-dados-de-pagamento.md)
+- [Contas a Pagar: notas de fornecedor recebidas pela Focus](contas-a-pagar-notas-recebidas.md)
 
 ## Arquivos de origem
 
@@ -96,6 +98,7 @@ Arquivos de código de onde esta ficha saiu. O `scripts/checar-manual.mjs` lê e
 
 - `src/app/(erp)/configuracoes/contas-a-pagar/page.tsx`
 - `src/features/contas-a-pagar/ConfigContasPagarPage.tsx`
+- `src/features/contas-a-pagar/components/AutomacaoNfeCard.tsx`
 - `src/features/contas-a-pagar/lib/config-contas-pagar.ts`
 - `src/features/contas-a-pagar/services/config-contas-pagar.service.ts`
 - `src/app/(erp)/configuracoes/page.tsx`

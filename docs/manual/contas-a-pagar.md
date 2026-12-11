@@ -1,6 +1,6 @@
 # Contas a Pagar: lançar título (boleto, nota, fatura) e parcelas
 
-> **Última revisão:** 10/12/2026 (pagamento: quadro **Pagamentos**, card **Pendente de conferência**, situação **Quitado**, caixa de seleção para pagar parcelas na lista; aprovação: **Aprovar**, **Pedir correção**, **Reprovar**, **Aprovar selecionados** na lista, título aprovado alterado volta para aprovação; botão **Escolher XML**, arrastar o arquivo e leitura da chave da DANFE no **Importar XML da NF-e**; quadro **Anexos** no título: nota, XML, boleto, contrato, recibo e comprovante)
+> **Última revisão:** 11/12/2026 (notas recebidas pela Focus: quadro **Notas recebidas** na lista, **Ler chave** procura a nota na Focus, título de origem automática, aviso de nota já lançada com link para o título; 10/12: pagamento: quadro **Pagamentos**, card **Pendente de conferência**, situação **Quitado**, caixa de seleção para pagar parcelas na lista; aprovação: **Aprovar**, **Pedir correção**, **Reprovar**, **Aprovar selecionados** na lista, título aprovado alterado volta para aprovação; botão **Escolher XML**, arrastar o arquivo e leitura da chave da DANFE no **Importar XML da NF-e**; quadro **Anexos** no título: nota, XML, boleto, contrato, recibo e comprovante)
 > **Caminho no menu:** Financeiro → Contas a Pagar
 > **Endereço:** `/contas-a-pagar` (lista), `/contas-a-pagar/novo` (novo título), `/contas-a-pagar/<número>` (título)
 
@@ -26,6 +26,8 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 | **Novo título** | Topo da lista | Abre o formulário de título novo. |
 | **Escolher XML** (ou arrastar o arquivo .xml para o quadro) | Quadro **Importar XML da NF-e**, no topo do formulário de título novo | Lê o XML da nota e preenche o título. |
 | **Ou leia a chave de acesso da DANFE** e **Ler chave** | Quadro **Importar XML da NF-e** | Recebe a chave de 44 dígitos, digitada ou passada no leitor de código de barras (o leitor já aperta Enter), e preenche chave, série, número e fornecedor. |
+| **Notas recebidas (N)**, **Aceitar**, **Ignorar**, **Abrir importação** | Lista, abaixo dos cards (só aparece quando há nota) | Notas emitidas contra a empresa que a automação não lançou sozinha. Veja a ficha [notas recebidas](contas-a-pagar-notas-recebidas.md). |
+| **Abrir o título X** | Junto do erro "Esta nota já está lançada no título X." | Abre o título onde a nota já está. |
 | **Descartar importação** | Quadro **Importar XML da NF-e**, depois de ler um XML ou uma chave | Limpa o formulário para começar de novo. |
 | **Vencidos**, **Vence hoje**, **Próximos 3 dias**, **Aguardando aprovação**, **Pendente de conferência** | Cards no topo da lista | Mostram quantas parcelas há em cada caso. Clicar filtra a lista; clicar de novo tira o filtro. |
 | **Buscar fornecedor, CNPJ ou número** | Filtros da lista | Procura pelo nome, código ou CNPJ do fornecedor, pelo número do documento ou pela descrição. |
@@ -74,8 +76,8 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 
 1. Clique em **Novo título** e escolha a **Empresa** que recebeu a nota.
 2. Clique no campo **Ou leia a chave de acesso da DANFE** e passe o leitor de código de barras no código da DANFE (ou digite os 44 números da chave e clique em **Ler chave**).
-3. O sistema confere o dígito da chave, acha o fornecedor pelo CNPJ e preenche chave, série, número, fornecedor e competência.
-4. Preencha olhando a DANFE: **Emissão**, **Valor total** e as parcelas (vencimento e valor de cada duplicata).
+3. O sistema procura a nota na Focus. Se a Focus já tem o XML completo, o título vem inteiro, como na importação do XML (pule para o passo 5).
+4. Senão, o sistema confere o dígito da chave, acha o fornecedor pelo CNPJ e preenche chave, série, número, fornecedor e competência (e emissão e valor, se a nota está na Focus). Preencha olhando a DANFE o que faltar: **Emissão**, **Valor total** e as parcelas (vencimento e valor de cada duplicata).
 5. Clique em **Salvar rascunho** ou **Enviar para aprovação**.
 6. Se o fornecedor ainda não tem cadastro, a chave não basta (ela não traz razão social nem endereço): use **Escolher XML**.
 
@@ -179,7 +181,7 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 | "... só PDF, imagem (PNG, JPG, WEBP) ou XML." ou "... passa de 15 MB." | Arquivo de outro formato ou grande demais. | Salve em PDF ou reduza o arquivo. |
 | "Escolha o tipo do anexo." | O **Tipo do anexo** ficou em branco. | Escolha o tipo antes de **Enviar anexo**. |
 | "Esta NF-e foi emitida para o CNPJ ..., não para ..." | A nota é de outra empresa do grupo (ou de outro destinatário). | Troque a **Empresa** do título ou use o XML certo. |
-| "Esta NF-e (chave ...) já está lançada nesta empresa, no título nº X." | A nota já foi importada ou lançada. | Abra o título X. |
+| "Esta nota já está lançada no título X." | A nota já foi importada, lançada à mão ou lançada pela automação das notas recebidas. | Clique em **Abrir o título X**. |
 | "Chave de acesso ... inválida: o dígito verificador não confere." | XML corrompido ou chave digitada errada. | Baixe o XML de novo ou confira a chave. |
 | "Este XML é de modelo 65; a importação aceita só NF-e (modelo 55)." | É uma NFC-e (cupom). | Lance à mão, sem XML. |
 | "O emitente (CPF/CNPJ ...) já está cadastrado como CLIENTE ..." | O fornecedor existe como cliente. | Fale com o ADM. |
@@ -196,6 +198,7 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 - [Fornecedor: dados de pagamento, dados bancários e PIX](cadastros-fornecedor-dados-de-pagamento.md)
 - [Contas a Pagar: registrar pagamento (baixa), estorno e diferença de valor](contas-a-pagar-pagamentos.md)
 - [Contas a Pagar: contas bancárias e categorias](configuracoes-contas-a-pagar.md)
+- [Contas a Pagar: notas de fornecedor recebidas pela Focus](contas-a-pagar-notas-recebidas.md)
 
 ## Arquivos de origem
 

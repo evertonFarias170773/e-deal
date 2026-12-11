@@ -1,0 +1,120 @@
+/**
+ * Contas a Pagar, etapa 2 - notas de fornecedor recebidas pela Focus, automação de hora em hora
+ * (11/12/2026).
+ *
+ *   node --experimental-strip-types --import ./scripts/testes/_alias-hook.mjs \
+ *        scripts/testes/cp-nfe-recebidas.test.mts
+ *
+ * O QUE PROVA: CFOP de compra x devolução/remessa/conserto/bonificação; nota completa só vira título com
+ * duplicata e CFOP de compra; título automático com os campos da P5; XML resumo x completo; leitor da
+ * P5 lê os CFOPs; e, pela fonte: tabelas com RLS só leitura e auditoria, marca da automação só com
+ * service_role, RPCs da rodada só para service_role, ciência só "ciencia" e só em dois lugares (rodada e
+ * aceite), simulação e "Ler chave" sem POST, rota da rodada com segredo, tudo nasce desligado.
+ * Sem rede e sem banco.
+ */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { lerNfeXml, type NfeLida } from "../../src/features/contas-a-pagar/lib/nfe-xml.ts";
+import {
+  analisarNotaParaTitulo,
+  cfopEhCompra,
+  descricaoCfop,
+  montarTituloAutomatico,
+  xmlCompleto
+} from "../../src/features/contas-a-pagar/lib/nfe-recebidas.ts";
+
+let falhas = 0;
+function checar(nome: string, real: unknown, esperado: unknown) {
+  const ok = JSON.stringify(real) === JSON.stringify(esperado);
+  if (!ok) {
+    falhas += 1;
+    console.log(`FALHOU  ${nome}\n  esperado: ${JSON.stringify(esperado)}\n  real:     ${JSON.stringify(real)}`);
+  } else console.log(`ok      ${nome}`);
+}
+
+checar("5102 e 6102 são compra", [cfopEhCompra("5102"), cfopEhCompra("6102")], [true, true]);
+checar("5405 (ST) e 5933 (com serviço) são compra", [cfopEhCompra("5405"), cfopEhCompra("5933")], [true, true]);
+checar("devolução, remessa, conserto e bonificação não são", ["5202", "6202", "5915", "5916", "5910", "5949", "5152"].map(cfopEhCompra), [false, false, false, false, false, false, false]);
+checar("CFOP de entrada (1xxx) não é", cfopEhCompra("1102"), false);
+checar("descrição: bonificação", descricaoCfop("5910").startsWith("bonificação"), true);
+checar("descrição: conserto", descricaoCfop("6915"), "remessa ou retorno de conserto");
+
+const base: NfeLida = {
+  chave: "33261204187580000803550010000360901593129669", modelo: "55", numero: "36090", serie: "1", emissao: "2026-12-10",
+  emitente: { documento: "04187580000803", nome: "VS SUPRIMENTOS", fantasia: "", ie: "", telefone: "",
+    endereco: { logradouro: "", numero: "", complemento: "", bairro: "", cidade: "", uf: "RJ", cep: "" } },
+  destinatario: { documento: "14152597000102", nome: "IDEAL" }, valorNota: 553.89,
+  duplicatas: [{ numero: "001", vencimento: "2027-01-07", valor: 276.94 }, { numero: "002", vencimento: "2027-01-21", valor: 276.95 }],
+  protocoloStatus: "100", cfops: ["6102"]
+};
+checar("compra com duplicata vira título", analisarNotaParaTitulo(base), { ok: true });
+checar("sem duplicata vai para o quadro", analisarNotaParaTitulo({ ...base, duplicatas: [] }).ok, false);
+const remessa = analisarNotaParaTitulo({ ...base, cfops: ["6102", "6915"] });
+checar("item de conserto vai para o quadro, com o CFOP no motivo", !remessa.ok && remessa.motivo.includes("6915"), true);
+const t = montarTituloAutomatico(base, null);
+checar("título automático: total, parcelas e forma", [t.dados.valor_total, t.parcelas, t.dados.forma_pagamento, t.dados.tipo_documento],
+  ["553.89", [{ vencimento: "2027-01-07", valor: "276.94" }, { vencimento: "2027-01-21", valor: "276.95" }], "BOLETO", "NFE"]);
+checar("título automático: competência e descrição", [t.dados.competencia, t.dados.descricao], ["2026-12", "NF-e 36090/1 de VS SUPRIMENTOS"]);
+
+const resumo = '<?xml version="1.0"?><resNFe versao="1.01"><chNFe>1</chNFe></resNFe>';
+const completo = '<nfeProc><NFe><infNFe Id="NFe1"><det nItem="1"><prod><CFOP>6102</CFOP></prod></det></infNFe></NFe></nfeProc>';
+checar("resNFe não é completo", xmlCompleto(resumo), false);
+checar("nfeProc é completo", xmlCompleto(completo), true);
+
+// Leitor da P5 lê os CFOPs (sem confundir det com detPag).
+const xmlTeste = `<nfeProc><NFe><infNFe Id="NFe${base.chave}" versao="4.00"><ide><mod>55</mod><serie>1</serie><nNF>36090</nNF><dhEmi>2026-12-10T15:57:29-03:00</dhEmi></ide>
+<emit><CNPJ>04187580000803</CNPJ><xNome>VS</xNome><enderEmit><UF>RJ</UF></enderEmit></emit><dest><CNPJ>14152597000102</CNPJ></dest>
+<det nItem="1"><prod><CFOP>6102</CFOP></prod></det><det nItem="2"><prod><CFOP>6910</CFOP></prod></det>
+<total><ICMSTot><vNF>553.89</vNF></ICMSTot></total><pag><detPag><tPag>15</tPag></detPag></pag></infNFe></NFe></nfeProc>`;
+const lido = lerNfeXml(xmlTeste);
+checar("lerNfeXml devolve os CFOPs dos itens", lido.ok ? lido.nfe.cfops : null, ["6102", "6910"]);
+
+const RAIZ = path.resolve(import.meta.dirname, "../..");
+const ler = (p: string) => readFileSync(path.join(RAIZ, p), "utf8").replace(/\r\n/g, "\n");
+const semComentario = (s: string) => s.split("\n").filter((l) => !l.trim().startsWith("--")).join("\n");
+const sql = semComentario(ler("supabase/migrations/20261211b_cp_nfe_recebidas.sql"));
+
+for (const tab of ["cp_nfe_automacao", "cp_nfe_recebidas"]) {
+  checar(`${tab} com RLS`, sql.includes(`ALTER TABLE public.${tab} ENABLE ROW LEVEL SECURITY;`), true);
+  checar(`${tab}: só política de leitura`, (sql.match(new RegExp(`CREATE POLICY[^;]*ON public\\.${tab}\\s[^;]*;`, "g")) ?? []).map((p) => /FOR SELECT/.test(p)), [true]);
+  checar(`${tab} auditada`, sql.includes(`trg_audit_${tab}`), true);
+}
+checar("nasce desligada (sem INSERT de linha ligada)", /INSERT INTO public\.cp_nfe_automacao[^;]*true/.test(sql), false);
+checar("marca da automação exige service_role e nenhum usuário", /auth\.uid\(\) is null\s+and coalesce\(auth\.role\(\), ''\) = 'service_role'\s+and coalesce\(current_setting\('cp\.automacao_nfe', true\), ''\) = 'on'/.test(sql), true);
+checar("origem AUTOMATICA só com a marca", sql.includes("= 'AUTOMATICA' AND public.cp__automacao_nfe() THEN 'AUTOMATICA'"), true);
+for (const f of ["cp_nfe_rodada_iniciar(bigint)", "cp_nfe_rodada_registrar(bigint, jsonb, bigint)", "cp_nfe_pendentes(bigint)",
+  "cp_nfe_ciencia_resultado(bigint, boolean, text, text)", "cp_nfe_titulo_automatico(bigint, jsonb, jsonb, jsonb)", "cp_nfe_anexo_automatico(bigint, text, text, bigint)"]) {
+  checar(`${f} só service_role`, sql.includes(`REVOKE ALL ON FUNCTION public.${f} FROM PUBLIC, anon, authenticated;`) && sql.includes(`GRANT EXECUTE ON FUNCTION public.${f} TO service_role;`), true);
+}
+checar("ligar/desligar exige admin", /cp_nfe_automacao_definir[\s\S]*?cp__exigir_permissao\('contas_pagar\.admin'\)/.test(sql), true);
+checar("aceitar e ignorar exigem lançar", /cp_nfe_recebida_aceitar[\s\S]*?'contas_pagar\.lancar'/.test(sql) && /cp_nfe_recebida_ignorar[\s\S]*?'contas_pagar\.lancar'/.test(sql), true);
+checar("ciência automática só para fornecedor conhecido e emitida depois da ligação", sql.includes("'decisao', 'CIENCIA'") && sql.includes("Emitida antes de a automação ser ligada"), true);
+checar("já lançada vira IMPORTADA sem erro", sql.includes("'decisao', 'JA_LANCADA'") && sql.includes("Lançada à mão no título nº"), true);
+checar("título automático nasce aguardando aprovação", sql.includes("'situacao', 'AGUARDANDO_APROVACAO', 'origem', 'AUTOMATICA'"), true);
+checar("banco não chama a Focus", /net\.http_|http_post|focusnfe/.test(sql), false);
+
+const focus = ler("src/features/contas-a-pagar/lib/focus-recebidas.server.ts");
+checar("ciência: só tipo ciencia", focus.includes('JSON.stringify({ tipo: "ciencia" })') && !/confirmacao|desconhecimento|nao_realizada/.test(focus.replace(/\/\*\*[\s\S]*?\*\//g, "")), true);
+checar("um único POST na Focus (o da ciência)", (focus.match(/method: "POST"/g) ?? []).length, 1);
+const usos = ["src/features/contas-a-pagar/lib/nfe-rodada.server.ts", "src/app/api/contas-a-pagar/nfe-recebidas/[id]/aceitar/route.ts",
+  "src/app/api/contas-a-pagar/nfe-recebidas/simular/route.ts", "src/app/api/contas-a-pagar/nfe-recebidas/chave/route.ts",
+  "src/app/api/contas-a-pagar/nfe-recebidas/[id]/xml/route.ts", "src/app/api/contas-a-pagar/nfe-recebidas/status/route.ts"].map((p) => ler(p).includes("registrarCiencia("));
+checar("ciência só na rodada e no aceite (não na simulação, chave, XML, status)", usos, [true, true, false, false, false, false]);
+const rodadaLib = ler("src/features/contas-a-pagar/lib/nfe-rodada.server.ts");
+const simulacao = rodadaLib.slice(rodadaLib.indexOf("export async function simularRodada"));
+checar("simulação não registra ciência nem cria título", /registrarCiencia|cp_nfe_titulo_automatico|cp_nfe_rodada_registrar/.test(simulacao), false);
+const rotaRodada = ler("src/app/api/contas-a-pagar/nfe-recebidas/rodada/route.ts");
+checar("rota da rodada exige o segredo (503 sem, 401 errado)", rotaRodada.includes("CP_NFE_RODADA_SEGREDO") && rotaRodada.includes("status: 503") && rotaRodada.includes("status: 401"), true);
+checar("rodada só para empresas ligadas", rodadaLib.includes('.eq("ativo", true)'), true);
+checar("token nunca logado", /console\.(log|error)\([^)]*token/i.test(rodadaLib + focus + rotaRodada), false);
+
+const form = ler("src/features/contas-a-pagar/TituloFormPage.tsx");
+checar("Ler chave procura na Focus", form.includes("procurarChaveNaFocus("), true);
+checar("nota já lançada mostra o link do título", form.includes("Abrir o título"), true);
+checar("mensagem de duplicidade da P5", ler("src/features/contas-a-pagar/services/importar-xml.service.ts").includes("Esta nota já está lançada no título ${data.id}."), true);
+
+if (falhas) {
+  console.log(`\n${falhas} falha(s)`);
+  process.exit(1);
+}
+console.log("\nTudo certo.");

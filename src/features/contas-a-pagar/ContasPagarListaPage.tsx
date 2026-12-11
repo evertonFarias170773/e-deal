@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Banknote, CalendarClock, CalendarDays, CheckCircle2, Clock, Loader2, Plus, Scale } from "lucide-react";
+import { NotasRecebidasQuadro } from "./components/NotasRecebidasQuadro";
 import { RegistrarBaixaPainel } from "./components/RegistrarBaixaPainel";
 import { parcelaBaixavel } from "./lib/baixas";
 import { resumoLote, type ResultadoLote } from "./lib/aprovacao";
@@ -32,7 +33,7 @@ import {
  * Contas a Pagar → lista (10/12/2026, P3): uma linha por parcela, ordenada por vencimento, com os
  * cards Vencidos, Vence hoje, Próximos 3 dias e Aguardando aprovação. Os cards de vencimento contam
  * parcela aberta de título não cancelado nem quitado. P6: aprovação em lote. P7: pagamento de várias
- * parcelas marcadas e card Pendente de conferência.
+ * parcelas marcadas e card Pendente de conferência. Etapa 2: quadro Notas recebidas (Focus).
  */
 
 const inputClass =
@@ -180,6 +181,8 @@ export function ContasPagarListaPage() {
         <Card titulo="Pendente de conferência" valor={contadores.pendencias} ativo={filtros.card === "pendencias"} onClick={() => alternarCard("pendencias")}
           tom="bg-orange-50 text-orange-700" icone={<Scale className="h-5 w-5" />} />
       </div>
+
+      {podeLancar && <NotasRecebidasQuadro empresas={empresas} />}
 
       <div className="grid gap-3 rounded-3xl border border-[#d7e5e8] bg-white p-4 shadow-sm md:grid-cols-2 xl:grid-cols-5">
         <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar fornecedor, CNPJ ou número" className={inputClass} />

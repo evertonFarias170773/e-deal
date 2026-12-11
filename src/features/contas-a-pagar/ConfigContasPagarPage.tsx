@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Landmark, Loader2, Plus, Tags } from "lucide-react";
 import { formatCurrency } from "@/lib/formatters/currency";
 import { formatDataCivil } from "@/lib/formatters/date";
+import { AutomacaoNfeCard } from "./components/AutomacaoNfeCard";
 import {
   TIPOS_CATEGORIA,
   USOS_CONTA,
@@ -425,6 +426,7 @@ export function ConfigContasPagarPage() {
           {contaEditando === null && categoriaEditando === null && aviso && (
             <p className="text-sm font-medium text-emerald-700">{aviso}</p>
           )}
+          <AutomacaoNfeCard />
         </>
       )}
     </div>

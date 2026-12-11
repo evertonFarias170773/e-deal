@@ -50,7 +50,8 @@ async function chaveJaLancada(chave: string, empresaId: number): Promise<string 
     .limit(1)
     .maybeSingle();
   if (error) return mensagemErroTitulo(error);
-  return data ? `Esta NF-e (chave ${chave}) já está lançada nesta empresa, no título nº ${data.id}.` : null;
+  // Etapa 2: mesma frase para a importação por XML, por chave e pela nota recebida; a tela põe o link.
+  return data ? `Esta nota já está lançada no título ${data.id}.` : null;
 }
 
 export type LeituraChave = {

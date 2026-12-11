@@ -14,6 +14,8 @@ import { AprovacaoTituloCard } from "./components/AprovacaoTituloCard";
 import { PagamentosTituloCard } from "./components/PagamentosTituloCard";
 import { avisoAlteracaoAprovado, tituloAceitaAlteracao, tituloCancelavel } from "./lib/aprovacao";
 import { importarXmlNfe, lerChaveDanfe } from "./services/importar-xml.service";
+import { procurarChaveNaFocus, xmlDaNotaRecebida } from "./services/nfe-recebidas.service";
+import { lerChaveNfe } from "./lib/nfe-xml";
 import { enviarAnexo } from "./services/anexos.service";
 import {
   FORMAS_PAGAMENTO_TITULO,
@@ -68,6 +70,22 @@ function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
       <h2 className="mb-4 text-lg font-semibold text-slate-950">{titulo}</h2>
       {children}
     </section>
+  );
+}
+
+/** Erro de nota já lançada ("... já está lançada no título N.") com o link para o título. */
+function ErroComLink({ erro }: { erro: string }) {
+  const m = /lançad[ao] no título (?:nº )?(\d+)/.exec(erro);
+  return (
+    <p className="text-sm font-medium text-red-600">
+      {erro}
+      {m ? (
+        <>
+          {" "}
+          <Link href={`/contas-a-pagar/${m[1]}`} className="font-semibold underline">Abrir o título {m[1]}</Link>
+        </>
+      ) : null}
+    </p>
   );
 }
 
@@ -175,6 +193,23 @@ export function TituloFormPage({ id }: { id: number | null }) {
     };
   }, [id, recarga]);
 
+  // Etapa 2: /contas-a-pagar/novo?nfe=<id> abre a nota recebida pela Focus direto na conferência da importação.
+  const notaAberta = useRef(false);
+  useEffect(() => {
+    if (id !== null || !carregado || empresas.length === 0 || notaAberta.current) return;
+    const nfe = Number(new URLSearchParams(window.location.search).get("nfe"));
+    if (!Number.isInteger(nfe) || nfe <= 0) return;
+    notaAberta.current = true;
+    xmlDaNotaRecebida(nfe).then((r) => {
+      if (!r.ok) {
+        setErro(r.erro);
+        return;
+      }
+      importarXml(new File([r.dado.xml], `NFe${r.dado.chave}.xml`, { type: "application/xml" }), r.dado.empresaId, "Nota recebida pela Focus");
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, carregado, empresas]);
+
   const editavel = podeLancar && (id === null || tituloAceitaAlteracao(situacao));
   const aprovado = id !== null && situacao === "APROVADO";
   const cancelavel = podeLancar && id !== null && tituloCancelavel(situacao);
@@ -212,9 +247,9 @@ export function TituloFormPage({ id }: { id: number | null }) {
     }));
   }
 
-  async function importarXml(arquivo: File | null) {
+  async function importarXml(arquivo: File | null, empresaId?: number, origemTexto = "XML lido") {
     if (!arquivo) return;
-    const empresa = empresas.find((e) => String(e.id) === form.empresa_id);
+    const empresa = empresas.find((e) => (empresaId ? e.id === empresaId : String(e.id) === form.empresa_id));
     if (!empresa) return setErro("Escolha a empresa do título antes de importar o XML.");
     setImportando(true);
     setErro("");
@@ -234,6 +269,7 @@ export function TituloFormPage({ id }: { id: number | null }) {
     const n = r.dado.nfe;
     setForm((atual) => ({
       ...atual,
+      empresa_id: String(empresa.id),
       fornecedor_id: r.dado.fornecedorId,
       tipo_documento: "NFE",
       numero_documento: n.numero,
@@ -256,7 +292,7 @@ export function TituloFormPage({ id }: { id: number | null }) {
           ? `Fornecedor já cadastrado (código ${r.dado.fornecedorCodigo}); os dados de pagamento dele foram criados em branco.`
           : `Fornecedor já cadastrado (código ${r.dado.fornecedorCodigo}).`;
     setAvisoImportacao(
-      [`XML lido: NF-e ${n.numero}, chave ${n.chave}.`, quem, r.dado.aviso, "Confira os dados e clique em Salvar rascunho: o XML fica anexado ao título."]
+      [`${origemTexto}: NF-e ${n.numero}, chave ${n.chave}.`, quem, r.dado.aviso, "Confira os dados e clique em Salvar rascunho: o XML fica anexado ao título."]
         .filter(Boolean)
         .join(" ")
     );
@@ -271,6 +307,16 @@ export function TituloFormPage({ id }: { id: number | null }) {
     setErro("");
     setAviso("");
     setAvisoImportacao("");
+    // Etapa 2: a chave é procurada entre as notas recebidas pela Focus (só consulta, sem ciência).
+    const decifrada = lerChaveNfe(campoChave);
+    const naFocus = decifrada.ok ? await procurarChaveNaFocus(empresa.id, decifrada.chave.chave) : null;
+    if (naFocus?.ok && naFocus.dado.encontrada && naFocus.dado.xml) {
+      setLendoChave(false);
+      setCampoChave(decifrada.ok ? decifrada.chave.chave : campoChave);
+      await importarXml(new File([naFocus.dado.xml], `NFe${decifrada.ok ? decifrada.chave.chave : ""}.xml`, { type: "application/xml" }), empresa.id, "Nota encontrada na Focus com o XML completo");
+      return;
+    }
+    const resumoFocus = naFocus?.ok && naFocus.dado.encontrada ? naFocus.dado.resumo : null;
     const r = await lerChaveDanfe(campoChave, { id: empresa.id });
     if (!r.ok) {
       setLendoChave(false);
@@ -288,6 +334,8 @@ export function TituloFormPage({ id }: { id: number | null }) {
       serie: c.serie,
       chave_acesso: c.chave,
       competencia: atual.competencia || c.anoMes,
+      data_emissao: atual.data_emissao || (resumoFocus?.data_emissao ? resumoFocus.data_emissao.slice(0, 10) : ""),
+      valor_total: atual.valor_total || (resumoFocus?.valor_total ? centavosParaTexto(Math.round(Number(resumoFocus.valor_total) * 100)) : ""),
       forma_pagamento: atual.forma_pagamento || f?.forma_pagamento_padrao || "",
       descricao: atual.descricao || `NF-e ${c.numero}${c.serie ? `/${c.serie}` : ""} de ${r.dado.fornecedorNome}`
     }));
@@ -297,7 +345,9 @@ export function TituloFormPage({ id }: { id: number | null }) {
     setAvisoImportacao(
       `Chave lida: NF-e ${c.numero}, série ${c.serie}, emitida em ${c.anoMes.slice(5, 7)}/${c.anoMes.slice(0, 4)} por ${r.dado.fornecedorNome} (código ${r.dado.fornecedorCodigo}).` +
         (r.dado.fornecedorAcao === "DADOS_DE_PAGAMENTO_CRIADOS" ? " Os dados de pagamento desse fornecedor foram criados em branco." : "") +
-        " Preencha a emissão, o valor total e as parcelas olhando a DANFE."
+        (resumoFocus
+          ? ` A nota está na Focus (R$ ${Number(resumoFocus.valor_total ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}), ainda sem o XML completo: emissão e valor vieram de lá; preencha as parcelas olhando a DANFE, ou aceite a nota no quadro Notas recebidas da lista para importar quando o XML chegar.`
+          : " Preencha a emissão, o valor total e as parcelas olhando a DANFE.")
     );
   }
 
@@ -696,7 +746,7 @@ export function TituloFormPage({ id }: { id: number | null }) {
         </section>
       )}
 
-      {erro && <p className="text-sm font-medium text-red-600">{erro}</p>}
+      {erro && <ErroComLink erro={erro} />}
       {aviso && <p className="text-sm font-medium text-emerald-700">{aviso}</p>}
 
       {(editavel || cancelavel) && !semelhantes && (
