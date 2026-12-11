@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { FileInput, Loader2 } from "lucide-react";
 import { formatCurrency } from "@/lib/formatters/currency";
 import { formatDateTime, hojeEmSaoPaulo } from "@/lib/formatters/date";
-import { decisaoVisivel, rotuloDecisao, type LinhaSimulacao } from "../lib/nfe-recebidas";
+import { decisaoVisivel, empresaNaAutomacao, rotuloDecisao, type LinhaSimulacao } from "../lib/nfe-recebidas";
 import { lerEmpresas, type EmpresaOpcao } from "../services/titulos.service";
 import {
   definirAutomacao,
@@ -38,7 +38,8 @@ export function AutomacaoNfeCard() {
     let ativo = true;
     Promise.all([lerEmpresas(), lerAutomacao(), lerStatusServidor()]).then(([e, a, s]) => {
       if (!ativo) return;
-      setEmpresas(e);
+      // Só Ideal Gráfica, Ideal Birô e E3 Brindes: a DSEG (Lisiton) não entra na automação.
+      setEmpresas(e.filter((x) => empresaNaAutomacao(x.cnpj)));
       if (a.ok) setAuto(a.dado);
       else setErro(a.erro);
       if (s.ok) setStatus(s.dado);

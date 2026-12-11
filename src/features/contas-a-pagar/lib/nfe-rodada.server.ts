@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { ANEXO_CP_BUCKET } from "./anexos";
 import { lerNfeXml } from "./nfe-xml";
-import { analisarNotaParaTitulo, montarTituloAutomatico, type LinhaSimulacao } from "./nfe-recebidas";
+import { analisarNotaParaTitulo, empresaNaAutomacao, montarTituloAutomatico, type LinhaSimulacao } from "./nfe-recebidas";
 import {
   baixarXmlRecebida,
   listarRecebidas,
@@ -210,7 +210,8 @@ export async function executarRodada(servico: SupabaseClient): Promise<ResumoEmp
   if (ids.length === 0) return [];
   const { data: empresas } = await servico.from("empresas").select("id,nome_fantasia,empresa,cnpj").in("id", ids);
   const saida: ResumoEmpresa[] = [];
-  for (const e of empresas ?? []) {
+  // Só as empresas do grupo (empresaNaAutomacao): a DSEG fica fora mesmo que alguém a ligue.
+  for (const e of (empresas ?? []).filter((x) => empresaNaAutomacao(String(x.cnpj ?? "")))) {
     const empresa = { id: Number(e.id), nome: String(e.nome_fantasia || e.empresa || `Empresa ${e.id}`), cnpj: String(e.cnpj ?? "").replace(/\D/g, "") };
     try {
       saida.push(await rodadaDaEmpresa(servico, empresa));
@@ -229,6 +230,7 @@ export async function simularRodada(
   empresa: { id: number; cnpj: string },
   ligadoEm: string
 ): Promise<{ ok: true; linhas: LinhaSimulacao[]; listadas: number } | { ok: false; erro: string }> {
+  if (!empresaNaAutomacao(empresa.cnpj)) return { ok: false, erro: "Esta empresa não faz parte da automação das notas recebidas." };
   const token = tokenDaEmpresa(empresa.cnpj);
   if (!token) return { ok: false, erro: "Token da Focus desta empresa não configurado no servidor." };
   const lista = await listarRecebidas(token, empresa.cnpj, 0, 30);

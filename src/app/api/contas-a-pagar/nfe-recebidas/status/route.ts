@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { abrirSessao, recusa, temPermissao } from "@/features/contas-a-pagar/lib/rota-cp.server";
-import { TOKEN_FOCUS_POR_CNPJ } from "@/features/contas-a-pagar/lib/nfe-recebidas";
+import { TOKEN_FOCUS_POR_CNPJ, empresaNaAutomacao } from "@/features/contas-a-pagar/lib/nfe-recebidas";
 import { tokenDaEmpresa } from "@/features/contas-a-pagar/lib/focus-recebidas.server";
 
 /**
@@ -19,7 +19,8 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     success: true,
     rodadaConfigurada: Boolean(String(process.env.CP_NFE_RODADA_SEGREDO ?? "").trim()) && Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
-    empresas: (empresas ?? []).map((e) => {
+    // Só as empresas da automação (Ideal Gráfica, Ideal Birô, E3); a DSEG não aparece.
+    empresas: (empresas ?? []).filter((e) => empresaNaAutomacao(String(e.cnpj ?? ""))).map((e) => {
       const cnpj = String(e.cnpj ?? "").replace(/\D/g, "");
       return { id: Number(e.id), token: Boolean(tokenDaEmpresa(cnpj)), variaveis: TOKEN_FOCUS_POR_CNPJ[cnpj] ?? [] };
     })

@@ -1,12 +1,12 @@
 # Contas a Pagar: notas de fornecedor recebidas pela Focus (automação e quadro Notas recebidas)
 
-> **Última revisão:** 11/12/2026 (filtro **Anteriores à automação** fora da contagem do quadro; rodada de hora em hora pelo n8n, no minuto 7; criação: automação de hora em hora por empresa, ciência da operação, título automático aguardando aprovação, quadro **Notas recebidas** com **Aceitar** e **Ignorar**, **Ler chave** procurando a nota na Focus, **Simular**)
+> **Última revisão:** 11/12/2026 (automação só para Ideal Gráfica, Ideal Birô e E3 Brindes; filtro **Anteriores à automação** fora da contagem do quadro; rodada de hora em hora pelo n8n, no minuto 7; criação: automação de hora em hora por empresa, ciência da operação, título automático aguardando aprovação, quadro **Notas recebidas** com **Aceitar** e **Ignorar**, **Ler chave** procurando a nota na Focus, **Simular**)
 > **Caminho no menu:** Financeiro → Contas a Pagar (quadro **Notas recebidas**) e Configurações → Contas a Pagar (liga e desliga)
 > **Endereço:** `/contas-a-pagar`, `/contas-a-pagar/novo?nfe=<número da nota recebida>` e `/configuracoes/contas-a-pagar`
 
 ## Para que serve
 
-Toda NF-e emitida contra o CNPJ de uma empresa do grupo aparece na Focus. Com a automação ligada para a empresa, o Vibe olha essas notas de hora em hora e lança sozinho as notas de compra de fornecedor conhecido:
+Toda NF-e emitida contra o CNPJ de uma empresa do grupo aparece na Focus. A automação vale só para **Ideal Gráfica**, **Ideal Birô** e **E3 Brindes**; outras empresas cadastradas no Vibe não aparecem no quadro de Configurações nem entram na rodada. Com a automação ligada para a empresa, o Vibe olha essas notas de hora em hora e lança sozinho as notas de compra de fornecedor conhecido:
 
 1. registra a **ciência da operação** na Sefaz (é o que libera o XML completo da nota; ciência não confirma a compra);
 2. quando o XML completo chega (em geral cerca de 1 hora depois), cria o título pela mesma regra da importação do XML, em **Aguardando aprovação**, com o XML anexado e a origem marcada como automática.
@@ -27,7 +27,7 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 
 | Nome na tela | Onde fica | O que faz |
 |---|---|---|
-| **Notas recebidas pela Focus (automação)** | Configurações → Contas a Pagar | Quadro com uma linha por empresa: token da Focus no servidor, situação (ligada desde quando) e última rodada. |
+| **Notas recebidas pela Focus (automação)** | Configurações → Contas a Pagar | Quadro com uma linha por empresa da automação (Ideal Gráfica, Ideal Birô e E3 Brindes): token da Focus no servidor, situação (ligada desde quando) e última rodada. |
 | **Ligar** / **Desligar** e **Confirmar** | Linha da empresa | Liga ou desliga a automação da empresa. Ao ligar, a data e a hora ficam gravadas: nota emitida antes disso vai para o quadro. |
 | **Simular**, **Como se tivesse sido ligada em**, **Simular**, **Fechar** | Linha da empresa | Mostra o que a rodada faria com cada nota da empresa, sem registrar ciência e sem criar título. |
 | **Notas recebidas (N)** | Lista do Contas a Pagar, abaixo dos cards (só aparece quando há nota) | Abre ou fecha o quadro das notas que precisam de decisão. O número não conta as anteriores à automação. |

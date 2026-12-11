@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { abrirSessao, recusa, temPermissao } from "@/features/contas-a-pagar/lib/rota-cp.server";
 import { chaveNfeValida } from "@/features/contas-a-pagar/lib/nfe-xml";
+import { empresaNaAutomacao } from "@/features/contas-a-pagar/lib/nfe-recebidas";
 import { baixarXmlRecebida, consultarRecebida, tokenDaEmpresa } from "@/features/contas-a-pagar/lib/focus-recebidas.server";
 
 /**
@@ -22,6 +23,8 @@ export async function GET(request: NextRequest) {
   if (!chaveNfeValida(chave)) return recusa("Chave de acesso inválida.", 400, "CHAVE");
   const { data: empresa } = await sessao.supabase.from("empresas").select("id,cnpj").eq("id", empresaId).maybeSingle();
   if (!empresa) return recusa("Empresa não encontrada.", 404, "EMPRESA");
+  // Empresa fora da automação (DSEG): não consulta a Focus.
+  if (!empresaNaAutomacao(String(empresa.cnpj ?? ""))) return NextResponse.json({ success: true, encontrada: false, motivo: "FORA_DA_AUTOMACAO" });
   const token = tokenDaEmpresa(String(empresa.cnpj ?? ""));
   if (!token) return NextResponse.json({ success: true, encontrada: false, motivo: "SEM_TOKEN" });
 

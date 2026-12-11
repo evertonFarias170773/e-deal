@@ -116,7 +116,10 @@ export function xmlCompleto(xml: string): boolean {
 }
 
 /**
- * Variáveis de ambiente com o token de PRODUÇÃO da Focus de cada empresa, pelo CNPJ. A primeira que
+ * Empresas da automação: só as do grupo Ideal (Ideal Gráfica, Ideal Birô, E3 Brindes), pelo CNPJ.
+ * A DSEG IMPRESSOS (41944974000100) é da Lisiton e fica fora: o cadastro dela na Focus é de outra
+ * integração, fora do Vibe, e nenhum token dela é usado aqui (decisão do Everton, 11/12/2026).
+ * Também são as variáveis de ambiente com o token de PRODUÇÃO da Focus de cada empresa. A primeira que
  * existir vale. Só nomes: o valor nunca sai do servidor.
  */
 export const TOKEN_FOCUS_POR_CNPJ: Record<string, string[]> = {
@@ -124,6 +127,11 @@ export const TOKEN_FOCUS_POR_CNPJ: Record<string, string[]> = {
   "33413131000150": ["FOCUS_TOKEN_PRODUCAO_BIRO"],
   "28699310000165": ["FOCUS_TOKEN_PRODUCAO_E3"]
 };
+
+/** A empresa (pelo CNPJ) entra na automação das notas recebidas? Só Ideal Gráfica, Ideal Birô e E3. */
+export function empresaNaAutomacao(cnpj: string | null | undefined): boolean {
+  return Object.prototype.hasOwnProperty.call(TOKEN_FOCUS_POR_CNPJ, String(cnpj ?? "").replace(/\D/g, ""));
+}
 
 /** Linha da simulação da rodada (rota simular e tela de Configurações). */
 export type LinhaSimulacao = {

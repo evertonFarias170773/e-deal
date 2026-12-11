@@ -19,9 +19,11 @@ import {
   analisarNotaParaTitulo,
   cfopEhCompra,
   decisaoVisivel,
+  empresaNaAutomacao,
   descricaoCfop,
   MOTIVO_ANTERIOR_AUTOMACAO,
   montarTituloAutomatico,
+  TOKEN_FOCUS_POR_CNPJ,
   xmlCompleto
 } from "../../src/features/contas-a-pagar/lib/nfe-recebidas.ts";
 
@@ -117,6 +119,16 @@ const servicoTela = ler("src/features/contas-a-pagar/services/nfe-recebidas.serv
 checar("quadro principal exclui as anteriores e elas têm consulta própria", servicoTela.includes('.not("motivo", "like", padrao)') && servicoTela.includes('.like("motivo", padrao)'), true);
 const quadroTela = ler("src/features/contas-a-pagar/components/NotasRecebidasQuadro.tsx");
 checar("contagem do quadro sem as anteriores e botão do filtro", quadroTela.includes("Notas recebidas ({qtdPrincipal})") && quadroTela.includes("Anteriores à automação ({qtdAnteriores})"), true);
+
+// DSEG IMPRESSOS (Lisiton) fora da automação: só Ideal Gráfica, Ideal Birô e E3 Brindes (11/12/2026).
+checar("empresas da automação", ["14152597000102", "33413131000150", "28699310000165", "41944974000100", "41.944.974/0001-00"].map(empresaNaAutomacao), [true, true, true, false, false]);
+checar("nenhum token da DSEG", /DSEG|41944974000100/i.test(JSON.stringify(TOKEN_FOCUS_POR_CNPJ)), false);
+checar("rodada filtra pelas empresas da automação", rodadaLib.includes("filter((x) => empresaNaAutomacao("), true);
+checar("simulação recusa empresa fora", rodadaLib.includes("if (!empresaNaAutomacao(empresa.cnpj))"), true);
+checar("Configurações e status mostram só as da automação",
+  ler("src/features/contas-a-pagar/components/AutomacaoNfeCard.tsx").includes("e.filter((x) => empresaNaAutomacao(x.cnpj))") &&
+  ler("src/app/api/contas-a-pagar/nfe-recebidas/status/route.ts").includes("filter((e) => empresaNaAutomacao("), true);
+checar("Ler chave não consulta a Focus para empresa fora", ler("src/app/api/contas-a-pagar/nfe-recebidas/chave/route.ts").includes("FORA_DA_AUTOMACAO"), true);
 
 const form = ler("src/features/contas-a-pagar/TituloFormPage.tsx");
 checar("Ler chave procura na Focus", form.includes("procurarChaveNaFocus("), true);

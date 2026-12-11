@@ -76,7 +76,7 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 
 1. Clique em **Novo título** e escolha a **Empresa** que recebeu a nota.
 2. Clique no campo **Ou leia a chave de acesso da DANFE** e passe o leitor de código de barras no código da DANFE (ou digite os 44 números da chave e clique em **Ler chave**).
-3. O sistema procura a nota na Focus. Se a Focus já tem o XML completo, o título vem inteiro, como na importação do XML (pule para o passo 5).
+3. Nas empresas da automação (Ideal Gráfica, Ideal Birô e E3 Brindes), o sistema procura a nota na Focus. Se a Focus já tem o XML completo, o título vem inteiro, como na importação do XML (pule para o passo 5).
 4. Senão, o sistema confere o dígito da chave, acha o fornecedor pelo CNPJ e preenche chave, série, número, fornecedor e competência (e emissão e valor, se a nota está na Focus). Preencha olhando a DANFE o que faltar: **Emissão**, **Valor total** e as parcelas (vencimento e valor de cada duplicata).
 5. Clique em **Salvar rascunho** ou **Enviar para aprovação**.
 6. Se o fornecedor ainda não tem cadastro, a chave não basta (ela não traz razão social nem endereço): use **Escolher XML**.

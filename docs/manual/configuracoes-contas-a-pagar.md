@@ -1,6 +1,6 @@
 # Contas a Pagar: contas bancárias e categorias (plano de contas)
 
-> **Última revisão:** 11/12/2026 (quadro **Notas recebidas pela Focus (automação)**: **Ligar**, **Desligar** e **Simular** por empresa; na simulação, nota emitida antes da ligação aparece como **Filtro Anteriores à automação**)
+> **Última revisão:** 11/12/2026 (quadro **Notas recebidas pela Focus (automação)**, só Ideal Gráfica, Ideal Birô e E3 Brindes: **Ligar**, **Desligar** e **Simular** por empresa; na simulação, nota emitida antes da ligação aparece como **Filtro Anteriores à automação**)
 > **Caminho no menu:** Configurações → Contas a Pagar
 > **Endereço:** `/configuracoes/contas-a-pagar`
 
@@ -32,7 +32,7 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 | **Tipo** (**Despesa operacional**, **Impostos e encargos**, **Pessoal**, **Investimento e imobilizado**, **Financeira**, **Outra**) | Formulário da categoria | Classificação da categoria. |
 | **Categoria ativa** | Formulário da categoria | Desmarcado, a categoria fica **Inativa** (aparece apagada na lista). |
 | **Salvar categoria** / **Cancelar** | Formulário da categoria | Grava ou fecha sem gravar. |
-| **Ligar** / **Desligar**, **Simular** | Quadro **Notas recebidas pela Focus (automação)** | Liga ou desliga, por empresa, a automação que lança as notas de fornecedor recebidas pela Focus, e simula o que ela faria (nota emitida antes da ligação aparece como **Filtro Anteriores à automação**). Veja a ficha [notas recebidas](contas-a-pagar-notas-recebidas.md). |
+| **Ligar** / **Desligar**, **Simular** | Quadro **Notas recebidas pela Focus (automação)** | Liga ou desliga, por empresa (só Ideal Gráfica, Ideal Birô e E3 Brindes), a automação que lança as notas de fornecedor recebidas pela Focus, e simula o que ela faria (nota emitida antes da ligação aparece como **Filtro Anteriores à automação**). Veja a ficha [notas recebidas](contas-a-pagar-notas-recebidas.md). |
 
 ## Passo a passo
 
