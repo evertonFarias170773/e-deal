@@ -8,7 +8,7 @@
 
 O menu lateral, à esquerda, leva a todas as telas do Vibe. O menu do usuário, no canto superior direito, tem **Diagnóstico de Acesso**, **Testar menu novo** e **Sair**.
 
-**Testar menu novo** liga, só para você, um menu lateral em teste: o mesmo menu, com os mesmos itens na mesma ordem, mas com uma cor para cada grupo, título em cada grupo e letras maiores. Desligado, o menu fica como sempre foi.
+**Testar menu novo** liga, só para você, o menu lateral colorido por setor: o mesmo menu, com os mesmos itens na mesma ordem, mas com uma cor para cada grupo, título em cada grupo e letras maiores. Desligado, o menu fica como sempre foi. As duas opções ficam disponíveis de forma permanente: cada um usa o menu que preferir.
 
 ## Quem acessa
 
@@ -41,12 +41,13 @@ O menu lateral, à esquerda, leva a todas as telas do Vibe. O menu do usuário, 
 
 ### Como ler o menu novo
 
-- Os itens ficam em quatro grupos, cada um com seu título e sua cor: **Vendas e entrega** (azul: Conferência, Pedidos, Clientes, Expedição), **Produção e financeiro** (verde: Produção, Financeiro), **Equipe** (roxo: Tarefas, Maestro) e **Gestão** (laranja: Dashboard, Meu desempenho, Produtos, Relatórios, Configurações).
+- Os itens ficam em quatro grupos, cada um com seu título (em caixa alta, na cor do grupo): **Vendas e entrega** (azul: Conferência, Pedidos, Clientes, Expedição), **Produção e financeiro** (verde: Produção, Financeiro), **Equipe** (roxo: Tarefas, Maestro) e **Gestão** (laranja: Dashboard, Meu desempenho, Produtos, Relatórios, Configurações).
 - Cada item tem o ícone e uma faixa fina à esquerda na cor do grupo.
-- Ao passar o mouse, o item ganha fundo claro na cor do grupo, fica em negrito e um pouco maior.
+- Os nomes dos itens aparecem em caixa alta, em letra maior que a do menu de sempre.
+- Ao passar o mouse, o item ganha fundo na cor do grupo, o texto e o ícone ficam na cor forte do grupo, a faixa da esquerda engrossa, aparece uma sombra leve e o item cresce um pouco, sem empurrar os outros.
 - A tela que está aberta fica com fundo cheio na cor do grupo e texto branco.
 - Os submenus (Financeiro, Produtos, Relatórios, Configurações) abrem recuados, na mesma cor do grupo.
-- Recolhido, o menu mostra os ícones na cor do grupo, com um traço colorido entre os grupos; passar o mouse num ícone com submenu abre a lista ao lado.
+- Recolhido, o menu mostra os ícones na cor do grupo, com um traço colorido entre os grupos; o ícone sob o mouse ganha fundo na cor e cresce um pouco; passar o mouse num ícone com submenu abre a lista ao lado.
 
 ## Regras e bloqueios
 

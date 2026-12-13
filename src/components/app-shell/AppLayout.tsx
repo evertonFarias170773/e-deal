@@ -24,7 +24,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
       <TarefasProvider>
       <div className="min-h-screen lg:flex" style={{ background: "var(--background)" }}>
         {USE_NEW_SIDEBAR && menuNovo.ligado ? (
-          // Em teste (13/12/2026): so para quem ligou "Testar menu novo".
+          // Menu por setor (13/12/2026): opcao permanente de quem ligou "Testar menu novo".
           <SidebarNavSetores
             isCollapsed={isSidebarCollapsed}
             onToggleCollapse={() => setIsSidebarCollapsed((current) => !current)}

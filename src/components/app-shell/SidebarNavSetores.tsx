@@ -1,23 +1,23 @@
 "use client";
 
 /**
- * MENU LATERAL NOVO, POR SETOR (13/12/2026) — em teste, atras da chave por
- * usuario "Testar menu novo" (menu do usuario, canto superior direito).
+ * MENU LATERAL NOVO, POR SETOR (13/12/2026) — OPCAO PERMANENTE, por usuario,
+ * pela chave "Testar menu novo" (menu do usuario, canto superior direito).
+ * Cada um usa o menu que preferir; os dois menus convivem (decisao de 13/12).
  *
- * Pedido da Edina: o menu antigo e apagado (tudo cinza, maiusculas pequenas,
- * grupos separados so por uma linha). Este e o MESMO menu — mesma ordem, mesmos
- * nomes, mesmas regras de visibilidade e o mesmo acordeao do `SidebarNav` — com:
+ * Pedido da Edina: o menu antigo e apagado (tudo cinza, grupos separados so
+ * por uma linha). Este e o MESMO menu — mesma ordem, mesmos nomes, mesmas
+ * regras de visibilidade e o mesmo acordeao do `SidebarNav` — com:
  *   - uma cor por grupo (os grupos que os `separatorAfter` ja marcavam), titulo
  *     visivel em cada grupo, icone na cor e faixa fina na cor a esquerda;
- *   - passar o mouse: fundo claro na cor, item um pouco maior e em negrito
- *     (o aumento e um `transform`, entao nao empurra os vizinhos);
- *   - tela aberta: fundo cheio na cor e texto branco;
- *   - texto maior e mais escuro, sem maiusculas forcadas.
+ *   - itens em caixa alta (~15 px, com espaco entre letras);
+ *   - passar o mouse: fundo na cor, texto e icone na cor forte, faixa mais
+ *     grossa, sombra leve e item um pouco maior (`transform`, nao empurra);
+ *   - tela aberta: fundo cheio na cor e texto branco.
+ * O visual mora no bloco `.menu-novo` do globals.css.
  *
- * As regras de visibilidade abaixo sao copia literal das do `SidebarNav`. Se o
- * Everton aprovar, o antigo sai e fica so este; se nao, apaga-se este arquivo,
- * `menuNovoPreferencia.ts`, a chave do `UserMenu` e o bloco `.menu-novo` do
- * globals.css.
+ * As regras de visibilidade abaixo sao copia literal das do `SidebarNav`:
+ * mudou la, muda aqui.
  */
 
 import React, { Fragment, useState } from "react";
@@ -299,7 +299,7 @@ export function SidebarNavSetores({ isCollapsed, onToggleCollapse }: SidebarNavS
 
   const renderFlyout = (section: NavigationSection) => (
     <div
-      className="absolute left-full top-0 z-40 ml-2 w-60 rounded-xl border p-2 shadow-xl"
+      className="absolute left-full top-0 z-40 ml-2 w-80 rounded-xl border p-2 shadow-xl"
       style={{ background: "var(--sidebar-bg)", borderColor: "var(--sidebar-border)" }}
     >
       <p className="menu-novo-grupo px-2 pb-1.5 pt-1">{section.label}</p>
@@ -379,7 +379,7 @@ export function SidebarNavSetores({ isCollapsed, onToggleCollapse }: SidebarNavS
       </div>
 
       {!isCollapsed ? (
-        <nav className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overflow-x-hidden pr-1">
+        <nav className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overflow-x-hidden px-1.5 py-1">
           {grupos.map(({ setor, secoes }) => (
             <div key={setor.id} className="menu-setor flex flex-col gap-0.5" data-setor={setor.id}>
               <p className="menu-novo-grupo">{setor.titulo}</p>
@@ -388,7 +388,7 @@ export function SidebarNavSetores({ isCollapsed, onToggleCollapse }: SidebarNavS
           ))}
         </nav>
       ) : (
-        <nav className="flex min-h-0 flex-1 flex-col items-center gap-1">
+        <nav className="flex min-h-0 flex-1 flex-col items-center gap-1 pt-1">
           {grupos.map(({ setor, secoes }, indice) => (
             <div key={setor.id} className="menu-setor flex flex-col items-center gap-1" data-setor={setor.id}>
               {indice > 0 ? <div className="menu-novo-rail-divisor" title={setor.titulo} /> : null}
