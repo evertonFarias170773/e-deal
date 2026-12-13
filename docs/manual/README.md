@@ -17,6 +17,10 @@ Cada ficha cobre uma tela ou um fluxo e segue sempre o mesmo formato ([_MODELO.m
 
 ## Fichas
 
+### Geral
+
+- [Menu lateral e menu do usuário](menu-lateral.md) (chave Testar menu novo, menu colorido por setor)
+
 ### Painéis
 
 - [Dashboard (painel executivo e período de análise)](dashboard.md)

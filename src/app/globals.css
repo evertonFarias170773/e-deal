@@ -680,3 +680,156 @@ textarea:focus {
 .fade-in {
   animation: fade-in 200ms ease-out;
 }
+
+/* ==========================================================================
+   MENU LATERAL NOVO, POR SETOR (13/12/2026) — so com a chave "Testar menu
+   novo" do menu do usuario (SidebarNavSetores.tsx). Nada aqui alcanca o menu
+   antigo: tudo vive sob .menu-novo.
+   ========================================================================== */
+.menu-novo {
+  --menu-novo-texto: #1e293b;
+  --menu-novo-texto-forte: #0f172a;
+}
+.dark .menu-novo {
+  --menu-novo-texto: #dbe6f1;
+  --menu-novo-texto-forte: #ffffff;
+}
+
+/* Cor de cada setor: --setor (titulo, icone), --setor-forte (faixa e fundo do
+   item aberto, sempre com texto branco), --setor-suave (fundo do mouse). */
+.menu-novo .menu-setor[data-setor="vendas"]   { --setor: #1d4ed8; --setor-forte: #2563eb; }
+.menu-novo .menu-setor[data-setor="producao"] { --setor: #047857; --setor-forte: #059669; }
+.menu-novo .menu-setor[data-setor="equipe"]   { --setor: #6d28d9; --setor-forte: #7c3aed; }
+.menu-novo .menu-setor[data-setor="gestao"]   { --setor: #c2410c; --setor-forte: #ea580c; }
+.dark .menu-novo .menu-setor[data-setor="vendas"]   { --setor: #7cb2ff; --setor-forte: #2563eb; }
+.dark .menu-novo .menu-setor[data-setor="producao"] { --setor: #4ade9b; --setor-forte: #059669; }
+.dark .menu-novo .menu-setor[data-setor="equipe"]   { --setor: #b89cff; --setor-forte: #7c3aed; }
+.dark .menu-novo .menu-setor[data-setor="gestao"]   { --setor: #fdab6b; --setor-forte: #ea580c; }
+.menu-novo .menu-setor { --setor-suave: color-mix(in srgb, var(--setor-forte) 11%, transparent); }
+.dark .menu-novo .menu-setor { --setor-suave: color-mix(in srgb, var(--setor-forte) 26%, transparent); }
+
+/* Titulo do grupo, com um fio na cor completando a linha. */
+.menu-novo .menu-novo-grupo {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.75rem 0.3rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--setor);
+}
+.menu-novo .menu-novo-grupo::after {
+  content: "";
+  flex: 1;
+  height: 2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--setor-forte) 22%, transparent);
+}
+
+/* Item: texto maior e escuro, icone na cor, faixa fina na cor a esquerda. */
+.menu-novo .menu-novo-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0.45rem 0.75rem 0.45rem 0.95rem;
+  border-radius: 0.75rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--menu-novo-texto);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.menu-novo .menu-novo-item::before {
+  content: "";
+  position: absolute;
+  left: 0.2rem;
+  top: 0.55rem;
+  bottom: 0.55rem;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--setor-forte);
+}
+.menu-novo .menu-novo-conteudo {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 0.75rem;
+  transform-origin: left center;
+  transition: transform 0.15s ease;
+}
+.menu-novo .menu-novo-icone { color: var(--setor); }
+
+/* Mouse: fundo claro na cor, negrito, um pouco maior (transform: nao empurra). */
+.menu-novo .menu-novo-item:not([data-ativo="true"]):not([data-desabilitado="true"]):hover {
+  background: var(--setor-suave);
+  color: var(--menu-novo-texto-forte);
+  font-weight: 700;
+}
+.menu-novo .menu-novo-item:not([data-desabilitado="true"]):hover .menu-novo-conteudo {
+  transform: scale(1.05);
+}
+
+/* Secao em acordeao aberta, ou que contem a tela aberta: texto na cor. */
+.menu-novo .menu-novo-item[data-aberto="true"],
+.menu-novo .menu-novo-item[data-contem-ativo="true"] {
+  font-weight: 600;
+  color: var(--menu-novo-texto-forte);
+}
+
+/* Tela aberta: fundo cheio na cor do setor, texto branco. */
+.menu-novo .menu-novo-item[data-ativo="true"] {
+  background: var(--setor-forte);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--setor-forte) 35%, transparent);
+}
+.menu-novo .menu-novo-item[data-ativo="true"] .menu-novo-icone { color: #ffffff; }
+.menu-novo .menu-novo-item[data-ativo="true"]::before { background: rgba(255, 255, 255, 0.75); }
+
+.menu-novo .menu-novo-item[data-desabilitado="true"] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+/* Submenus: mesma cor do setor, recuados, com o fio na cor. */
+.menu-novo .menu-novo-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin: 0.125rem 0 0.375rem 1.4rem;
+  padding-left: 0.4rem;
+  border-left: 2px solid color-mix(in srgb, var(--setor-forte) 30%, transparent);
+}
+.menu-novo .menu-novo-subitem {
+  min-height: 2.25rem;
+  padding-left: 0.75rem;
+  font-size: 0.875rem;
+}
+.menu-novo .menu-novo-subitem::before { display: none; }
+.menu-novo .menu-novo-sub .menu-novo-sub { margin-left: 0.75rem; }
+
+/* Menu recolhido: so os icones, na cor do setor. */
+.menu-novo .menu-novo-rail {
+  position: relative;
+  display: flex;
+  height: 2.75rem;
+  width: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.75rem;
+  transition: background-color 0.15s ease;
+}
+.menu-novo .menu-novo-rail .menu-novo-icone { transition: transform 0.15s ease; }
+.menu-novo .menu-novo-rail:not([data-ativo="true"]):hover { background: var(--setor-suave); }
+.menu-novo .menu-novo-rail:hover .menu-novo-icone { transform: scale(1.12); }
+.menu-novo .menu-novo-rail[data-ativo="true"] { background: var(--setor-forte); }
+.menu-novo .menu-novo-rail[data-ativo="true"] .menu-novo-icone { color: #ffffff; }
+.menu-novo .menu-novo-rail-divisor {
+  margin: 0.25rem 0;
+  height: 3px;
+  width: 1.75rem;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--setor-forte) 55%, transparent);
+}

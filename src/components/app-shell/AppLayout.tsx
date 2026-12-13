@@ -6,6 +6,8 @@ import { MobileSidebar } from "@/components/app-shell/MobileSidebar";
 import { MobileSidebarNav } from "@/components/app-shell/MobileSidebarNav";
 import { Sidebar } from "@/components/app-shell/Sidebar";
 import { SidebarNav } from "@/components/app-shell/SidebarNav";
+import { SidebarNavSetores } from "@/components/app-shell/SidebarNavSetores";
+import { useMenuNovo } from "@/components/app-shell/menuNovoPreferencia";
 import { Topbar } from "@/components/app-shell/Topbar";
 import { USE_NEW_SIDEBAR } from "@/constants/featureFlags";
 import { GlobalChatProvider } from "@/features/chat/context/GlobalChatContext";
@@ -15,12 +17,19 @@ import { TarefasProvider } from "@/features/tarefas/TarefasProvider";
 export function AppLayout({ children }: { children: ReactNode }) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const menuNovo = useMenuNovo();
 
   return (
     <GlobalChatProvider>
       <TarefasProvider>
       <div className="min-h-screen lg:flex" style={{ background: "var(--background)" }}>
-        {USE_NEW_SIDEBAR ? (
+        {USE_NEW_SIDEBAR && menuNovo.ligado ? (
+          // Em teste (13/12/2026): so para quem ligou "Testar menu novo".
+          <SidebarNavSetores
+            isCollapsed={isSidebarCollapsed}
+            onToggleCollapse={() => setIsSidebarCollapsed((current) => !current)}
+          />
+        ) : USE_NEW_SIDEBAR ? (
           <SidebarNav
             isCollapsed={isSidebarCollapsed}
             onToggleCollapse={() => setIsSidebarCollapsed((current) => !current)}
