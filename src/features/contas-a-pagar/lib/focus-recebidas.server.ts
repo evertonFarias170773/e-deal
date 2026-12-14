@@ -133,3 +133,14 @@ export async function registrarCiencia(token: string, chave: string): Promise<Ci
   }
   return { ok: false, erro: `Focus ${r.status}: ${String(j.mensagem_sefaz ?? j.mensagem ?? texto).slice(0, 300)}` };
 }
+
+export type Danfe = { ok: true; url: string } | { ok: false; erro: string; status: number };
+
+/** Link do DANFE (PDF): a Focus responde 302 com a URL temporária no Location (só GET). */
+export async function linkDanfeRecebida(token: string, chave: string): Promise<Danfe> {
+  const r = await chamar(`${BASE}/nfes_recebidas/${chave}.pdf`, { method: "GET", headers: cabecalho(token), redirect: "manual" });
+  const destino = r.headers.get("location");
+  if (r.status >= 300 && r.status < 400 && destino) return { ok: true, url: destino };
+  if (!r.ok) return { ok: false, erro: await mensagemDeErro(r), status: r.status };
+  return { ok: false, erro: "A Focus não devolveu o link do DANFE.", status: 502 };
+}

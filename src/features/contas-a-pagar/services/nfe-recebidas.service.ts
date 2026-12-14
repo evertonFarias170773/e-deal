@@ -166,3 +166,44 @@ export async function procurarChaveNaFocus(empresaId: number, chave: string): Pr
   if (!r.ok || j.success !== true) return { ok: false, erro: String(j.message ?? "Não foi possível consultar a Focus.") };
   return { ok: true, dado: j as unknown as ChaveNaFocus };
 }
+
+// ---------------------------------------------------------------------------------------------
+// Detalhe da linha do quadro (14/12/2026): só leitura; "Ver nota completa" registra a ciência só da nota.
+
+export type DetalheNota = {
+  focus: { manifestacao: string | null; completa: boolean } | { erro: string };
+  receita:
+    | { estado: "OK"; razaoSocial: string; fantasia: string; cidadeUf: string; atividadePrincipal: string; insEstadual: string }
+    | { estado: "SEM_CNPJ" | "NAO_ENCONTRADO" | "INDISPONIVEL" };
+  xml: null | {
+    ie: string;
+    numero: string;
+    serie: string;
+    valorNota: number;
+    itens: Array<{ descricao: string; quantidade: number; unidade: string; valorUnitario: number; valorTotal: number; cfop: string }>;
+    duplicatas: Array<{ numero: string; vencimento: string; valor: number }>;
+    compra: { ok: boolean; motivo: string };
+  };
+};
+
+export async function detalheNota(id: number): Promise<Resultado<DetalheNota>> {
+  const r = await fetchComSessao(`/api/contas-a-pagar/nfe-recebidas/${id}/detalhe`);
+  const j = await lerJson(r);
+  if (!r.ok || j.success !== true) return { ok: false, erro: String(j.message ?? "Não foi possível ler a nota.") };
+  return { ok: true, dado: j as unknown as DetalheNota };
+}
+
+/** "Ver nota completa": ciência só desta nota (no clique). Não aceita nem importa. */
+export async function verNotaCompleta(id: number): Promise<Resultado<{ cienciaFeita: boolean; completa: boolean }>> {
+  const r = await fetchComSessao(`/api/contas-a-pagar/nfe-recebidas/${id}/ciencia`, { method: "POST" });
+  const j = await lerJson(r);
+  if (!r.ok || j.success !== true) return { ok: false, erro: String(j.message ?? "Não foi possível registrar a ciência.") };
+  return { ok: true, dado: { cienciaFeita: j.cienciaFeita === true, completa: j.completa === true } };
+}
+
+export async function linkDanfe(id: number): Promise<Resultado<string>> {
+  const r = await fetchComSessao(`/api/contas-a-pagar/nfe-recebidas/${id}/danfe`);
+  const j = await lerJson(r);
+  if (!r.ok || j.success !== true) return { ok: false, erro: String(j.message ?? "Não foi possível abrir o DANFE.") };
+  return { ok: true, dado: String(j.url) };
+}

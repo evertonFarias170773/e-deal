@@ -61,17 +61,19 @@ checar("título automático: total, parcelas e forma", [t.dados.valor_total, t.p
 checar("título automático: competência e descrição", [t.dados.competencia, t.dados.descricao], ["2026-12", "NF-e 36090/1 de VS SUPRIMENTOS"]);
 
 const resumo = '<?xml version="1.0"?><resNFe versao="1.01"><chNFe>1</chNFe></resNFe>';
-const completo = '<nfeProc><NFe><infNFe Id="NFe1"><det nItem="1"><prod><CFOP>6102</CFOP></prod></det></infNFe></NFe></nfeProc>';
+const completo = '<nfeProc><NFe><infNFe Id="NFe1"><det nItem="1"><prod><cProd>F9470</cProd><xProd>SUPORTE GUIA DA MIDIA F9470</xProd><CFOP>6102</CFOP><uCom>UN</uCom><qCom>3.0000</qCom><vUnCom>184.6300000000</vUnCom><vProd>553.89</vProd></prod></det></infNFe></NFe></nfeProc>';
 checar("resNFe não é completo", xmlCompleto(resumo), false);
 checar("nfeProc é completo", xmlCompleto(completo), true);
 
 // Leitor da P5 lê os CFOPs (sem confundir det com detPag).
 const xmlTeste = `<nfeProc><NFe><infNFe Id="NFe${base.chave}" versao="4.00"><ide><mod>55</mod><serie>1</serie><nNF>36090</nNF><dhEmi>2026-12-10T15:57:29-03:00</dhEmi></ide>
 <emit><CNPJ>04187580000803</CNPJ><xNome>VS</xNome><enderEmit><UF>RJ</UF></enderEmit></emit><dest><CNPJ>14152597000102</CNPJ></dest>
-<det nItem="1"><prod><CFOP>6102</CFOP></prod></det><det nItem="2"><prod><CFOP>6910</CFOP></prod></det>
+<det nItem="1"><prod><cProd>F9470</cProd><xProd>SUPORTE GUIA DA MIDIA F9470</xProd><CFOP>6102</CFOP><uCom>UN</uCom><qCom>3.0000</qCom><vUnCom>184.6300000000</vUnCom><vProd>553.89</vProd></prod></det><det nItem="2"><prod><CFOP>6910</CFOP></prod></det>
 <total><ICMSTot><vNF>553.89</vNF></ICMSTot></total><pag><detPag><tPag>15</tPag></detPag></pag></infNFe></NFe></nfeProc>`;
 const lido = lerNfeXml(xmlTeste);
 checar("lerNfeXml devolve os CFOPs dos itens", lido.ok ? lido.nfe.cfops : null, ["6102", "6910"]);
+checar("lerNfeXml devolve os produtos (descrição, quantidade, valor)", lido.ok ? [lido.nfe.itens.length, lido.nfe.itens[0].descricao, lido.nfe.itens[0].quantidade, lido.nfe.itens[0].unidade, lido.nfe.itens[0].valorUnitario, lido.nfe.itens[0].valorTotal] : null,
+  [2, "SUPORTE GUIA DA MIDIA F9470", 3, "UN", 184.63, 553.89]);
 
 const RAIZ = path.resolve(import.meta.dirname, "../..");
 const ler = (p: string) => readFileSync(path.join(RAIZ, p), "utf8").replace(/\r\n/g, "\n");
@@ -102,8 +104,19 @@ checar("ciência: só tipo ciencia", focus.includes('JSON.stringify({ tipo: "cie
 checar("um único POST na Focus (o da ciência)", (focus.match(/method: "POST"/g) ?? []).length, 1);
 const usos = ["src/features/contas-a-pagar/lib/nfe-rodada.server.ts", "src/app/api/contas-a-pagar/nfe-recebidas/[id]/aceitar/route.ts",
   "src/app/api/contas-a-pagar/nfe-recebidas/simular/route.ts", "src/app/api/contas-a-pagar/nfe-recebidas/chave/route.ts",
-  "src/app/api/contas-a-pagar/nfe-recebidas/[id]/xml/route.ts", "src/app/api/contas-a-pagar/nfe-recebidas/status/route.ts"].map((p) => ler(p).includes("registrarCiencia("));
-checar("ciência só na rodada e no aceite (não na simulação, chave, XML, status)", usos, [true, true, false, false, false, false]);
+  "src/app/api/contas-a-pagar/nfe-recebidas/[id]/xml/route.ts", "src/app/api/contas-a-pagar/nfe-recebidas/status/route.ts",
+  "src/app/api/contas-a-pagar/nfe-recebidas/[id]/ciencia/route.ts", "src/app/api/contas-a-pagar/nfe-recebidas/[id]/detalhe/route.ts",
+  "src/app/api/contas-a-pagar/nfe-recebidas/[id]/danfe/route.ts"].map((p) => ler(p).includes("registrarCiencia("));
+checar("ciência só na rodada, no aceite e no Ver nota completa (não na simulação, chave, XML, status, detalhe, DANFE)", usos, [true, true, false, false, false, false, true, false, false]);
+// 14/12: Ver nota completa = ciência de UMA nota do quadro, sem gravar no banco e sem importar.
+const rotaCiencia = ler("src/app/api/contas-a-pagar/nfe-recebidas/[id]/ciencia/route.ts");
+checar("Ver nota completa: só nota do quadro, não repete ciência, não grava nem importa",
+  rotaCiencia.includes('nota.estado !== "NO_QUADRO"') && rotaCiencia.includes("if (completa || atual.nota.manifestacao_destinatario)") && !/\.rpc\(|cp_nfe_titulo_automatico|importar/i.test(rotaCiencia.replace(/\/\*\*[\s\S]*?\*\//, "")), true);
+const rotaDetalhe = ler("src/app/api/contas-a-pagar/nfe-recebidas/[id]/detalhe/route.ts");
+checar("detalhe só lê (Focus GET e a consulta da Receita do cadastro)", rotaDetalhe.includes("consultarReceitaCnpj(") && !/\.rpc\(|method: "POST"/.test(rotaDetalhe), true);
+const quadroNovo = ler("src/features/contas-a-pagar/components/NotasRecebidasQuadro.tsx");
+checar("quadro: Ver nota completa, aguardando, Importar e DANFE; sem Aceitar",
+  ["Ver nota completa", "Ciência registrada, aguardando a nota completa (cerca de 1 hora)", ">Importar<", "Abrir o DANFE"].every((t) => quadroNovo.includes(t)) && !quadroNovo.includes("aceitarNota("), true);
 const rodadaLib = ler("src/features/contas-a-pagar/lib/nfe-rodada.server.ts");
 const simulacao = rodadaLib.slice(rodadaLib.indexOf("export async function simularRodada"));
 checar("simulação não registra ciência nem cria título", /registrarCiencia|cp_nfe_titulo_automatico|cp_nfe_rodada_registrar/.test(simulacao), false);

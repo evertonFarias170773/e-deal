@@ -43,7 +43,11 @@ export type NfeLida = {
   protocoloStatus: string;
   /** CFOP de cada item (det/prod/CFOP), na ordem do XML. Etapa 2: separa compra de devolução, remessa etc. */
   cfops: string[];
+  /** Produtos (det/prod), para a conferência no quadro Notas recebidas (14/12/2026). */
+  itens: ItemNfe[];
 };
+
+export type ItemNfe = { codigo: string; descricao: string; quantidade: number; unidade: string; valorUnitario: number; valorTotal: number; cfop: string };
 
 export type ResultadoLeitura = { ok: true; nfe: NfeLida } | { ok: false; erro: string };
 
@@ -211,7 +215,23 @@ export function lerNfeXml(xml: string): ResultadoLeitura {
       valorNota: numero(texto(icmsTot, "vNF")),
       duplicatas,
       protocoloStatus: texto(bloco(conteudo, "infProt"), "cStat"),
-      cfops: blocos(corpo, "det").map((d) => digitos(texto(bloco(d, "prod"), "CFOP")))
+      cfops: blocos(corpo, "det").map((d) => digitos(texto(bloco(d, "prod"), "CFOP"))),
+      itens: blocos(corpo, "det").map((d) => {
+        const p = bloco(d, "prod");
+        const n4 = (s: string) => {
+          const v = Number(s.replace(",", "."));
+          return Number.isFinite(v) ? v : 0;
+        };
+        return {
+          codigo: texto(p, "cProd"),
+          descricao: texto(p, "xProd"),
+          quantidade: n4(texto(p, "qCom")),
+          unidade: texto(p, "uCom"),
+          valorUnitario: n4(texto(p, "vUnCom")),
+          valorTotal: numero(texto(p, "vProd")),
+          cfop: digitos(texto(p, "CFOP"))
+        };
+      })
     }
   };
 }

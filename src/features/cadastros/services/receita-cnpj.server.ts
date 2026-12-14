@@ -65,6 +65,8 @@ export type ReceitaCnpj = {
   insEstadual: string;
   /** Codigo da SEFAZ: "1" contribuinte de ICMS, "9" nao contribuinte. */
   tipoContribuinte: string;
+  /** Atividade principal (CNAE): "codigo - descricao". 14/12/2026, para o quadro Notas recebidas do Contas a Pagar. */
+  atividadePrincipal: string;
 };
 
 export type ResultadoReceita =
@@ -89,6 +91,7 @@ type RespostaCnpjWs = {
     cidade?: { nome?: string };
     estado?: { sigla?: string };
     inscricoes_estaduais?: Array<{ ativo?: boolean; situacao?: string; inscricao_estadual?: string }>;
+    atividade_principal?: { id?: string; subclasse?: string; descricao?: string };
   };
 };
 
@@ -174,7 +177,8 @@ export async function consultarReceitaCnpj(
     // ativa e contribuinte de ICMS (1); sem ela nao da para separar isento de nao
     // contribuinte, e o padrao seguro e 9 — declarar contribuinte quem nao e
     // custa rejeicao da nota.
-    tipoContribuinte: insEstadual ? "1" : "9"
+    tipoContribuinte: insEstadual ? "1" : "9",
+    atividadePrincipal: [texto(est.atividade_principal?.subclasse || est.atividade_principal?.id), texto(est.atividade_principal?.descricao)].filter(Boolean).join(" - ")
   };
 
   const achou: ResultadoReceita = { estado: "OK", dados };
