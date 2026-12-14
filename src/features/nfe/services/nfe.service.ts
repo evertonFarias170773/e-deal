@@ -959,6 +959,284 @@ export async function excluirRascunhoNfe(ref: string): Promise<ResultadoDescarte
   };
 }
 
+/** A proposta como `getPropostaDetailById` devolve, ja conferida como nao nula. */
+export type PropostaDaNota = NonNullable<Awaited<ReturnType<typeof getPropostaDetailById>>>;
+
+/** O transporte e o peso com que uma nota do pedido nasce. */
+export type TransporteDaNota = {
+  valorFrete: number;
+  modalidadeFrete: number;
+  pesoNotaGramas: number;
+  pesoPorItem: number[];
+  idTransportadoraNota: number | null;
+  transportadoraNota: string;
+  qtdVolumesNota: number;
+  especieVolumesNota: string;
+};
+
+/**
+ * Frete, peso, transportadora e volumes de uma nota que nasce do pedido.
+ *
+ * Saiu de dentro de `createOrReuseNfeDraft` (14/12/2026) sem mudar uma linha da
+ * regra, para a remessa antecipada (`criarRascunhoRemessaAntecipada`) nascer com
+ * o MESMO transporte e o MESMO peso que a venda do pedido teria. Os comentarios
+ * abaixo sao os de la.
+ */
+export async function resolverTransporteDaNota(idInt: number, proposta: PropostaDaNota): Promise<TransporteDaNota> {
+  const client = getSupabaseClient();
+  if (!client) throw new Error("Supabase client not initialized");
+
+  const valorFrete = (proposta.resumo?.semArredondar?.frete ?? proposta.resumo?.frete) || 0;
+  const modalidadeFrete = codigoModalidadeFrete(proposta.modalidadeFrete, valorFrete);
+
+  let totalPeso = 0;
+  if (proposta.itens) {
+    proposta.itens.forEach(it => {
+      totalPeso += it.pesoTotal || 0;
+    });
+  }
+
+  // O PESO DA NOTA PASSA A SER O DA EXPEDICAO, NAO O DO CATALOGO.
+  //
+  // Ate aqui a nota copiava `produtos_proposta.peso_total` — o peso teorico do
+  // cadastro do produto — e ignorava a balanca, mesmo com o pedido pesado no
+  // banco ha dias. Das 4 notas autorizadas comparaveis, as 4 divergiam do
+  // aferido; uma delas em 28%.
+  //
+  // A precedencia NAO e escrita aqui: e a de `resolverPesoExpedicao`
+  // (features/expedicao/lib/peso.ts), a mesma que a etiqueta, a declaracao de
+  // conteudo, a prepostagem dos Correios e a recotacao ja usam. A NF-e era o
+  // quinto consumidor e o unico fora da regra; passa a ser o quinto DENTRO
+  // dela. Nivel 4 da precedencia e exatamente o teorico de antes, entao pedido
+  // sem expedicao pesada continua saindo como sempre saiu.
+  const { data: expedicaoRow } = await client
+    .from("expedicoes")
+    .select("peso_kg, peso_bruto_kg, id_transportadora_cliente, transportadora_nome, qtd_volumes, tipo_volume, categoria_frete")
+    .eq("id_int", idInt)
+    .maybeSingle();
+
+  const expedicao = expedicaoRow as {
+    peso_kg?: number | null;
+    peso_bruto_kg?: number | null;
+    id_transportadora_cliente?: number | null;
+    transportadora_nome?: string | null;
+    categoria_frete?: string | null;
+    qtd_volumes?: number | null;
+    tipo_volume?: string | null;
+  } | null;
+  const freteEscolhido = proposta.fretes?.find(f => f.id === proposta.freteEscolhidoId);
+
+  const { pesoKg: pesoResolvidoKg, origem: pesoOrigem } = resolverPesoExpedicao({
+    pesoAferidoKg: expedicao?.peso_kg,
+    pesoBrutoKg: expedicao?.peso_bruto_kg,
+    pesoCotadoGramas: freteEscolhido?.pesoUsado,
+    pesoTeoricoGramas: totalPeso
+  });
+
+  // Sem nenhuma fonte utilizavel o resolvedor devolve null; ai vale o teorico,
+  // que e o que a nota ja fazia.
+  const pesoNotaGramas = pesoResolvidoKg !== null ? pesoResolvidoKg * 1000 : totalPeso;
+
+  console.log(
+    `[NfeService] Peso da nota #${idInt}: ${(pesoNotaGramas / 1000).toFixed(3)} kg ` +
+      `(origem: ${pesoOrigem ?? "nenhuma"}; teorico do catalogo era ${(totalPeso / 1000).toFixed(3)} kg)`
+  );
+
+  const pesoPorItem = ratearPesoNosItens(proposta.itens ?? [], pesoNotaGramas);
+
+  // TRANSPORTADORA E VOLUMES NASCEM PREENCHIDOS — Etapa 2.
+  //
+  // O `nfeInsert` nao semeava transportadora nenhuma: toda nota nascia com
+  // `transportadora` e `id_transportadora_cliente` nulos, e alguem escolhia a
+  // mao na aba Transporte/Frete. Media em 26/08/2026: 1 de 19 notas com o dado.
+  // Volumes era pior — `1` e "CAIXA" FIXOS no codigo, ignorando o que o
+  // expedidor contou e classificou na bancada.
+  //
+  // PRECEDENCIA: expedicao primeiro, proposta como fallback.
+  //   A expedicao vem depois no fluxo e ja passou pela conferencia do despacho,
+  //   entao quando ela existe e a fonte mais forte. A proposta cobre o resto —
+  //   e o resto e grande: 10 das 19 notas de hoje foram criadas ANTES de haver
+  //   expedicao (5 sem expedicao ate agora, 5 com expedicao criada depois).
+  //
+  // O ID E O NOME SAO RESOLVIDOS SEPARADAMENTE, de proposito: 16 das 27
+  // expedicoes com nome de transportadora estao SEM o id. Exigir os dois juntos
+  // jogaria fora o nome nesses casos.
+  const idTransportadoraVinculado =
+    expedicao?.id_transportadora_cliente ?? proposta.idTransportadoraCliente ?? null;
+
+  // PEDIDO DOS CORREIOS SEM VINCULO usa o 39975 (09/11/2026, decisao do
+  // financeiro). Era o caso da maioria: o vinculo so era gravado no clique do
+  // card, e a nota da 24497 (NF 7762) saiu sem transportador nenhum.
+  const correiosSemVinculo =
+    idTransportadoraVinculado === null &&
+    pedidoEhDosCorreios({
+      modalidade: proposta.modalidadeFrete,
+      card: proposta.fretes?.find((f) => f.id === proposta.freteEscolhidoId) ?? null,
+      transporteCategoria: proposta.transporteCategoria ?? null,
+      categoriaFrete: proposta.categoriaFrete ?? null,
+      categoriaFreteExpedicao: expedicao?.categoria_frete ?? null
+    });
+  const idTransportadoraBruto = correiosSemVinculo ? TRANSPORTADORAS_PARCEIRAS.CORREIOS : idTransportadoraVinculado;
+
+  // Um cadastro pode ter sido substituido por outro — os Correios chegaram em
+  // tres (a franquia Beluno e a sede de Brasilia, 663, viram o 39975). Quem vale
+  // na nota e o cadastro canonico (ver `transportadoras-parceiras.ts`).
+  // AZUL (09/12/2026): o 808 (SVT) com frete da Azul vira o 70362, AZUL LINHAS
+  // AEREAS (`transportadoraDoFrete`). Pedido aberto com o 808 gravado sai na nota
+  // com a Azul sem gravar nada na proposta nem na expedicao. Frete proprio da
+  // SVT, sem Azul no card, continua SVT.
+  const idTransportadoraNota = transportadoraDoFrete({
+    id: idTransportadoraBruto,
+    modalidade: proposta.modalidadeFrete,
+    card: freteEscolhido ?? null
+  });
+  // O nome da expedicao ("Correios", "SVT TRANSPORTES") nao serve quando o id veio
+  // da regra: o nome sai do cadastro, junto com o CNPJ que o payload le dele.
+  const transportadoraFoiTraduzida =
+    ehCadastroSubstituido(idTransportadoraBruto) ||
+    correiosSemVinculo ||
+    (idTransportadoraBruto !== null && idTransportadoraNota !== canonizarTransportadora(idTransportadoraBruto));
+
+  // Nome vindo da expedicao NAO serve quando o id foi traduzido: ele descreve o
+  // cadastro antigo, e o payload manda nome e CNPJ juntos. Nome de um, documento
+  // de outro seria pior que campo vazio.
+  let transportadoraNota = transportadoraFoiTraduzida
+    ? ""
+    : String(expedicao?.transportadora_nome ?? "").trim();
+  if (!transportadoraNota && idTransportadoraNota) {
+    // Tem vinculo mas ninguem escreveu o nome: busca no cadastro em vez de
+    // deixar o campo vazio numa nota que ja sabe quem e o transportador.
+    const { data: transpRow } = await client
+      .from("clientes")
+      .select("nome, fantasia")
+      .eq("id_cliente", idTransportadoraNota)
+      .maybeSingle();
+    const transp = transpRow as { nome?: string | null; fantasia?: string | null } | null;
+    transportadoraNota = String(transp?.nome ?? transp?.fantasia ?? "").trim();
+  }
+
+  // Volumes: o que a bancada contou. Sem expedicao, os mesmos valores de antes.
+  // `> 0` e nao `??` porque zero volume nao e informacao, e um `0` gravado aqui
+  // sairia no bloco de volumes do payload como carga inexistente.
+  const qtdVolumesExpedicao = Number(expedicao?.qtd_volumes ?? 0);
+  const qtdVolumesNota = qtdVolumesExpedicao > 0 ? qtdVolumesExpedicao : 1;
+  const especieVolumesNota = String(expedicao?.tipo_volume ?? "").trim() || "CAIXA";
+
+  console.log(
+    `[NfeService] Transporte da nota #${idInt}: transportadora="${transportadoraNota || "(vazia)"}" ` +
+      `id=${idTransportadoraNota ?? "null"} volumes=${qtdVolumesNota} especie="${especieVolumesNota}" ` +
+      `(expedicao ${expedicao ? "existe" : "AINDA NAO EXISTE"}${transportadoraFoiTraduzida ? `; cadastro ${idTransportadoraBruto} traduzido para ${idTransportadoraNota}` : ""})`
+  );
+
+  return {
+    valorFrete,
+    modalidadeFrete,
+    pesoNotaGramas,
+    pesoPorItem,
+    idTransportadoraNota,
+    transportadoraNota,
+    qtdVolumesNota,
+    especieVolumesNota
+  };
+}
+
+/**
+ * As linhas de `notas_fiscais_itens` de uma nota que nasce do pedido.
+ *
+ * Tambem saiu de `createOrReuseNfeDraft` (14/12/2026) sem mudar a regra: a venda
+ * e a remessa antecipada copiam os itens do pedido do mesmo jeito. Quem muda entre
+ * as duas e so o CFOP e a tributacao, que chegam por parametro.
+ */
+export function itensDaNotaPelaProposta(
+  proposta: PropostaDaNota,
+  args: {
+    idNota: string;
+    ref: string;
+    idInt: number;
+    cfop: string;
+    tributacao: ReturnType<typeof tributacaoDaNatureza>;
+    pesoPorItem: number[];
+    valoresDosItens: ReturnType<typeof valoresDosItensDaNota>;
+  }
+) {
+  const { idInt, pesoPorItem, valoresDosItens } = args;
+  const cfopDosItens = args.cfop;
+  const tributacaoDosItens = args.tributacao;
+  const newNfe = { id: args.idNota, ref: args.ref };
+  return (proposta.itens ?? []).map((item, idx) => {
+    // O TOTAL DO ITEM NA NOTA PARTE DO SUBTOTAL DA PROPOSTA — nao `qtd x unitario`.
+    //
+    // `produtos_proposta.valor_sub_total` ja e mantido correto pelo trigger
+    // `calcular_valor_sub_total`, que faz `qtd * (valor_base + valor_extra) + fixo`.
+    // Montar o item da nota por `quantidade * valorUnitario` lia so o `valor_base`
+    // e jogava fora DUAS parcelas do preco:
+    //
+    //   - `fixo`, o custo por LOTE (nao por unidade), presente em 1.129 dos 1.223
+    //     itens da base — no pedido 20928 sao os 40,00 que faziam a nota sair
+    //     160,00 onde a proposta diz 200,00;
+    //   - `valor_extra`, o acrescimo unitario das variacoes escolhidas.
+    //
+    // Partir do subtotal corrige as duas de uma vez, porque as duas ja estao nele.
+    //
+    // O BONUS ENTRA EM `propostas.valor_total`, e por isso entra aqui.
+    //   `subtotalBruto` e o espelho fiel de `valor_sub_total`: mesma formula do
+    //   trigger, SEM o bonus — o trigger reescreve a coluna com o valor cheio. Ja
+    //   `propostas.valor_total` sai COM o bonus (na 22066: produtos 151,00 brutos,
+    //   135,90 com os 10%, total 147,53). Ate 14/09/2026 este comentario dizia o
+    //   contrario, a nota partia do bruto e fechava acima da proposta.
+    //   `valoresDosItensDaNota` parte do bruto e aplica o bonus do cliente,
+    //   arredondando no centavo; sem bonus devolve o bruto, como antes.
+    const quantidade = item.quantidade || 0;
+
+    // O unitario da nota e esse total diluido na quantidade, em DEZ casas:
+    // `notas_fiscais_itens.valor_unitario` e `numeric(16,10)` desde 11/09/2026 e
+    // o layout 4.00 aceita vUnCom em 11v0-10.
+    //
+    // `valor_bruto` e o total do item, mas quem da a palavra final e o banco: o
+    // trigger `fn_calcular_valor_bruto_nfe_item` reescreve esta coluna como
+    // `round(quantidade * valor_unitario, 2)` em todo INSERT/UPDATE. Com 10 casas
+    // os dois numeros coincidem: o erro por unidade e 0,5 x 10^-10, que so
+    // desloca um centavo com quantidade acima de 10^8 — a maior da base hoje e
+    // 115.830. Em 4 casas, 450 dos 1.397 itens divergiam, ate R$ 5,25 num item.
+    const { valorBruto, valorUnitario } = valoresDosItens[idx];
+
+    // Peso vindo do rateio do peso da expedicao, nao mais o teorico do item.
+    // `peso_total_gramas` acompanha a formula do trigger — que vai refaze-lo
+    // de qualquer jeito — para a linha nascer coerente.
+    const pesoUnitario = pesoPorItem[idx] ?? 0;
+    const pesoTotal = Number((quantidade * pesoUnitario).toFixed(4));
+
+    return {
+      id_nota_fiscal: newNfe.id,
+      ref: newNfe.ref,
+      id_int: idInt,
+      id_produtos_proposta: typeof item.id === "number" ? item.id : null,
+      id_produto: item.id_produto,
+      numero_item: idx + 1,
+      codigo_produto: String(item.produto?.id_produto || item.id_produto),
+      // Nome na nota fiscal do produto, copiado na venda (30/11/2026); sem ele, o nome de hoje.
+      descricao: nomeDoItemNaNota(item.nomeFiscal, item.nome) || "Item sem descrição",
+      ncm: item.produto?.ncm || "49119900",
+      cfop: cfopDosItens,
+      unidade_comercial: "UN",
+      unidade_tributavel: "UN",
+      quantidade: item.quantidade,
+      valor_unitario: valorUnitario,
+      valor_bruto: valorBruto,
+      quantidade_tributavel: item.quantidade,
+      valor_unitario_tributavel: valorUnitario,
+      // `icms_origem` continua fixo no código: não vem do catálogo.
+      icms_origem: 0,
+      icms_situacao_tributaria: tributacaoDosItens?.icms_situacao_tributaria ?? null,
+      pis_situacao_tributaria: tributacaoDosItens?.pis_situacao_tributaria ?? null,
+      cofins_situacao_tributaria: tributacaoDosItens?.cofins_situacao_tributaria ?? null,
+      ativo: true,
+      peso_unitario_gramas: pesoUnitario,
+      peso_total_gramas: pesoTotal
+    };
+  });
+}
+
 export async function createOrReuseNfeDraft(idInt: number): Promise<SupabaseNfeRow> {
   const client = getSupabaseClient();
   if (!client) throw new Error("Supabase client not initialized");
@@ -1146,147 +1424,18 @@ export async function createOrReuseNfeDraft(idInt: number): Promise<SupabaseNfeR
   // (1) e tambem segue em 0 — nada mais se move.
   const consumidorFinal = isCNPJ && tipoContribuinte !== 9 ? 0 : 1;
 
-  const valorFrete = (proposta.resumo?.semArredondar?.frete ?? proposta.resumo?.frete) || 0;
-  const modalidadeFrete = codigoModalidadeFrete(proposta.modalidadeFrete, valorFrete);
-
-  let totalPeso = 0;
-  if (proposta.itens) {
-    proposta.itens.forEach(it => {
-      totalPeso += it.pesoTotal || 0;
-    });
-  }
-
-  // O PESO DA NOTA PASSA A SER O DA EXPEDICAO, NAO O DO CATALOGO.
-  //
-  // Ate aqui a nota copiava `produtos_proposta.peso_total` — o peso teorico do
-  // cadastro do produto — e ignorava a balanca, mesmo com o pedido pesado no
-  // banco ha dias. Das 4 notas autorizadas comparaveis, as 4 divergiam do
-  // aferido; uma delas em 28%.
-  //
-  // A precedencia NAO e escrita aqui: e a de `resolverPesoExpedicao`
-  // (features/expedicao/lib/peso.ts), a mesma que a etiqueta, a declaracao de
-  // conteudo, a prepostagem dos Correios e a recotacao ja usam. A NF-e era o
-  // quinto consumidor e o unico fora da regra; passa a ser o quinto DENTRO
-  // dela. Nivel 4 da precedencia e exatamente o teorico de antes, entao pedido
-  // sem expedicao pesada continua saindo como sempre saiu.
-  const { data: expedicaoRow } = await client
-    .from("expedicoes")
-    .select("peso_kg, peso_bruto_kg, id_transportadora_cliente, transportadora_nome, qtd_volumes, tipo_volume, categoria_frete")
-    .eq("id_int", idInt)
-    .maybeSingle();
-
-  const expedicao = expedicaoRow as {
-    peso_kg?: number | null;
-    peso_bruto_kg?: number | null;
-    id_transportadora_cliente?: number | null;
-    transportadora_nome?: string | null;
-    categoria_frete?: string | null;
-    qtd_volumes?: number | null;
-    tipo_volume?: string | null;
-  } | null;
-  const freteEscolhido = proposta.fretes?.find(f => f.id === proposta.freteEscolhidoId);
-
-  const { pesoKg: pesoResolvidoKg, origem: pesoOrigem } = resolverPesoExpedicao({
-    pesoAferidoKg: expedicao?.peso_kg,
-    pesoBrutoKg: expedicao?.peso_bruto_kg,
-    pesoCotadoGramas: freteEscolhido?.pesoUsado,
-    pesoTeoricoGramas: totalPeso
-  });
-
-  // Sem nenhuma fonte utilizavel o resolvedor devolve null; ai vale o teorico,
-  // que e o que a nota ja fazia.
-  const pesoNotaGramas = pesoResolvidoKg !== null ? pesoResolvidoKg * 1000 : totalPeso;
-
-  console.log(
-    `[NfeService] Peso da nota #${idInt}: ${(pesoNotaGramas / 1000).toFixed(3)} kg ` +
-      `(origem: ${pesoOrigem ?? "nenhuma"}; teorico do catalogo era ${(totalPeso / 1000).toFixed(3)} kg)`
-  );
-
-  const pesoPorItem = ratearPesoNosItens(proposta.itens ?? [], pesoNotaGramas);
-
-  // TRANSPORTADORA E VOLUMES NASCEM PREENCHIDOS — Etapa 2.
-  //
-  // O `nfeInsert` nao semeava transportadora nenhuma: toda nota nascia com
-  // `transportadora` e `id_transportadora_cliente` nulos, e alguem escolhia a
-  // mao na aba Transporte/Frete. Media em 26/08/2026: 1 de 19 notas com o dado.
-  // Volumes era pior — `1` e "CAIXA" FIXOS no codigo, ignorando o que o
-  // expedidor contou e classificou na bancada.
-  //
-  // PRECEDENCIA: expedicao primeiro, proposta como fallback.
-  //   A expedicao vem depois no fluxo e ja passou pela conferencia do despacho,
-  //   entao quando ela existe e a fonte mais forte. A proposta cobre o resto —
-  //   e o resto e grande: 10 das 19 notas de hoje foram criadas ANTES de haver
-  //   expedicao (5 sem expedicao ate agora, 5 com expedicao criada depois).
-  //
-  // O ID E O NOME SAO RESOLVIDOS SEPARADAMENTE, de proposito: 16 das 27
-  // expedicoes com nome de transportadora estao SEM o id. Exigir os dois juntos
-  // jogaria fora o nome nesses casos.
-  const idTransportadoraVinculado =
-    expedicao?.id_transportadora_cliente ?? proposta.idTransportadoraCliente ?? null;
-
-  // PEDIDO DOS CORREIOS SEM VINCULO usa o 39975 (09/11/2026, decisao do
-  // financeiro). Era o caso da maioria: o vinculo so era gravado no clique do
-  // card, e a nota da 24497 (NF 7762) saiu sem transportador nenhum.
-  const correiosSemVinculo =
-    idTransportadoraVinculado === null &&
-    pedidoEhDosCorreios({
-      modalidade: proposta.modalidadeFrete,
-      card: proposta.fretes?.find((f) => f.id === proposta.freteEscolhidoId) ?? null,
-      transporteCategoria: proposta.transporteCategoria ?? null,
-      categoriaFrete: proposta.categoriaFrete ?? null,
-      categoriaFreteExpedicao: expedicao?.categoria_frete ?? null
-    });
-  const idTransportadoraBruto = correiosSemVinculo ? TRANSPORTADORAS_PARCEIRAS.CORREIOS : idTransportadoraVinculado;
-
-  // Um cadastro pode ter sido substituido por outro — os Correios chegaram em
-  // tres (a franquia Beluno e a sede de Brasilia, 663, viram o 39975). Quem vale
-  // na nota e o cadastro canonico (ver `transportadoras-parceiras.ts`).
-  // AZUL (09/12/2026): o 808 (SVT) com frete da Azul vira o 70362, AZUL LINHAS
-  // AEREAS (`transportadoraDoFrete`). Pedido aberto com o 808 gravado sai na nota
-  // com a Azul sem gravar nada na proposta nem na expedicao. Frete proprio da
-  // SVT, sem Azul no card, continua SVT.
-  const idTransportadoraNota = transportadoraDoFrete({
-    id: idTransportadoraBruto,
-    modalidade: proposta.modalidadeFrete,
-    card: freteEscolhido ?? null
-  });
-  // O nome da expedicao ("Correios", "SVT TRANSPORTES") nao serve quando o id veio
-  // da regra: o nome sai do cadastro, junto com o CNPJ que o payload le dele.
-  const transportadoraFoiTraduzida =
-    ehCadastroSubstituido(idTransportadoraBruto) ||
-    correiosSemVinculo ||
-    (idTransportadoraBruto !== null && idTransportadoraNota !== canonizarTransportadora(idTransportadoraBruto));
-
-  // Nome vindo da expedicao NAO serve quando o id foi traduzido: ele descreve o
-  // cadastro antigo, e o payload manda nome e CNPJ juntos. Nome de um, documento
-  // de outro seria pior que campo vazio.
-  let transportadoraNota = transportadoraFoiTraduzida
-    ? ""
-    : String(expedicao?.transportadora_nome ?? "").trim();
-  if (!transportadoraNota && idTransportadoraNota) {
-    // Tem vinculo mas ninguem escreveu o nome: busca no cadastro em vez de
-    // deixar o campo vazio numa nota que ja sabe quem e o transportador.
-    const { data: transpRow } = await client
-      .from("clientes")
-      .select("nome, fantasia")
-      .eq("id_cliente", idTransportadoraNota)
-      .maybeSingle();
-    const transp = transpRow as { nome?: string | null; fantasia?: string | null } | null;
-    transportadoraNota = String(transp?.nome ?? transp?.fantasia ?? "").trim();
-  }
-
-  // Volumes: o que a bancada contou. Sem expedicao, os mesmos valores de antes.
-  // `> 0` e nao `??` porque zero volume nao e informacao, e um `0` gravado aqui
-  // sairia no bloco de volumes do payload como carga inexistente.
-  const qtdVolumesExpedicao = Number(expedicao?.qtd_volumes ?? 0);
-  const qtdVolumesNota = qtdVolumesExpedicao > 0 ? qtdVolumesExpedicao : 1;
-  const especieVolumesNota = String(expedicao?.tipo_volume ?? "").trim() || "CAIXA";
-
-  console.log(
-    `[NfeService] Transporte da nota #${idInt}: transportadora="${transportadoraNota || "(vazia)"}" ` +
-      `id=${idTransportadoraNota ?? "null"} volumes=${qtdVolumesNota} especie="${especieVolumesNota}" ` +
-      `(expedicao ${expedicao ? "existe" : "AINDA NAO EXISTE"}${transportadoraFoiTraduzida ? `; cadastro ${idTransportadoraBruto} traduzido para ${idTransportadoraNota}` : ""})`
-  );
+  // Frete, peso, transportadora e volumes: `resolverTransporteDaNota`, a mesma
+  // regra que a remessa antecipada usa (14/12/2026). O corpo e o que estava aqui.
+  const {
+    valorFrete,
+    modalidadeFrete,
+    pesoNotaGramas,
+    pesoPorItem,
+    idTransportadoraNota,
+    transportadoraNota,
+    qtdVolumesNota,
+    especieVolumesNota
+  } = await resolverTransporteDaNota(idInt, proposta);
 
   const pgtoConfigurado = Boolean(tipoCobranca);
 
@@ -1386,77 +1535,14 @@ export async function createOrReuseNfeDraft(idInt: number): Promise<SupabaseNfeR
     // `getPropostaDetailById`.
     const valoresDosItens = valoresDosItensDaNota(proposta.itens, bonusDaProposta(proposta.bonusTabelaEspecial));
 
-    const itemsInsert = proposta.itens.map((item, idx) => {
-      // O TOTAL DO ITEM NA NOTA PARTE DO SUBTOTAL DA PROPOSTA — nao `qtd x unitario`.
-      //
-      // `produtos_proposta.valor_sub_total` ja e mantido correto pelo trigger
-      // `calcular_valor_sub_total`, que faz `qtd * (valor_base + valor_extra) + fixo`.
-      // Montar o item da nota por `quantidade * valorUnitario` lia so o `valor_base`
-      // e jogava fora DUAS parcelas do preco:
-      //
-      //   - `fixo`, o custo por LOTE (nao por unidade), presente em 1.129 dos 1.223
-      //     itens da base — no pedido 20928 sao os 40,00 que faziam a nota sair
-      //     160,00 onde a proposta diz 200,00;
-      //   - `valor_extra`, o acrescimo unitario das variacoes escolhidas.
-      //
-      // Partir do subtotal corrige as duas de uma vez, porque as duas ja estao nele.
-      //
-      // O BONUS ENTRA EM `propostas.valor_total`, e por isso entra aqui.
-      //   `subtotalBruto` e o espelho fiel de `valor_sub_total`: mesma formula do
-      //   trigger, SEM o bonus — o trigger reescreve a coluna com o valor cheio. Ja
-      //   `propostas.valor_total` sai COM o bonus (na 22066: produtos 151,00 brutos,
-      //   135,90 com os 10%, total 147,53). Ate 14/09/2026 este comentario dizia o
-      //   contrario, a nota partia do bruto e fechava acima da proposta.
-      //   `valoresDosItensDaNota` parte do bruto e aplica o bonus do cliente,
-      //   arredondando no centavo; sem bonus devolve o bruto, como antes.
-      const quantidade = item.quantidade || 0;
-
-      // O unitario da nota e esse total diluido na quantidade, em DEZ casas:
-      // `notas_fiscais_itens.valor_unitario` e `numeric(16,10)` desde 11/09/2026 e
-      // o layout 4.00 aceita vUnCom em 11v0-10.
-      //
-      // `valor_bruto` e o total do item, mas quem da a palavra final e o banco: o
-      // trigger `fn_calcular_valor_bruto_nfe_item` reescreve esta coluna como
-      // `round(quantidade * valor_unitario, 2)` em todo INSERT/UPDATE. Com 10 casas
-      // os dois numeros coincidem: o erro por unidade e 0,5 x 10^-10, que so
-      // desloca um centavo com quantidade acima de 10^8 — a maior da base hoje e
-      // 115.830. Em 4 casas, 450 dos 1.397 itens divergiam, ate R$ 5,25 num item.
-      const { valorBruto, valorUnitario } = valoresDosItens[idx];
-
-      // Peso vindo do rateio do peso da expedicao, nao mais o teorico do item.
-      // `peso_total_gramas` acompanha a formula do trigger — que vai refaze-lo
-      // de qualquer jeito — para a linha nascer coerente.
-      const pesoUnitario = pesoPorItem[idx] ?? 0;
-      const pesoTotal = Number((quantidade * pesoUnitario).toFixed(4));
-
-      return {
-        id_nota_fiscal: newNfe.id,
-        ref: newNfe.ref,
-        id_int: idInt,
-        id_produtos_proposta: typeof item.id === "number" ? item.id : null,
-        id_produto: item.id_produto,
-        numero_item: idx + 1,
-        codigo_produto: String(item.produto?.id_produto || item.id_produto),
-        // Nome na nota fiscal do produto, copiado na venda (30/11/2026); sem ele, o nome de hoje.
-        descricao: nomeDoItemNaNota(item.nomeFiscal, item.nome) || "Item sem descrição",
-        ncm: item.produto?.ncm || "49119900",
-        cfop: cfopDosItens,
-        unidade_comercial: "UN",
-        unidade_tributavel: "UN",
-        quantidade: item.quantidade,
-        valor_unitario: valorUnitario,
-        valor_bruto: valorBruto,
-        quantidade_tributavel: item.quantidade,
-        valor_unitario_tributavel: valorUnitario,
-        // `icms_origem` continua fixo no código: não vem do catálogo.
-        icms_origem: 0,
-        icms_situacao_tributaria: tributacaoDosItens?.icms_situacao_tributaria ?? null,
-        pis_situacao_tributaria: tributacaoDosItens?.pis_situacao_tributaria ?? null,
-        cofins_situacao_tributaria: tributacaoDosItens?.cofins_situacao_tributaria ?? null,
-        ativo: true,
-        peso_unitario_gramas: pesoUnitario,
-        peso_total_gramas: pesoTotal
-      };
+    const itemsInsert = itensDaNotaPelaProposta(proposta, {
+      idNota: newNfe.id,
+      ref: newNfe.ref,
+      idInt,
+      cfop: cfopDosItens,
+      tributacao: tributacaoDosItens,
+      pesoPorItem,
+      valoresDosItens
     });
 
     const { error: itemsError } = await client

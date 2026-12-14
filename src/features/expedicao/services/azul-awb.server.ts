@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { escolherNotaAutorizadaDoPedido } from "@/lib/fiscal/nota-do-pedido";
+import { escolherNotaDeTransporteDoPedido } from "@/lib/fiscal/remessa-antecipada";
 import { chaveDoMunicipio, soDigitos } from "@/features/fiscal/lib/aviso-remessa";
 import { idDestinatarioEtiquetaVigente, nomeDestinatarioVigente } from "../lib/destinatario-etiqueta";
 import { idEnderecoEntregaVigente } from "../lib/endereco-entrega";
@@ -12,8 +12,8 @@ import { avisoAzulNaoLiberada, empresaDoPedidoAzul, empresaLiberadaParaAzul, pes
  * Tudo que a emissao da AWB da Azul precisa saber do pedido, lido do banco.
  *
  * Fontes (mapeadas em 09/10/2026):
- *   - NF-e: `notas_fiscais` — `escolherNotaAutorizadaDoPedido` (AUTORIZADA, de
- *     producao, nunca a remessa). Chave: `chave_nfe`. Valor: `valor_total_nf`.
+ *   - NF-e: `notas_fiscais` — `escolherNotaDeTransporteDoPedido` (AUTORIZADA, de
+ *     producao: a venda; sem venda autorizada, a remessa antes da venda, 14/12/2026). Chave: `chave_nfe`. Valor: `valor_total_nf`.
  *     DataEmissao: a data de emissao ENVIADA a Focus (`payload_envio.data_emissao`);
  *     so se ela faltar cai em `data_autorizacao`, e o contexto diz qual usou.
  *   - Emitente e tomador (CIF): a empresa que emitiu a NF-e (`notas_fiscais.id_empresa`
@@ -160,7 +160,8 @@ export async function carregarContextoAzul(supabase: SupabaseClient, idInt: numb
     return falha(422, "A AWB da Azul só é emitida em frete CIF. Em FOB o cliente contrata a Azul.", "NAO_CIF");
   }
 
-  const nota = escolherNotaAutorizadaDoPedido(notas ?? []);
+  // A venda autorizada; sem ela, a remessa antes da venda autorizada (14/12/2026).
+  const nota = escolherNotaDeTransporteDoPedido(notas ?? []);
   const chave = soDigitos(nota?.chave_nfe);
   if (!nota || chave.length !== 44) {
     return falha(422, "A AWB exige NF-e autorizada (com chave de acesso) neste pedido.", "SEM_NFE");

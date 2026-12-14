@@ -25,8 +25,8 @@ import {
 } from "../lib/tipo-frete";
 import { temPagadorDistinto } from "../lib/destinatario-etiqueta";
 import { idEnderecoEntregaVigente } from "../lib/endereco-entrega";
+import { escolherNotaDeTransporteDoPedido } from "@/lib/fiscal/remessa-antecipada";
 import {
-  escolherNotaAutorizadaDoPedido,
   COLUNAS_NOTA_DO_PEDIDO,
   type NotaCandidata
 } from "@/lib/fiscal/nota-do-pedido";
@@ -595,7 +595,7 @@ async function montarPedidosDoPainel(
   // Antes, entre duas autorizadas a última lida
   // sobrescrevia a anterior, então o número exibido dependia da ordem em que o
   // Postgres devolvesse as linhas. Agora a escolha passa pelo mesmo critério da
-  // etiqueta (`escolherNotaAutorizadaDoPedido`), e as duas telas mostram a mesma
+  // etiqueta (`escolherNotaDeTransporteDoPedido`: venda; sem venda, a remessa antecipada), e as duas telas mostram a mesma
   // nota.
   //
   // O ramo PENDENTE fica: `NfStatusExpedicao` tem esse estado, a lista o exibe
@@ -613,7 +613,9 @@ async function montarPedidosDoPainel(
 
   const nfMap = new Map<number, { status: NfStatusExpedicao; numero: string | null }>();
   for (const [idInt, notas] of notasPorPedido) {
-    const autorizada = escolherNotaAutorizadaDoPedido(notas);
+    // O mesmo critério da etiqueta: a venda; sem venda autorizada, a remessa
+    // antes da venda autorizada (14/12/2026).
+    const autorizada = escolherNotaDeTransporteDoPedido(notas);
     if (autorizada) {
       nfMap.set(idInt, { status: "AUTORIZADA", numero: String(autorizada.numero_nf ?? "") || null });
       continue;

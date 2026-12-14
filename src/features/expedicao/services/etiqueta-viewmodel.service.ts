@@ -10,7 +10,8 @@ import {
   nomeTransportadoraCadastro as nomeDeCadastroDeTransportadora
 } from "@/features/orcamentos/lib/modalidade-frete";
 import type { ModalidadeFrete } from "../types";
-import { escolherNotaAutorizadaDoPedido, COLUNAS_NOTA_DO_PEDIDO } from "@/lib/fiscal/nota-do-pedido";
+import { COLUNAS_NOTA_DO_PEDIDO } from "@/lib/fiscal/nota-do-pedido";
+import { escolherNotaDeTransporteDoPedido } from "@/lib/fiscal/remessa-antecipada";
 import { resolverEmpresaRemetente } from "@/lib/correios/empresa-remetente";
 
 export type EtiquetaViewModel = {
@@ -226,7 +227,9 @@ export async function montarEtiquetaViewModel(
    * Rascunho e nota cancelada nunca entram: impressas no volume, induziriam a
    * conferência a erro.
    */
-  const nfAutorizada = escolherNotaAutorizadaDoPedido(notas) ?? undefined;
+  // Sem venda autorizada, vale a remessa antes da venda autorizada (14/12/2026):
+  // é ela que acompanha a mercadoria.
+  const nfAutorizada = escolherNotaDeTransporteDoPedido(notas) ?? undefined;
 
   // Endereço: o escolhido no despacho > o que casa com o CEP cotado > o mais recente.
   const idCliente = proposta.id_cliente !== null ? Number(proposta.id_cliente) : null;
@@ -502,7 +505,7 @@ export async function montarEtiquetaViewModel(
     /**
      * NUMERO DA NF: `notas_fiscais` SEMPRE VENCE, `nf_numero_manual` e fallback.
      *
-     * A nota autorizada e escolhida por `escolherNotaAutorizadaDoPedido`, o
+     * A nota autorizada e escolhida por `escolherNotaDeTransporteDoPedido` (venda; sem venda, a remessa antecipada), o
      * mesmo criterio da lista e do modal. So quando NAO ha nenhuma o campo
      * digitado a mao responde — remessa sem NF, devolucao, brinde. O manual nao
      * passa pelo gate de `expConfirmado`: a etiqueta costuma sair antes do

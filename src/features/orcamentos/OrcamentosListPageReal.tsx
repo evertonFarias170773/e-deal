@@ -101,6 +101,7 @@ import { RegistrarDevolucaoModal } from "@/features/cobrancas/RegistrarDevolucao
 import { podeRegistrarDevolucao } from "@/features/cobrancas/lib/devolucao-pagamento";
 import type { Proposta } from "@/features/orcamentos/types";
 import { copiarLinkPagamentoExterno } from "@/features/area-cliente/lib/copiar-link-pagamento";
+import { criarRascunhoRemessaAntecipada } from "@/features/nfe/services/remessa.service";
 
 
 const filterClass = "rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 outline-none";
@@ -1831,6 +1832,37 @@ Ela volta a aparecer nas listas operacionais.`
     }
   }
 
+  /**
+   * "Gerar nota de remessa (antes da venda)" (14/12/2026, caso 26634): rascunho
+   * de REMESSA para quem recebe, antes da NF-e de venda. As recusas (venda já
+   * autorizada, outra remessa antecipada autorizada) são de
+   * `decidirRemessaAntecipada`; o rascunho abre para a conferência do Fiscal.
+   */
+  const canEmitNfe = Boolean(user?.isSuperAdmin || user?.isAdmin || hasPermissao(user, "fiscal.emit_nfe"));
+  const [remessaAntecipadaEmCurso, setRemessaAntecipadaEmCurso] = useState<number | null>(null);
+
+  async function handleRemessaAntecipada(item: OrcamentoListItem) {
+    if (remessaAntecipadaEmCurso !== null) return;
+    const ok = window.confirm(
+      `Gerar a nota de remessa do pedido #${item.id_int} antes da venda?\n\n` +
+        `Sai um rascunho de remessa (CFOP 5949/6949, sem cobrança) para quem recebe, no endereço de entrega do pedido. ` +
+        `A nota de venda continua pelo Faturar, para o comprador, e cita a remessa.`
+    );
+    if (!ok) return;
+    setRemessaAntecipadaEmCurso(item.id_int);
+    try {
+      const res = await criarRascunhoRemessaAntecipada(item.id_int);
+      if (res.ok) {
+        showToast({ type: "success", title: res.reaproveitado ? "Rascunho de remessa reaberto" : "Rascunho de remessa criado", description: "Confira e emita na tela da nota." });
+        router.push(`/notas-fiscais/${res.id}`);
+      } else {
+        showToast({ type: "error", title: "Não foi possível gerar a remessa", description: res.motivo });
+      }
+    } finally {
+      setRemessaAntecipadaEmCurso(null);
+    }
+  }
+
   async function handleCopiarPropostaInformal(item: OrcamentoListItem) {
     showToast({
       type: "info",
@@ -2023,6 +2055,13 @@ Ela volta a aparecer nas listas operacionais.`
         ? [{
             label: notaAntecipadaEmCurso === item.id_int ? "Desfazendo..." : "Desfazer nota antecipada",
             onClick: () => void handleNotaAntecipada(item, false)
+          }]
+        : []),
+      // Remessa antes da venda (14/12/2026): pedido sem NF-e de venda autorizada.
+      ...(canEmitNfe && !item.notaEmitida && item.status !== "NOVO" && item.status !== "CANCELADO"
+        ? [{
+            label: remessaAntecipadaEmCurso === item.id_int ? "Gerando remessa..." : "Gerar nota de remessa (antes da venda)",
+            onClick: () => void handleRemessaAntecipada(item)
           }]
         : []),
       // Desfazer da acao "Nota emitida no sistema antigo" da Fila de Faturamento.

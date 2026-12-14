@@ -16,9 +16,23 @@ import { escolherNotaAutorizadaDoPedido, COLUNAS_NOTA_DO_PEDIDO } from "@/lib/fi
 import {
   cfopDaNatureza,
   getNaturezasOperacaoNfe,
+  itensDaNotaPelaProposta,
   proximoSufixoRefNfe,
+  resolverEmpresaEmitente,
+  resolverPagador,
+  resolverTransporteDaNota,
   tributacaoDaNatureza
 } from "@/features/nfe/services/nfe.service";
+import { getPropostaDetailById } from "@/features/orcamentos/services/orcamentos.service";
+import { bonusDaProposta } from "@/features/orcamentos/lib/bonus-da-proposta";
+import { valoresDosItensDaNota } from "@/features/nfe/lib/valor-item-nfe";
+import {
+  complementaresComCitacao,
+  decidirRemessaAntecipada,
+  ehRemessa,
+  remessaAntecipadaAutorizada,
+  type NotaParaRemessaAntecipada
+} from "@/lib/fiscal/remessa-antecipada";
 
 /**
  * O rascunho da NOTA DE REMESSA — a segunda nota do pedido.
@@ -343,6 +357,233 @@ export async function criarRascunhoRemessa(idInt: number): Promise<RemessaResult
   }
 
   return { ok: true, id: String(novaNota.id), ref: String(novaNota.ref), idEndereco: endereco.id, reaproveitado: false };
+}
+
+/**
+ * Cria (ou reabre) a nota de REMESSA ANTES DA VENDA do pedido (14/12/2026).
+ *
+ * POR QUE OUTRO CAMINHO, E NAO UM PARAMETRO EM `criarRascunhoRemessa`
+ *   Aquela nasce da NOTA DE VENDA autorizada e copia os itens dela; esta nasce do
+ *   PEDIDO, porque a venda ainda nao existe. A remessa de depois da venda nao
+ *   muda uma linha.
+ *
+ * O QUE E IGUAL A REMESSA DE DEPOIS DA VENDA
+ *   Destinatario (`enderecoDaRemessa`: quem recebe, no endereco de entrega, com
+ *   nome e CPF ou CNPJ), natureza 5949/6949 do catalogo com a tributacao dele
+ *   (situacao 400, PIS/COFINS 99), frete e desconto zerados, forma 90 sem
+ *   duplicata e `tipo_nota = 'REMESSA'` — que e o que faz `fn_montar_payload_nfe`
+ *   sobrepor o destinatario pelo endereco. O payload nao muda.
+ *
+ * O QUE VEM DO PEDIDO
+ *   Itens, quantidades, valores, peso, transportadora e volumes, pelas MESMAS
+ *   funcoes que o Faturar usa (`itensDaNotaPelaProposta`, `resolverTransporteDaNota`).
+ *
+ * A venda continua pelo Faturar, normal, e cita esta remessa nas informacoes
+ * adicionais (`citarRemessaAntecipadaNaVenda`, no preparo do envio).
+ */
+export async function criarRascunhoRemessaAntecipada(idInt: number): Promise<RemessaResultado> {
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, motivo: "Sem conexão com o banco." };
+
+  // 1. As notas do pedido decidem se pode: sem venda autorizada, sem remessa
+  //    antecipada autorizada ou sendo transmitida. Rascunho de remessa reabre.
+  const { data: notasDoPedido, error: erroNotas } = await client
+    .from("notas_fiscais")
+    .select("id, ref, status, numero_nf, chave_nfe, ambiente, data_autorizacao, created_at, tipo_nota, id_endereco_destinatario")
+    .eq("id_int", idInt);
+  if (erroNotas) return { ok: false, motivo: `Não foi possível ler as notas do pedido: ${erroNotas.message}.` };
+
+  const notas = (notasDoPedido ?? []) as Array<NotaParaRemessaAntecipada & { id_endereco_destinatario?: string | null }>;
+  const decisao = decidirRemessaAntecipada(idInt, notas);
+  if (decisao.acao === "RECUSAR") return { ok: false, motivo: decisao.motivo };
+  if (decisao.acao === "REABRIR") {
+    const nota = decisao.nota as NotaParaRemessaAntecipada & { id_endereco_destinatario?: string | null };
+    return {
+      ok: true,
+      id: String(nota.id),
+      ref: String(nota.ref),
+      idEndereco: String(nota.id_endereco_destinatario ?? ""),
+      reaproveitado: true
+    };
+  }
+
+  // 2. Destinatario: a mesma regra da remessa de sempre. Bloqueia sem recebedor.
+  const destino = await enderecoDaRemessa(idInt);
+  if (!destino.ok) return { ok: false, motivo: destino.motivo };
+  const endereco = destino.endereco;
+
+  // 3. O pedido.
+  const proposta = await getPropostaDetailById(idInt);
+  if (!proposta) return { ok: false, motivo: `Pedido #${idInt} não encontrado.` };
+  if (!proposta.itens || proposta.itens.length === 0) {
+    return { ok: false, motivo: `O pedido #${idInt} não tem itens para a nota de remessa.` };
+  }
+
+  // 4. Empresa e natureza: 5949 dentro do estado, 6949 fora, com a tributacao do catalogo.
+  const idEmpresa = resolverEmpresaEmitente(proposta.empresa);
+  const { data: empresaRow } = await client.from("empresas").select("uf").eq("id", idEmpresa).maybeSingle();
+  const ufEmitente = String((empresaRow as { uf?: string | null } | null)?.uf ?? "").trim().toUpperCase();
+  const ufDestino = String(endereco.uf ?? "").trim().toUpperCase();
+  if (!ufEmitente || !ufDestino) {
+    return { ok: false, motivo: "Não foi possível resolver a UF da empresa ou a do endereço de entrega." };
+  }
+
+  const catalogo = await getNaturezasOperacaoNfe();
+  const interna = ufDestino === ufEmitente;
+  const naturezaRemessa = catalogo.find((linha) => linha.cfop === (interna ? "5949" : "6949"));
+  if (!naturezaRemessa) {
+    return {
+      ok: false,
+      motivo: `O catálogo de naturezas não tem o CFOP ${interna ? "5949" : "6949"}, usado na remessa. Cadastre-o em Naturezas de Operação.`
+    };
+  }
+  const cfopDosItens =
+    cfopDaNatureza(naturezaRemessa.descricao, ufDestino, ufEmitente, catalogo) ?? naturezaRemessa.cfop;
+  const tributacao = tributacaoDaNatureza(naturezaRemessa.descricao, catalogo);
+
+  // 5. Transporte, volumes e peso: os do pedido, pela regra do Faturar.
+  const transporte = await resolverTransporteDaNota(idInt, proposta);
+
+  // 6. Cabecalho. O cliente da nota e o pagador (como na venda); o payload
+  //    sobrepoe o destinatario pelo endereco, porque a nota e REMESSA.
+  const idPagador = (await resolverPagador(idInt)) ?? proposta.cliente?.idCliente ?? null;
+  const sufixo = await proximoSufixoRefNfe(idInt);
+  const ref = `NFE-${idInt}-${String(sufixo).padStart(3, "0")}`;
+
+  const { data: novaNota, error: erroNota } = await client
+    .from("notas_fiscais")
+    .insert({
+      id_int: idInt,
+      id_cliente: idPagador,
+      id_empresa: idEmpresa,
+      ref,
+      // Como em todo rascunho: a emissao sincroniza o ambiente com a empresa.
+      ambiente: "homologacao",
+      modelo: "55",
+      status: "PENDENTE",
+      tipo_nota: "REMESSA",
+      id_endereco_destinatario: endereco.id,
+      natureza_operacao: naturezaRemessa.natureza,
+      drop_natureza_op: naturezaRemessa.descricao,
+      tipo_documento: 1,
+      finalidade_emissao: 1,
+      // Os mesmos da remessa de depois da venda.
+      consumidor_final: 1,
+      presenca_comprador: 2,
+      tipo_contribuinte: 9,
+      valor_produtos: 0,
+      valor_desconto: 0,
+      valor_frete: 0,
+      valor_total_nf: 0,
+      modalidade_frete: transporte.modalidadeFrete,
+      transportadora: transporte.transportadoraNota || null,
+      id_transportadora_cliente: transporte.idTransportadoraNota,
+      quantidade_volumes: transporte.qtdVolumesNota,
+      especie_volumes: transporte.especieVolumesNota,
+      peso_liquido: transporte.pesoNotaGramas / 1000,
+      peso_bruto: transporte.pesoNotaGramas / 1000,
+      end_entrega: false,
+      informacoes_complementares: `Pedido ${idInt}`,
+      cond_pgto: false,
+      forma_pgto: "SEM PAGAMENTO",
+      pgto_is_configurado: true
+    })
+    .select("id, ref")
+    .single();
+
+  if (erroNota || !novaNota) {
+    return { ok: false, motivo: `Não foi possível criar a nota de remessa: ${erroNota?.message ?? "erro desconhecido"}.` };
+  }
+
+  // 7. Itens do pedido, com o CFOP e a tributacao da REMESSA.
+  const valoresDosItens = valoresDosItensDaNota(proposta.itens, bonusDaProposta(proposta.bonusTabelaEspecial));
+  const itensInsert = itensDaNotaPelaProposta(proposta, {
+    idNota: String(novaNota.id),
+    ref: String(novaNota.ref),
+    idInt,
+    cfop: cfopDosItens,
+    tributacao,
+    pesoPorItem: transporte.pesoPorItem,
+    valoresDosItens
+  });
+  const { error: erroItens } = await client.from("notas_fiscais_itens").insert(itensInsert);
+  if (erroItens) {
+    console.error("[RemessaService] Erro ao gravar os itens da remessa antecipada:", erroItens);
+  }
+
+  // 8. Totais pelo banco: itens, sem frete e sem desconto.
+  try {
+    await client.rpc("fn_recalcular_totais_nfe", { p_ref: novaNota.ref });
+  } catch (err) {
+    console.warn("[RemessaService] fn_recalcular_totais_nfe falhou na remessa antecipada:", err);
+  }
+
+  // 9. Forma 90, valor 0,00 — exigencia do layout, nao cobranca.
+  const { error: erroPagamento } = await client.from("notas_fiscais_pagamentos").insert({
+    id_int: idInt,
+    ref: novaNota.ref,
+    id_nota_fiscal: novaNota.id,
+    numero_parcela: 1,
+    total_parcelas: 1,
+    data_vencimento: new Date().toISOString().split("T")[0],
+    valor: 0,
+    forma_pagamento: "90",
+    descricao_forma_pagamento: "Sem pagamento",
+    ativo: true
+  });
+  if (erroPagamento) {
+    console.error("[RemessaService] Erro ao gravar a forma 90 da remessa antecipada:", erroPagamento);
+  }
+
+  return { ok: true, id: String(novaNota.id), ref: String(novaNota.ref), idEndereco: endereco.id, reaproveitado: false };
+}
+
+export type CitacaoResultado =
+  | { citou: true; numero: string; chave: string }
+  | { citou: false };
+
+/**
+ * A VENDA cita a remessa antecipada nas informacoes adicionais (14/12/2026).
+ *
+ * Roda no PREPARO do envio da venda, depois do Salvar e antes de a nota virar
+ * PRONTA_PARA_ENVIO — nao na emissao, porque editar `informacoes_complementares`
+ * de nota pronta a devolve a PENDENTE (`fn_resetar_status_nfe_ao_editar`). Nota de
+ * remessa nao cita nada; venda que ja cita nao muda; pedido sem remessa antecipada
+ * autorizada sai exatamente como antes.
+ */
+export async function citarRemessaAntecipadaNaVenda(args: {
+  id: string;
+  idInt: number;
+  tipoNota: string | null | undefined;
+}): Promise<CitacaoResultado> {
+  const client = getSupabaseClient();
+  if (!client || !Number.isFinite(args.idInt) || args.idInt <= 0) return { citou: false };
+  if (ehRemessa({ tipo_nota: args.tipoNota })) return { citou: false };
+
+  const { data: notasDoPedido } = await client
+    .from("notas_fiscais")
+    .select("id, ref, status, numero_nf, chave_nfe, ambiente, data_autorizacao, created_at, tipo_nota")
+    .eq("id_int", args.idInt);
+  const remessa = remessaAntecipadaAutorizada((notasDoPedido ?? []) as NotaParaRemessaAntecipada[]);
+  if (!remessa) return { citou: false };
+
+  const { data: vendaRow } = await client
+    .from("notas_fiscais")
+    .select("informacoes_complementares")
+    .eq("id", args.id)
+    .maybeSingle();
+  const novoTexto = complementaresComCitacao(
+    (vendaRow as { informacoes_complementares?: string | null } | null)?.informacoes_complementares,
+    remessa
+  );
+  if (novoTexto === null) return { citou: false };
+
+  const { error } = await client.from("notas_fiscais").update({ informacoes_complementares: novoTexto }).eq("id", args.id);
+  if (error) {
+    console.error("[RemessaService] Nao foi possivel citar a remessa na venda:", error.message);
+    return { citou: false };
+  }
+  return { citou: true, numero: String(remessa.numero_nf ?? ""), chave: String(remessa.chave_nfe ?? "") };
 }
 
 /** O endereco gravado como destinatario da remessa, para a tela mostrar quem recebe. */

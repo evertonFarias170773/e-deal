@@ -49,7 +49,7 @@ import { marcarFaturadoNoSistemaAntigo } from "@/features/fiscal/services/fatura
 import { MarcarEntregueModal } from "@/features/orcamentos/components/MarcarEntregueModal";
 import { podeVerMarcarComoEntregue } from "@/features/orcamentos/lib/marcar-entregue";
 import { marcarPedidoComoEntreguePeloServidor } from "@/features/orcamentos/services/marcar-entregue.service";
-import { criarRascunhoRemessa } from "@/features/nfe/services/remessa.service";
+import { criarRascunhoRemessa, criarRascunhoRemessaAntecipada } from "@/features/nfe/services/remessa.service";
 import { COLUNAS_NOTA_DO_PEDIDO } from "@/lib/fiscal/nota-do-pedido";
 import { danfeDaNota } from "@/lib/fiscal/danfes-do-pedido";
 import {
@@ -1875,6 +1875,61 @@ export function NotasFiscaisPage() {
     );
   }
 
+  /**
+   * "Gerar nota de remessa (antes da venda)" (14/12/2026). A mercadoria sai agora
+   * com a remessa no nome de quem recebe; a venda para o comprador continua pelo
+   * Faturar, depois. Cria só o RASCUNHO (o serviço recusa pedido com venda
+   * autorizada ou com remessa antecipada autorizada) e abre a nota para conferir.
+   * O pedido continua na Fila.
+   */
+  const [gerandoRemessaAntecipadaId, setGerandoRemessaAntecipadaId] = useState<number | null>(null);
+
+  async function handleGerarRemessaAntecipada(idInt: number) {
+    if (gerandoRemessaAntecipadaId !== null) return;
+    if (!Number.isInteger(idInt) || idInt <= 0) {
+      showToast({ type: "warning", title: "Pedido não identificado." });
+      return;
+    }
+    setGerandoRemessaAntecipadaId(idInt);
+    try {
+      showToast({ type: "info", title: "Montando a nota de remessa antes da venda..." });
+      const res = await criarRascunhoRemessaAntecipada(idInt);
+      if (!res.ok) {
+        showToast({ type: "error", title: "Não foi possível gerar a remessa", description: res.motivo });
+        return;
+      }
+      showToast({
+        type: "success",
+        title: res.reaproveitado ? `Rascunho de remessa ${res.ref} já existia` : `Rascunho de remessa ${res.ref} criado`,
+        description: "Confira quem recebe, os itens e o transporte antes de emitir. A venda sai depois, pelo Faturar."
+      });
+      router.push(`/notas-fiscais/${res.id}`);
+    } catch (err) {
+      console.error("[NotasFiscaisPage] Erro ao gerar remessa antecipada:", err);
+      showToast({ type: "error", title: err instanceof Error ? err.message : "Erro ao gerar a nota de remessa." });
+    } finally {
+      setGerandoRemessaAntecipadaId(null);
+    }
+  }
+
+  function renderBotaoRemessaAntecipada(item: FaturavelOrigem) {
+    if (!canEmitNfe) return null;
+    const idInt = Number(item.id_int);
+    if (!Number.isInteger(idInt) || idInt <= 0) return null;
+    const gerando = gerandoRemessaAntecipadaId === idInt;
+    return (
+      <button
+        type="button"
+        onClick={() => void handleGerarRemessaAntecipada(idInt)}
+        disabled={gerandoRemessaAntecipadaId !== null || isFaturando}
+        title="Nota de remessa no nome de quem recebe, no endereço de entrega, antes da venda. A venda sai depois, pelo Faturar."
+        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#d7e5e8] bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition"
+      >
+        {gerando ? "Gerando remessa..." : "Gerar nota de remessa (antes da venda)"}
+      </button>
+    );
+  }
+
   function renderBotaoFaturadoFora(item: FaturavelOrigem) {
     if (!canMarcarFaturadoFora) return null;
     const marcando = marcandoFaturadoForaId === Number(item.id_int);
@@ -2876,6 +2931,7 @@ export function NotasFiscaisPage() {
                     {renderBotaoFaturadoFora(item)}
                     {renderBotaoMarcarEntregue(item)}
                     {renderBotaoNfse(item)}
+                    {renderBotaoRemessaAntecipada(item)}
                     {canEmitNfe ? (
                       <button
                         type="button"
@@ -2943,6 +2999,7 @@ export function NotasFiscaisPage() {
                   {renderBotaoFaturadoFora(item)}
                   {renderBotaoMarcarEntregue(item)}
                   {renderBotaoNfse(item)}
+                  {renderBotaoRemessaAntecipada(item)}
                   {canEmitNfe && (
                     <button
                       type="button"

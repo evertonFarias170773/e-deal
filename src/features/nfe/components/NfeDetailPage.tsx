@@ -31,7 +31,11 @@ import { useAppToast } from "@/components/common/AppToast";
 import { formatCurrency } from "@/lib/formatters/currency";
 import { formatDateTime, formatDataCivil } from "@/lib/formatters/date";
 import { StatusBadge } from "@/components/common/StatusBadge";
-import { buscarEnderecoDestinatario, salvarRecebedorDoEndereco } from "@/features/nfe/services/remessa.service";
+import {
+  buscarEnderecoDestinatario,
+  citarRemessaAntecipadaNaVenda,
+  salvarRecebedorDoEndereco
+} from "@/features/nfe/services/remessa.service";
 import { lerAvisoDeRemessaDoPedido } from "@/features/fiscal/services/aviso-remessa.service";
 import { FaixaDeRemessa } from "@/features/fiscal/components/AvisoDeRemessa";
 import { SelosDeObservacao } from "@/features/fiscal/components/SelosDeObservacao";
@@ -2500,6 +2504,22 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
         showToast({
           type: "info",
           title: `Transportadora preenchida pela expedição: ${transporte.transportadora ?? "cadastro vinculado"}.`
+        });
+      }
+
+      // Remessa ANTES da venda (14/12/2026): a venda cita a remessa autorizada
+      // (número e chave) nas informações adicionais. Aqui, e não na emissão,
+      // porque editar o texto de nota pronta a devolve a rascunho. Sem remessa
+      // antecipada autorizada, nada muda.
+      const citacao = await citarRemessaAntecipadaNaVenda({
+        id: note.id,
+        idInt: Number(note.id_int),
+        tipoNota: note.tipo_nota
+      });
+      if (citacao.citou) {
+        showToast({
+          type: "info",
+          title: `A nota cita a remessa NF ${citacao.numero} nas informações adicionais.`
         });
       }
 

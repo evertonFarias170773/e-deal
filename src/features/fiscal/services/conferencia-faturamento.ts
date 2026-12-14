@@ -505,11 +505,40 @@ export async function conferirFaturamento(idInt: number): Promise<ResultadoConfe
 
   const { data: notasRows } = await client
     .from("notas_fiscais")
-    .select("ref,status")
+    .select("ref,status,tipo_nota,numero_nf,ambiente")
     .eq("id_int", idInt);
 
-  const notasVivas = ((notasRows ?? []) as Array<{ ref: string; status: string | null }>).filter(
-    (nota) => !["CANCELADA", "DENEGADA"].includes(String(nota.status ?? "").toUpperCase())
+  const todasAsNotas = (notasRows ?? []) as Array<{
+    ref: string;
+    status: string | null;
+    tipo_nota: string | null;
+    numero_nf: string | null;
+    ambiente: string | null;
+  }>;
+
+  // A REMESSA não é nota de venda (14/12/2026): uma remessa antes da venda não
+  // faz do Faturar um "faturamento parcial". Ela ganha aviso próprio.
+  const remessasVivas = todasAsNotas.filter(
+    (nota) =>
+      String(nota.tipo_nota ?? "").trim().toUpperCase() === "REMESSA" &&
+      !["CANCELADA", "DENEGADA"].includes(String(nota.status ?? "").toUpperCase())
+  );
+  if (remessasVivas.length > 0) {
+    avisos.push({
+      codigo: "TEM_REMESSA",
+      titulo: `Este pedido tem nota de remessa: ${remessasVivas.map((nota) => `${nota.ref} (${nota.status})`).join(" · ")}.`,
+      encontrado: remessasVivas
+        .map((nota) => (nota.numero_nf ? `NF ${nota.numero_nf}` : nota.ref))
+        .join(" · "),
+      setor: "Fiscal",
+      onde: "A venda sai normal, para o comprador. Ao preparar o envio, ela cita a remessa autorizada nas informações adicionais."
+    });
+  }
+
+  const notasVivas = todasAsNotas.filter(
+    (nota) =>
+      String(nota.tipo_nota ?? "").trim().toUpperCase() !== "REMESSA" &&
+      !["CANCELADA", "DENEGADA"].includes(String(nota.status ?? "").toUpperCase())
   );
 
   if (notasVivas.length > 0) {
