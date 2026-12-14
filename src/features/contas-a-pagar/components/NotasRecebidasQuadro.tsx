@@ -24,6 +24,8 @@ import {
  * "Ciência registrada, aguardando a nota completa (cerca de 1 hora)"; com o XML completo, o detalhe
  * mostra produtos, vencimentos e o DANFE, com Importar e Ignorar. Nada é importado sozinho por aqui:
  * só no Importar (abre a conferência da P5 e quem salva é a Edina).
+ * 14/12 (clareza): o botão virou "Lançar esta nota" (mesma ciência, só daquela nota) e a linha mostra a
+ * etapa: "1. Ciência registrada..." e "2. Nota completa: confira e clique em Importar", com o Importar em destaque.
  */
 
 const formatarCnpj = (d: string | null) => {
@@ -106,7 +108,7 @@ export function NotasRecebidasQuadro({ empresas }: { empresas: Array<{ id: numbe
     setAviso(
       r.dado.completa
         ? `${n.emitente_nome ?? "Nota"}: a nota completa já está disponível.`
-        : `${n.emitente_nome ?? "Nota"}: ciência registrada na Sefaz. A nota completa costuma chegar em cerca de 1 hora; abra a linha de novo para ver os produtos.`
+        : `${n.emitente_nome ?? "Nota"}: ciência registrada na Sefaz (etapa 1). A nota completa costuma chegar em cerca de 1 hora; depois disso aparece o botão Importar.`
     );
     setExpandida(n.id);
     void carregarDetalhe(n.id);
@@ -147,8 +149,9 @@ export function NotasRecebidasQuadro({ empresas }: { empresas: Array<{ id: numbe
       {aberto && (
         <div className="mt-3 space-y-2">
           <p className="text-sm text-sky-900">
-            Notas emitidas contra a empresa que a automação não lançou sozinha. Clique na linha para ver o emitente; Ver nota completa
-            registra a ciência só daquela nota para liberar os produtos; Importar abre o título para conferir; Ignorar tira do quadro.
+            Notas emitidas contra a empresa que a automação não lançou sozinha. Para lançar uma nota: clique em Lançar esta nota
+            (registra a ciência só dela); em cerca de 1 hora a nota completa chega e aparece o botão Importar, que abre o título para
+            conferir e salvar. Clique na linha para ver o emitente e os produtos; Ignorar tira a nota do quadro.
           </p>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setAnteriores(false)}
@@ -203,9 +206,15 @@ export function NotasRecebidasQuadro({ empresas }: { empresas: Array<{ id: numbe
                           <td className="px-3 py-2 text-slate-700">
                             {n.motivo}
                             {sit === "AGUARDANDO" && !aceita && (
-                              <span className="mt-1 block text-xs font-semibold text-amber-800">Ciência registrada, aguardando a nota completa (cerca de 1 hora)</span>
+                              <span className="mt-1 block rounded-lg bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800">
+                                1. Ciência registrada, aguardando a nota completa (cerca de 1 hora)
+                              </span>
                             )}
-                            {sit === "COMPLETA" && !aceita && <span className="mt-1 block text-xs font-semibold text-emerald-700">Nota completa disponível</span>}
+                            {sit === "COMPLETA" && !aceita && (
+                              <span className="mt-1 block rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">
+                                2. Nota completa: confira e clique em Importar
+                              </span>
+                            )}
                             {n.ultimo_erro ? <span className="block text-xs text-red-600">{n.ultimo_erro}</span> : null}
                           </td>
                           <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
@@ -227,11 +236,11 @@ export function NotasRecebidasQuadro({ empresas }: { empresas: Array<{ id: numbe
                                     className="rounded-xl bg-[#0f9f9a] px-3 py-1.5 text-xs font-semibold text-white">Abrir importação</button>
                                 ) : sit === "COMPLETA" ? (
                                   <button type="button" onClick={() => router.push(`/contas-a-pagar/novo?nfe=${n.id}`)}
-                                    className="rounded-xl bg-[#0f9f9a] px-3 py-1.5 text-xs font-semibold text-white">Importar</button>
+                                    className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white shadow-md ring-4 ring-emerald-200">Importar</button>
                                 ) : sit === "SEM_CIENCIA" ? (
                                   <button type="button" disabled={ocupado !== null} onClick={() => verCompleta(n)}
                                     className="flex items-center gap-1 rounded-xl bg-[#0b2f4a] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60">
-                                    {ocupado === n.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null} Ver nota completa
+                                    {ocupado === n.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null} Lançar esta nota
                                   </button>
                                 ) : null}
                                 {botaoIgnorar(n)}
@@ -335,7 +344,7 @@ function DetalheLinha({ detalhe, onDanfe }: { detalhe: DetalheNota; onDanfe: () 
           </p>
         </div>
       ) : (
-        <p className="text-xs text-slate-500">Produtos e vencimentos aparecem quando a nota completa chegar (depois de Ver nota completa).</p>
+        <p className="text-xs text-slate-500">Produtos e vencimentos aparecem quando a nota completa chegar (cerca de 1 hora depois de Lançar esta nota).</p>
       )}
     </div>
   );

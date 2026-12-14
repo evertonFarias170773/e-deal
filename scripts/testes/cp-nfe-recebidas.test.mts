@@ -115,8 +115,16 @@ checar("Ver nota completa: só nota do quadro, não repete ciência, não grava 
 const rotaDetalhe = ler("src/app/api/contas-a-pagar/nfe-recebidas/[id]/detalhe/route.ts");
 checar("detalhe só lê (Focus GET e a consulta da Receita do cadastro)", rotaDetalhe.includes("consultarReceitaCnpj(") && !/\.rpc\(|method: "POST"/.test(rotaDetalhe), true);
 const quadroNovo = ler("src/features/contas-a-pagar/components/NotasRecebidasQuadro.tsx");
-checar("quadro: Ver nota completa, aguardando, Importar e DANFE; sem Aceitar",
-  ["Ver nota completa", "Ciência registrada, aguardando a nota completa (cerca de 1 hora)", ">Importar<", "Abrir o DANFE"].every((t) => quadroNovo.includes(t)) && !quadroNovo.includes("aceitarNota("), true);
+checar("quadro: Lançar esta nota, etapas 1 e 2, Importar e DANFE; sem Aceitar nem Ver nota completa",
+  ["Lançar esta nota", "1. Ciência registrada, aguardando a nota completa (cerca de 1 hora)", "2. Nota completa: confira e clique em Importar", ">Importar<", "Abrir o DANFE"].every((t) => quadroNovo.includes(t))
+    && !quadroNovo.includes("aceitarNota(") && !quadroNovo.includes("> Ver nota completa"), true);
+// 14/12: o botão Lançar esta nota continua chamando a mesma ciência de uma nota só.
+checar("Lançar esta nota chama verNotaCompleta(n.id), uma nota", /onClick=\{\(\) => verCompleta\(n\)\}[\s\S]{0,300}Lançar esta nota/.test(quadroNovo) && quadroNovo.includes("await verNotaCompleta(n.id)"), true);
+const listaPagina = ler("src/features/contas-a-pagar/ContasPagarListaPage.tsx");
+checar("lista: Aprovar na linha pela mesma RPC (cp_titulo_decidir) e faixa que filtra",
+  listaPagina.includes('decidirTitulo(tituloId, "APROVADO", "")') && listaPagina.includes("Mostrar só esses"), true);
+const servicoTitulos = ler("src/features/contas-a-pagar/services/titulos.service.ts");
+checar("card Aguardando aprovação conta títulos", servicoTitulos.includes('from("cp_titulos").select("id", { count: "exact", head: true }).eq("situacao", "AGUARDANDO_APROVACAO")'), true);
 const rodadaLib = ler("src/features/contas-a-pagar/lib/nfe-rodada.server.ts");
 const simulacao = rodadaLib.slice(rodadaLib.indexOf("export async function simularRodada"));
 checar("simulação não registra ciência nem cria título", /registrarCiencia|cp_nfe_titulo_automatico|cp_nfe_rodada_registrar/.test(simulacao), false);

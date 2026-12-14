@@ -4,7 +4,7 @@ import { empresaNaAutomacao } from "@/features/contas-a-pagar/lib/nfe-recebidas"
 import { consultarRecebida, registrarCiencia, tokenDaEmpresa } from "@/features/contas-a-pagar/lib/focus-recebidas.server";
 
 /**
- * POST /api/contas-a-pagar/nfe-recebidas/[id]/ciencia — botão "Ver nota completa" do quadro Notas
+ * POST /api/contas-a-pagar/nfe-recebidas/[id]/ciencia — botão "Lançar esta nota" (antes "Ver nota completa") do quadro Notas
  * recebidas (14/12/2026). Registra a ciência da operação na Sefaz pela Focus SÓ desta nota, no clique,
  * para a Focus liberar o XML completo. Não aceita nem importa a nota: ela segue no quadro, e só vira
  * título quando a Edina clicar em Importar. Nota que já tem manifestação ou XML completo: não repete.

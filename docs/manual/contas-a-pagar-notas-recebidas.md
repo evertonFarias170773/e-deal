@@ -1,6 +1,6 @@
 # Contas a Pagar: notas de fornecedor recebidas pela Focus (automação e quadro Notas recebidas)
 
-> **Última revisão:** 14/12/2026 (detalhe da linha com CNPJ, inscrição estadual e emitente na Receita; **Ver nota completa** no lugar de **Aceitar**; produtos, vencimentos e **Abrir o DANFE** com a nota completa; **Importar**; 11/12: automação só para Ideal Gráfica, Ideal Birô e E3 Brindes; filtro **Anteriores à automação** fora da contagem do quadro; rodada de hora em hora pelo n8n, no minuto 7; criação: automação de hora em hora por empresa, ciência da operação, título automático aguardando aprovação, quadro **Notas recebidas** com **Aceitar** e **Ignorar**, **Ler chave** procurando a nota na Focus, **Simular**)
+> **Última revisão:** 14/12/2026 (clareza: **Ver nota completa** virou **Lançar esta nota**; a linha mostra a etapa **1. Ciência registrada...** ou **2. Nota completa: confira e clique em Importar**, com o **Importar** em destaque; antes, no mesmo dia: detalhe da linha com CNPJ, inscrição estadual e emitente na Receita; **Ver nota completa** no lugar de **Aceitar**; produtos, vencimentos e **Abrir o DANFE** com a nota completa; **Importar**; 11/12: automação só para Ideal Gráfica, Ideal Birô e E3 Brindes; filtro **Anteriores à automação** fora da contagem do quadro; rodada de hora em hora pelo n8n, no minuto 7; criação: automação de hora em hora por empresa, ciência da operação, título automático aguardando aprovação, quadro **Notas recebidas** com **Aceitar** e **Ignorar**, **Ler chave** procurando a nota na Focus, **Simular**)
 > **Caminho no menu:** Financeiro → Contas a Pagar (quadro **Notas recebidas**) e Configurações → Contas a Pagar (liga e desliga)
 > **Endereço:** `/contas-a-pagar`, `/contas-a-pagar/novo?nfe=<número da nota recebida>` e `/configuracoes/contas-a-pagar`
 
@@ -18,7 +18,7 @@ A rodada roda de hora em hora, no minuto 7 (horário de Brasília), chamada por 
 ## Quem acessa
 
 - **Ligar e desligar** a automação e **Simular**: permissão **Administrar Contas a Pagar**.
-- Quadro **Notas recebidas** (detalhe da linha, **Ver nota completa**, **Importar**, **Ignorar**, **Abrir importação**): permissão **Lançar Contas a Pagar**.
+- Quadro **Notas recebidas** (detalhe da linha, **Lançar esta nota**, **Importar**, **Ignorar**, **Abrir importação**): permissão **Lançar Contas a Pagar**.
 - Hoje (11/12/2026) só o Super Administrador tem essas permissões.
 
 ## Botões e ações da tela
@@ -33,7 +33,8 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 | **Notas recebidas (N)** | Lista do Contas a Pagar, abaixo dos cards (só aparece quando há nota) | Abre ou fecha o quadro das notas que precisam de decisão. O número não conta as anteriores à automação. |
 | **Para decidir (N)** / **Anteriores à automação (N)** | Topo do quadro **Notas recebidas** | Troca entre as notas para decidir e as emitidas antes da ligação. Nas duas valem os mesmos botões. |
 | Clique na linha (seta à esquerda) | Linha da nota no quadro | Abre o detalhe, sem registrar nada na Sefaz: CNPJ, inscrição estadual e o emitente na Receita (razão social, fantasia, cidade/UF, atividade principal). Com a nota completa, mostra também os produtos (descrição, quantidade, valor unitário, valor, CFOP) e os vencimentos. |
-| **Ver nota completa** | Linha da nota sem ciência | Registra a ciência da operação na Sefaz **só desta nota**, no clique, para liberar a nota completa. Não importa nada. A linha passa a mostrar **Ciência registrada, aguardando a nota completa (cerca de 1 hora)**. |
+| **Lançar esta nota** | Linha da nota sem ciência | Primeiro passo para lançar a nota: registra a ciência da operação na Sefaz **só desta nota**, no clique, para liberar a nota completa. Ainda não cria o título. A linha passa a mostrar a etapa **1. Ciência registrada, aguardando a nota completa (cerca de 1 hora)**. (Até 14/12 o botão se chamava **Ver nota completa**.) |
+| **2. Nota completa: confira e clique em Importar** | Coluna **Por que está aqui**, quando a nota completa chegou | Aviso de que a nota está pronta para lançar. O botão **Importar** fica em destaque, em verde. |
 | **Importar** | Linha da nota com a nota completa | Abre o **Novo título** com o XML da nota, para conferir e salvar. Só aqui a nota vira título. |
 | **Abrir o DANFE** | Detalhe da nota completa | Abre o PDF da DANFE numa aba nova (link temporário da Focus). |
 | **Abrir importação** | Linha de nota aceita antes de 14/12 (botão **Aceitar**, que saiu da tela) | Abre o **Novo título** com o XML da nota, para conferir e salvar. |
@@ -52,15 +53,15 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 
 1. Na lista do Contas a Pagar, abra **Notas recebidas** e leia **Por que está aqui**.
 2. Clique na linha para ver o CNPJ, a inscrição estadual e o emitente na Receita. Isso não registra nada na Sefaz.
-3. Para ver os produtos, clique em **Ver nota completa**. A ciência é registrada só para esta nota, e a linha mostra **Ciência registrada, aguardando a nota completa (cerca de 1 hora)**. Volte mais tarde e abra a linha de novo.
-4. Com a nota completa (ou se ela já veio completa, como de fornecedor conhecido), o detalhe mostra produtos, vencimentos e **Abrir o DANFE**.
-5. Para lançar, clique em **Importar**: abre o **Novo título** já preenchido; confira e clique em **Salvar rascunho** ou **Enviar para aprovação**. A nota não vira título sozinha por este caminho.
+3. Para lançar a nota, clique em **Lançar esta nota**. A ciência é registrada só para esta nota, e a linha mostra **1. Ciência registrada, aguardando a nota completa (cerca de 1 hora)**. Volte mais tarde.
+4. Quando a nota completa chega (ou se ela já veio completa), a linha mostra **2. Nota completa: confira e clique em Importar**, e o detalhe mostra produtos, vencimentos e **Abrir o DANFE**.
+5. Clique em **Importar** (o botão verde em destaque): abre o **Novo título** já preenchido; confira e clique em **Salvar rascunho** ou **Enviar para aprovação**. A nota não vira título sozinha por este caminho.
 6. Se a nota não é para pagar (por exemplo, remessa para conserto), clique em **Ignorar** e em **Confirmar**.
 
 ### Lançar uma nota emitida antes da ligação
 
 1. No quadro **Notas recebidas**, clique em **Anteriores à automação (N)**.
-2. Ache a nota e siga os passos de uma nota do quadro principal (**Ver nota completa** e depois **Importar**).
+2. Ache a nota e siga os passos de uma nota do quadro principal (**Lançar esta nota** e depois **Importar**).
 3. As outras podem ficar ali: não contam no quadro e não precisam ser ignoradas uma por uma.
 
 ### Lançar pela chave da DANFE
@@ -77,7 +78,7 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 - Nota cancelada ou denegada pelo emitente é ignorada. Se for cancelada depois de virar título, volta ao quadro pedindo para conferir o título.
 - O título automático nasce **Aguardando aprovação** e passa pela aprovação como qualquer outro. Quem aprova pode ser qualquer pessoa com **Aprovar Títulos a Pagar** (não há "quem lançou").
 - Uma falha numa nota ou numa empresa não para as outras. Ciência recusada 5 vezes manda a nota para o quadro com o erro.
-- **Ver nota completa** registra a ciência de uma nota por vez, no clique, e não importa a nota: só **Importar** cria o título, e quem salva é a conferência. Nota que já tem ciência ou já está completa não recebe outra. Nada registra ciência ao abrir o detalhe, ao listar, ao simular ou ao ler a chave.
+- **Lançar esta nota** registra a ciência de uma nota por vez, no clique, e não importa a nota: só **Importar** cria o título, e quem salva é a conferência. Nota que já tem ciência ou já está completa não recebe outra. Nada registra ciência ao abrir o detalhe, ao listar, ao simular ou ao ler a chave.
 - O resumo da Focus não traz inscrição estadual: o detalhe mostra a do XML, quando a nota está completa, ou a da Receita.
 - Nota aceita antes de 14/12 pelo botão **Aceitar** (que saiu da tela) segue a regra antiga: a rodada lança o título quando o XML completo chegar.
 - Desligada, a empresa não entra na rodada. Hoje (11/12/2026) todas as empresas estão **desligadas**.

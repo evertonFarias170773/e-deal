@@ -49,7 +49,8 @@ export type FiltrosLista = {
   card: string;
 };
 
-export type Contadores = { vencidos: number; hoje: number; proximos3: number; aguardando: number; pendencias: number };
+/** aguardando = títulos aguardando aprovação; aguardandoParcelas = as parcelas deles. */
+export type Contadores = { vencidos: number; hoje: number; proximos3: number; aguardando: number; aguardandoParcelas: number; pendencias: number };
 
 const COLUNAS =
   "parcela_id,titulo_id,parcela_numero,parcelas_total,vencimento,valor,valor_a_pagar,parcela_situacao,titulo_situacao,empresa_id,empresa_nome,fornecedor_codigo,fornecedor_nome,tipo_documento,numero_documento,serie,valor_total,categoria_nome,forma_pagamento,tem_codigo_barras,tem_pix,semelhante_confirmado";
@@ -85,15 +86,21 @@ export async function listarParcelas(
   if (f.busca.trim()) lista = lista.ilike("busca", `%${f.busca.trim().toLowerCase()}%`);
 
   const contar = (q: ReturnType<typeof base>) => q.limit(1);
-  const [r, cv, ch, cp, ca, cpd] = await Promise.all([
+  const [r, cv, ch, cp, ca, cpd, cap] = await Promise.all([
     lista.order("vencimento", { ascending: true }).order("titulo_id").order("parcela_numero").limit(500),
     contar(emAberto().lt("vencimento", janelas.hoje)),
     contar(emAberto().eq("vencimento", janelas.hoje)),
     contar(emAberto().gte("vencimento", janelas.amanha).lte("vencimento", janelas.ate3dias)),
-    contar(base().eq("titulo_situacao", "AGUARDANDO_APROVACAO")),
-    contar(base().eq("parcela_situacao", "PENDENTE_CONFERENCIA"))
+    // 14/12: o card Aguardando aprovação conta TÍTULOS (a faixa de aprovação também), não parcelas.
+    (() => {
+      let q = client.from("cp_titulos").select("id", { count: "exact", head: true }).eq("situacao", "AGUARDANDO_APROVACAO");
+      if (f.empresaId) q = q.eq("empresa_id", Number(f.empresaId));
+      return q;
+    })(),
+    contar(base().eq("parcela_situacao", "PENDENTE_CONFERENCIA")),
+    contar(base().eq("titulo_situacao", "AGUARDANDO_APROVACAO"))
   ]);
-  const erro = r.error ?? cv.error ?? ch.error ?? cp.error ?? ca.error ?? cpd.error;
+  const erro = r.error ?? cv.error ?? ch.error ?? cp.error ?? ca.error ?? cpd.error ?? cap.error;
   if (erro) return { ok: false, erro: mensagemErroTitulo(erro) };
   return {
     ok: true,
@@ -104,7 +111,7 @@ export async function listarParcelas(
         valor_a_pagar: Number(l.valor_a_pagar),
         valor_total: Number(l.valor_total)
       })),
-      contadores: { vencidos: cv.count ?? 0, hoje: ch.count ?? 0, proximos3: cp.count ?? 0, aguardando: ca.count ?? 0, pendencias: cpd.count ?? 0 }
+      contadores: { vencidos: cv.count ?? 0, hoje: ch.count ?? 0, proximos3: cp.count ?? 0, aguardando: ca.count ?? 0, aguardandoParcelas: cap.count ?? 0, pendencias: cpd.count ?? 0 }
     }
   };
 }
