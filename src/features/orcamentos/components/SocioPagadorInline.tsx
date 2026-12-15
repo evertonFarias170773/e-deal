@@ -39,6 +39,8 @@ export type SocioConfirmado = {
   documento: string;
   tipoRelacao: string;
   enderecoPrincipalId: string | null;
+  /** Id da linha do vínculo (`clientes_socios.id`); vem preenchido no confirmar. */
+  idVinculo: string | null;
 };
 
 type Previa = {

@@ -1,6 +1,6 @@
 # Proposta: aba Geral
 
-> **Última revisão:** 06/12/2026 (orçamento do site chega com um lote por modelo, com nome, cor e quantidade, na aba Pedido, em todo produto que não é de prateleira; endereço escolhido no site, ou digitado igual a um do cadastro, não cria endereço novo). 02/12/2026 (quadro **Pedido do site** no topo da aba, só em orçamento que o cliente criou no site: login do cliente, aviso **E-mail do site não confirmado no cadastro**, orientações da arte e **Abrir anexo**). 16/11/2026 (**Enviar pelo ChatGuru** sem alteração na tela grava só o texto do bloco 9 e envia, também em proposta paga; conversa do ChatGuru com número de fora do Brasil aparece em **Contatos do pedido**; a conversa pré-marcada e não gravada é gravada pelo **Salvar**, também em proposta paga). 15/11/2026 (proposta com desconto da gerência: os demais salvam o que não afeta o valor; erro **Desconto da gerência**). 14/11/2026 (botão **Enviar pelo ChatGuru** no bloco 9; bloco 3 vira **Contatos do pedido**: uma ou mais conversas do ChatGuru, uma principal que é o Comprador; sai a lista de contatos do cadastro; contato exigido no Enviar para arte e na Liberação para produção. Antes, 11/11/2026: endereço com a rua gravada como "[object Object]" aparece como **Rua com erro no cadastro (corrija pelo lápis)** e abre com a rua em branco. Antes, no mesmo dia: campo **Observação para a nota fiscal** no fim do bloco 4, que sai impresso na NF-e e na NFS-e; o bloco 10 continua interno. Antes, no mesmo dia: bloco **Conversa do WhatsApp** no Contato responsável: escolhe a conversa do ChatGuru, a mesma do Comprador da aba Artes)
+> **Última revisão:** 15/12/2026 (no **+ Adicionar novo sócio**, proposta que já tem entrega escolhida mantém a entrega e o frete; o endereço principal do sócio só é pré-selecionado quando ainda não há entrega; o sócio novo fica como pagador já no primeiro **Salvar**). 06/12/2026 (orçamento do site chega com um lote por modelo, com nome, cor e quantidade, na aba Pedido, em todo produto que não é de prateleira; endereço escolhido no site, ou digitado igual a um do cadastro, não cria endereço novo). 02/12/2026 (quadro **Pedido do site** no topo da aba, só em orçamento que o cliente criou no site: login do cliente, aviso **E-mail do site não confirmado no cadastro**, orientações da arte e **Abrir anexo**). 16/11/2026 (**Enviar pelo ChatGuru** sem alteração na tela grava só o texto do bloco 9 e envia, também em proposta paga; conversa do ChatGuru com número de fora do Brasil aparece em **Contatos do pedido**; a conversa pré-marcada e não gravada é gravada pelo **Salvar**, também em proposta paga). 15/11/2026 (proposta com desconto da gerência: os demais salvam o que não afeta o valor; erro **Desconto da gerência**). 14/11/2026 (botão **Enviar pelo ChatGuru** no bloco 9; bloco 3 vira **Contatos do pedido**: uma ou mais conversas do ChatGuru, uma principal que é o Comprador; sai a lista de contatos do cadastro; contato exigido no Enviar para arte e na Liberação para produção. Antes, 11/11/2026: endereço com a rua gravada como "[object Object]" aparece como **Rua com erro no cadastro (corrija pelo lápis)** e abre com a rua em branco. Antes, no mesmo dia: campo **Observação para a nota fiscal** no fim do bloco 4, que sai impresso na NF-e e na NFS-e; o bloco 10 continua interno. Antes, no mesmo dia: bloco **Conversa do WhatsApp** no Contato responsável: escolhe a conversa do ChatGuru, a mesma do Comprador da aba Artes)
 > **Caminho no menu:** Pedidos → abrir um pedido → aba **Geral**
 > **Endereço:** `/orcamentos/<número>/editar` (em proposta nova, `/orcamentos/novo`)
 
@@ -168,7 +168,8 @@ O que acontece depois:
    - "cadastro existente, ainda sem vínculo": clique em **Vincular e usar como pagador**.
    - "Sem cadastro — dados da Receita" (CNPJ): confira o nome e clique em **Confirmar e usar como pagador**. O sistema cria o cadastro, o endereço principal e o vínculo.
    - "CPF sem cadastro": cadastre a pessoa na tela de Clientes e volte para vinculá-la pelo documento.
-4. O sócio vira o pagador e o endereço principal dele fica pré-selecionado para entrega. Troque no bloco 5 se a entrega for em outro lugar.
+4. O sócio vira o pagador. Se a proposta já tem endereço de entrega escolhido, a entrega e o frete continuam os mesmos. Se ainda não tem, o endereço principal do sócio fica pré-selecionado para entrega; troque no bloco 5 se a entrega for em outro lugar.
+5. Clique em **Salvar alterações** uma vez: o sócio fica gravado como pagador, sem precisar sair e entrar de novo.
 
 ### Escolher o endereço de entrega (bloco 5. Endereço de entrega)
 
@@ -311,6 +312,7 @@ A escolha entre proposta avulsa e proposta com produtos do catálogo não fica n
 - `src/features/orcamentos/lib/campos-do-endereco.ts`
 - `src/features/orcamentos/lib/boxes-da-lateral.ts`
 - `src/features/orcamentos/components/SocioPagadorInline.tsx`
+- `src/app/api/orcamentos/socio-pagador/route.ts`
 - `src/features/orcamentos/components/ContactEditModal.tsx`
 - `src/features/cadastros/components/DocumentoRecebedorFields.tsx`
 - `src/features/orcamentos/services/orcamentos.service.ts`

@@ -2749,11 +2749,25 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
    * O sócio voltou pronto da rota: pagador já gravado no banco, vínculo criado.
    *
    * Aqui é só alinhar a TELA, sem recarregar a página: o vínculo entra na lista
-   * "Outras opções de pagador", ele vira o selecionado e o endereço principal
-   * dele fica pré-escolhido no bloco 5 — que continua sendo gravado só no
-   * Salvar, como desde 21/08/2026.
+   * "Outras opções de pagador" e vira o selecionado.
+   *
+   * ID DO VÍNCULO (15/12/2026): o pagador selecionado é o id da linha de
+   * `clientes_socios`, o mesmo que a lista carregada do banco usa e que o Salvar
+   * procura. Antes ia o número do cliente: o Salvar não achava o vínculo,
+   * gravava o cliente principal como pagador e o CEP vazio, e só o segundo
+   * Salvar (depois de sair e entrar) acertava — 37 casos em 60 dias, ex. 26626.
+   *
+   * ENTREGA (15/12/2026, regra do Everton): trocar o pagador não muda a entrega
+   * nem o frete. O principal do sócio só é pré-escolhido quando a proposta ainda
+   * não tem entrega; havendo uma, ela fica (e o frete, que depende dela, também).
+   * Nada é gravado até o Salvar, como desde 21/08/2026.
    */
   function aplicarSocioPagador(socio: SocioConfirmado) {
+    const jaListado = (cliente?.vinculosComerciais ?? []).find(
+      (v) => Number(v.idClienteRelacionado) === Number(socio.idCliente)
+    );
+    const idDoVinculo = jaListado?.id ?? socio.idVinculo ?? String(socio.idCliente);
+
     setCliente((atual) => {
       if (!atual) return atual;
       const jaTem = (atual.vinculosComerciais ?? []).some(
@@ -2765,7 +2779,7 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
         vinculosComerciais: [
           ...(atual.vinculosComerciais ?? []),
           {
-            id: String(socio.idCliente),
+            id: idDoVinculo,
             idClienteRelacionado: socio.idCliente,
             nome: socio.fantasia || socio.nome,
             documento: socio.documento,
@@ -2775,15 +2789,17 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
       };
     });
 
-    updateField("compradorId", String(socio.idCliente));
+    updateField("compradorId", idDoVinculo);
+    const entregaJaEscolhida = Boolean(formRef.current.enderecoId);
 
     void (async () => {
       try {
         const { cadastro } = await getCadastroCompleto(socio.idCliente);
         if (!cadastro) return;
         setCompradorAddresses(cadastro.enderecos || []);
-        // Pré-seleção do endereço: o principal do sócio, quando ele tem um. O
-        // usuário troca depois se quiser; nada é gravado até o Salvar.
+        // Sem entrega escolhida, o principal do sócio (ou o primeiro) é
+        // pré-escolhido; o usuário troca depois se quiser.
+        if (entregaJaEscolhida || formRef.current.enderecoId) return;
         const principal =
           (cadastro.enderecos || []).find((e) => (e.tipo || "").trim().toLowerCase() === "principal") ||
           (cadastro.enderecos || [])[0];

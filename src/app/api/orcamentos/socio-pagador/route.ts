@@ -91,6 +91,13 @@ type SocioResolvido = {
   documento: string;
   tipoRelacao: string;
   enderecoPrincipalId: string | null;
+  /**
+   * Id da linha de `clientes_socios` (15/12/2026). É ele que a tela usa como
+   * pagador selecionado e que o Salvar procura em `vinculosComerciais`; com o
+   * número do cliente no lugar, o Salvar não achava o vínculo e voltava o
+   * pagador para o cliente principal. Nulo só no `buscar` sem vínculo (caso B).
+   */
+  idVinculo: string | null;
 };
 
 function texto(valor: unknown): string {
@@ -338,7 +345,8 @@ export async function POST(request: Request) {
       fantasia: existente.fantasia ? texto(existente.fantasia) : null,
       documento: texto(existente.documento),
       tipoRelacao: texto(vinculo?.tipo_relacao) || "vinculo_comercial",
-      enderecoPrincipalId: endereco.id
+      enderecoPrincipalId: endereco.id,
+      idVinculo: vinculo?.id ?? null
     };
 
     if (Number(existente.id_cliente) === idClientePrincipal) {
@@ -495,14 +503,17 @@ export async function POST(request: Request) {
     .eq("id_cliente", idSocio)
     .maybeSingle();
   const endereco = await enderecoPrincipalDoCliente(supabase, idSocio!);
+  // O INSERT acima não devolve a linha: relida aqui para a tela ter o id do vínculo.
+  const vinculoFinal = vinculoExistente ?? (await jaEhVinculo(supabase, idClientePrincipal, idSocio!));
 
   const socio: SocioResolvido = {
     idCliente: idSocio!,
     nome: texto(socioRow?.nome),
     fantasia: socioRow?.fantasia ? texto(socioRow.fantasia) : null,
     documento: texto(socioRow?.documento) || digitos,
-    tipoRelacao: texto(vinculoExistente?.tipo_relacao) || "vinculo_comercial",
-    enderecoPrincipalId: endereco.id
+    tipoRelacao: texto(vinculoFinal?.tipo_relacao) || "vinculo_comercial",
+    enderecoPrincipalId: endereco.id,
+    idVinculo: vinculoFinal?.id ?? null
   };
 
   return NextResponse.json({ success: true, socio, criouCadastro, criouVinculo, pagadorGravado: temProposta });
