@@ -5,6 +5,11 @@ import { Download, ExternalLink, Loader2, Paperclip } from "lucide-react";
 import { formatDateTime } from "@/lib/formatters/date";
 import { ANEXO_CP_ACCEPT, TIPOS_ANEXO, rotuloTipoAnexo, tamanhoLegivel, tipoSugerido } from "../lib/anexos";
 import { enviarAnexo, linkDoAnexo, listarAnexos, removerAnexo, type Anexo } from "../services/anexos.service";
+import {
+  BOTAO_PERIGO,
+  BOTAO_PRIMARIO,
+  BOTAO_SECUNDARIO
+} from "../lib/estilo";
 
 /**
  * Quadro "Anexos" do título (Contas a Pagar, P4, 10/12/2026): nota, XML, boleto, contrato, recibo e
@@ -135,10 +140,10 @@ export function AnexosTituloCard({ tituloId, podeAnexar }: { tituloId: number; p
               {removendo === a.id && (
                 <div className="mt-2 flex flex-col gap-2 sm:flex-row">
                   <input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo da remoção" className={inputClass} />
-                  <button type="button" disabled={ocupado} onClick={() => remover(a.id)} className="rounded-2xl border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-700 disabled:opacity-60">
+                  <button type="button" disabled={ocupado} onClick={() => remover(a.id)} className={BOTAO_PERIGO}>
                     Confirmar remoção
                   </button>
-                  <button type="button" onClick={() => setRemovendo(null)} className="rounded-2xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700">
+                  <button type="button" onClick={() => setRemovendo(null)} className={BOTAO_SECUNDARIO}>
                     Voltar
                   </button>
                 </div>
@@ -175,7 +180,7 @@ export function AnexosTituloCard({ tituloId, podeAnexar }: { tituloId: number; p
             <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Descrição (opcional)</span>
             <input value={descricao} onChange={(e) => setDescricao(e.target.value)} className={inputClass} />
           </label>
-          <button type="button" disabled={ocupado} onClick={enviar} className="rounded-2xl bg-[#0b2f4a] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">
+          <button type="button" disabled={ocupado} onClick={enviar} className={BOTAO_PRIMARIO}>
             {ocupado ? "Enviando..." : "Enviar anexo"}
           </button>
           <p className="text-xs text-slate-500 md:col-span-4">PDF, imagem (PNG, JPG, WEBP) ou XML, até 15 MB por arquivo.</p>

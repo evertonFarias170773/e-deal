@@ -17,6 +17,11 @@ import {
   type PendenciaDoTitulo
 } from "../services/baixas.service";
 import { RegistrarBaixaPainel } from "./RegistrarBaixaPainel";
+import {
+  BOTAO_PRIMARIO,
+  BOTAO_SECUNDARIO,
+  BOTAO_SUCESSO
+} from "../lib/estilo";
 
 /**
  * Contas a Pagar, P7 (10/12/2026): quadro Pagamentos do título. Registrar pagamento (contas_pagar.baixar,
@@ -25,7 +30,7 @@ import { RegistrarBaixaPainel } from "./RegistrarBaixaPainel";
  * complemento. O banco confere tudo de novo.
  */
 
-const botaoPequeno = "rounded-xl border px-3 py-1.5 text-xs font-semibold disabled:opacity-60";
+const botaoPequeno = "inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-bold shadow-sm transition hover:brightness-95 disabled:opacity-60";
 const inputClass = "w-full rounded-2xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#0f9f9a] focus:ring-4 focus:ring-[#dff8f6]";
 
 export function PagamentosTituloCard({
@@ -103,10 +108,10 @@ export function PagamentosTituloCard({
         <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">{rotulo}</span>
         <input value={motivo} onChange={(e) => setMotivo(e.target.value)} className={inputClass} />
       </label>
-      <button type="button" disabled={gravando} onClick={confirmarAcao} className="rounded-2xl bg-[#0b2f4a] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">
+      <button type="button" disabled={gravando} onClick={confirmarAcao} className={BOTAO_PRIMARIO}>
         Confirmar
       </button>
-      <button type="button" onClick={() => { setAcao(null); setMotivo(""); }} className="rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700">
+      <button type="button" onClick={() => { setAcao(null); setMotivo(""); }} className={BOTAO_SECUNDARIO}>
         Voltar
       </button>
     </div>
@@ -135,7 +140,7 @@ export function PagamentosTituloCard({
         <h2 className="text-lg font-semibold text-slate-950">Pagamentos</h2>
         {podeRegistrar && (
           <button type="button" onClick={() => setPainel({ tipo: "PAGAR" })}
-            className="flex items-center gap-1.5 self-start rounded-2xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white">
+            className={`${BOTAO_SUCESSO} self-start`}>
             <Banknote className="h-4 w-4" /> Registrar pagamento
           </button>
         )}

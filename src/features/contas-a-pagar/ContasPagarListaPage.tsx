@@ -1,10 +1,24 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Banknote, CalendarClock, CalendarDays, CheckCircle2, Clock, Loader2, Plus, Scale } from "lucide-react";
+import { AlertTriangle, Banknote, CalendarClock, CalendarDays, CheckCircle2, Clock, Loader2, Plus, Scale, Search } from "lucide-react";
+import { PageHeader } from "@/components/common/PageHeader";
+import { SummaryCard } from "@/components/common/SummaryCard";
+import { ResponsiveList, type Column } from "@/components/common/ResponsiveList";
 import { NotasRecebidasQuadro } from "./components/NotasRecebidasQuadro";
+import { SituacaoParcelaBadge, SituacaoTituloBadge, VencidoBadge } from "./components/SituacaoBadge";
+import {
+  BOTAO_CABECALHO,
+  BOTAO_LIMPAR_FILTROS,
+  BOTAO_SECUNDARIO,
+  BOTAO_SUCESSO,
+  CAMPO_FILTRO,
+  CONTEXTO_CP,
+  LINHA_SUCESSO,
+  SECAO_FILTROS
+} from "./lib/estilo";
 import { RegistrarBaixaPainel } from "./components/RegistrarBaixaPainel";
 import { parcelaBaixavel } from "./lib/baixas";
 import { resumoLote, type ResultadoLote } from "./lib/aprovacao";
@@ -13,13 +27,7 @@ import { useAuth } from "@/features/auth/AuthProvider";
 import { hasPermissao } from "@/features/auth/usuarios.service";
 import { formatCurrency } from "@/lib/formatters/currency";
 import { formatDataCivil, hojeEmSaoPaulo } from "@/lib/formatters/date";
-import {
-  SITUACOES_TITULO,
-  janelasDosCards,
-  rotuloSituacaoParcela,
-  rotuloSituacaoTitulo,
-  rotuloTipoDocumento
-} from "./lib/titulos";
+import { SITUACOES_TITULO, janelasDosCards, rotuloTipoDocumento } from "./lib/titulos";
 import {
   lerEmpresas,
   listarParcelas,
@@ -36,31 +44,15 @@ import {
  * parcelas marcadas e card Pendente de conferência. Etapa 2: quadro Notas recebidas (Focus).
  */
 
-const inputClass =
-  "w-full rounded-2xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#0f9f9a] focus:ring-4 focus:ring-[#dff8f6]";
-
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
 const filtrosVazios = (): FiltrosLista => ({ empresaId: "", situacao: "", vencimentoDe: "", vencimentoAte: "", busca: "", card: "" });
 
-function Card({ titulo, valor, icone, ativo, tom, onClick, detalhe }: {
-  titulo: string; valor: number; icone: ReactNode; ativo: boolean; tom: string; onClick: () => void; detalhe?: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`rounded-3xl border bg-white p-4 text-left shadow-sm transition hover:shadow-md ${ativo ? "border-[#0f9f9a] ring-2 ring-[#dff8f6]" : "border-[#d7e5e8]"}`}
-    >
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm font-medium text-slate-500">{titulo}</p>
-        <span className={`rounded-2xl p-2 ${tom}`}>{icone}</span>
-      </div>
-      <strong className="mt-2 block text-2xl font-bold text-slate-950">{valor}</strong>
-      {detalhe ? <span className="block text-xs text-slate-500">{detalhe}</span> : null}
-    </button>
-  );
-}
+/** Linha aguardando aprovação: o roxo de antes, agora pela ResponsiveList (vale no tema escuro). */
+const DESTAQUE_AGUARDANDO = {
+  base: "color-mix(in srgb, #8b5cf6 9%, transparent)",
+  hover: "color-mix(in srgb, #8b5cf6 16%, transparent)"
+};
 
 export function ContasPagarListaPage() {
   const router = useRouter();
@@ -176,71 +168,154 @@ export function ContasPagarListaPage() {
 
   const alternarCard = (card: string) => setFiltros((f) => ({ ...f, card: f.card === card ? "" : card }));
   const total = linhas.reduce((s, l) => s + (l.parcela_situacao === "CANCELADA" ? 0 : l.valor_a_pagar), 0);
+  const vencidaNaTela = (l: LinhaParcela) =>
+    l.parcela_situacao === "ABERTA" && l.vencimento < janelas.hoje && l.titulo_situacao !== "CANCELADO";
+  const mostrarSelecao = podeAprovar || podeBaixar;
+
+  const colunas: Column<LinhaParcela>[] = [
+    ...(mostrarSelecao
+      ? [
+          {
+            header: "",
+            cell: (l: LinhaParcela) => (
+              <>
+                {podeAprovar && l.titulo_situacao === "AGUARDANDO_APROVACAO" && (
+                  <input type="checkbox" aria-label={`Selecionar título ${l.titulo_id}`} checked={selecionados.has(l.titulo_id)}
+                    onChange={() => alternarSelecao(l.titulo_id)} className="h-4 w-4 accent-emerald-700" />
+                )}
+                {podeBaixar && parcelaBaixavel(l.titulo_situacao, l.parcela_situacao) && (
+                  <input type="checkbox" aria-label={`Pagar título ${l.titulo_id} parcela ${l.parcela_numero}`} checked={parcelasMarcadas.has(l.parcela_id)}
+                    onChange={() => alternarParcela(l.parcela_id)} className="h-4 w-4 accent-emerald-700" />
+                )}
+              </>
+            )
+          }
+        ]
+      : []),
+    {
+      header: "Vencimento",
+      cell: (l) => (
+        <span className={`whitespace-nowrap font-semibold ${vencidaNaTela(l) ? "text-red-600" : ""}`}>{formatDataCivil(l.vencimento)}</span>
+      )
+    },
+    {
+      header: "Fornecedor",
+      cell: (l) => (
+        <>
+          <span className="font-semibold">{l.fornecedor_nome}</span>
+          {l.fornecedor_codigo ? <span className="ml-1 text-xs text-slate-400">#{l.fornecedor_codigo}</span> : null}
+        </>
+      )
+    },
+    {
+      header: "Documento",
+      cell: (l) => (
+        <>
+          {rotuloTipoDocumento(l.tipo_documento)} {l.numero_documento ?? ""}{l.serie ? `/${l.serie}` : ""}
+          <span className="block text-xs text-slate-500">título {l.titulo_id}</span>
+        </>
+      )
+    },
+    { header: "Parcela", cell: (l) => `${l.parcela_numero}/${l.parcelas_total}`, align: "center" },
+    { header: "Valor", cell: (l) => <span className="whitespace-nowrap font-semibold">{formatCurrency(l.valor_a_pagar)}</span>, align: "right" },
+    {
+      header: "Situação",
+      cell: (l) => (
+        <div className="flex flex-col items-center gap-1">
+          <SituacaoTituloBadge situacao={l.titulo_situacao} />
+          {vencidaNaTela(l) ? <VencidoBadge /> : null}
+          {l.parcela_situacao !== "ABERTA" ? <SituacaoParcelaBadge situacao={l.parcela_situacao} prefixo="Parcela" /> : null}
+        </div>
+      ),
+      align: "center"
+    },
+    { header: "Empresa", cell: (l) => <span className="text-slate-600">{l.empresa_nome}</span> },
+    ...(podeAprovar
+      ? [
+          {
+            header: "Ações",
+            align: "right" as const,
+            cell: (l: LinhaParcela) =>
+              l.titulo_situacao === "AGUARDANDO_APROVACAO" ? (
+                <button type="button" disabled={aprovandoUm !== null || aprovando}
+                  onClick={() => void aprovarUm(l.titulo_id)} className={LINHA_SUCESSO}>
+                  {aprovandoUm === l.titulo_id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                  {l.parcelas_total > 1 ? "Aprovar título" : "Aprovar"}
+                </button>
+              ) : null
+          }
+        ]
+      : [])
+  ];
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 px-4 py-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-950">Contas a Pagar</h1>
-          <p className="text-sm text-slate-500">Parcelas a pagar por vencimento. Clique na linha para abrir o título.</p>
-        </div>
-        {podeLancar && (
-          <Link href="/contas-a-pagar/novo" className="flex items-center gap-1.5 self-start rounded-2xl bg-[#0b2f4a] px-4 py-2.5 text-sm font-semibold text-white">
-            <Plus className="h-4 w-4" /> Novo título
-          </Link>
-        )}
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Contas a Pagar"
+        subtitle="Parcelas a pagar por vencimento. Clique na linha para abrir o título."
+        context={CONTEXTO_CP}
+        action={
+          podeLancar ? (
+            <Link href="/contas-a-pagar/novo" className={BOTAO_CABECALHO}>
+              <Plus className="h-4 w-4" /> Novo título
+            </Link>
+          ) : undefined
+        }
+      />
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <Card titulo="Vencidos" valor={contadores.vencidos} ativo={filtros.card === "vencidos"} onClick={() => alternarCard("vencidos")}
-          tom="bg-red-50 text-red-700" icone={<AlertTriangle className="h-5 w-5" />} />
-        <Card titulo="Vence hoje" valor={contadores.hoje} ativo={filtros.card === "hoje"} onClick={() => alternarCard("hoje")}
-          tom="bg-amber-50 text-amber-700" icone={<CalendarClock className="h-5 w-5" />} />
-        <Card titulo="Próximos 3 dias" valor={contadores.proximos3} ativo={filtros.card === "proximos3"} onClick={() => alternarCard("proximos3")}
-          tom="bg-sky-50 text-sky-700" icone={<CalendarDays className="h-5 w-5" />} />
-        <Card titulo="Aguardando aprovação" valor={contadores.aguardando} ativo={filtros.card === "aguardando"} onClick={() => alternarCard("aguardando")}
-          detalhe={contadores.aguardando > 0 ? `${plural(contadores.aguardando, "título", "títulos")} · ${plural(contadores.aguardandoParcelas, "parcela", "parcelas")}` : "títulos"}
-          tom="bg-violet-50 text-violet-700" icone={<Clock className="h-5 w-5" />} />
-        <Card titulo="Pendente de conferência" valor={contadores.pendencias} ativo={filtros.card === "pendencias"} onClick={() => alternarCard("pendencias")}
-          tom="bg-orange-50 text-orange-700" icone={<Scale className="h-5 w-5" />} />
-      </div>
+      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+        <SummaryCard title="Vencidos" value={String(contadores.vencidos)} description={null} tone="danger" icon={AlertTriangle}
+          onClick={() => alternarCard("vencidos")} ativo={filtros.card === "vencidos"} />
+        <SummaryCard title="Vence hoje" value={String(contadores.hoje)} description={null} tone="warning" icon={CalendarClock}
+          onClick={() => alternarCard("hoje")} ativo={filtros.card === "hoje"} />
+        <SummaryCard title="Próximos 3 dias" value={String(contadores.proximos3)} description={null} tone="info" icon={CalendarDays}
+          onClick={() => alternarCard("proximos3")} ativo={filtros.card === "proximos3"} />
+        <SummaryCard title="Aguardando aprovação" value={String(contadores.aguardando)} tone="special" icon={Clock}
+          description={contadores.aguardando > 0 ? `${plural(contadores.aguardando, "título", "títulos")} · ${plural(contadores.aguardandoParcelas, "parcela", "parcelas")}` : "títulos"}
+          onClick={() => alternarCard("aguardando")} ativo={filtros.card === "aguardando"} />
+        <SummaryCard title="Pendente de conferência" value={String(contadores.pendencias)} description={null} tone="warning" icon={Scale}
+          onClick={() => alternarCard("pendencias")} ativo={filtros.card === "pendencias"} />
+      </section>
 
       {podeLancar && <NotasRecebidasQuadro empresas={empresas} />}
 
-      <div className="grid gap-3 rounded-3xl border border-[#d7e5e8] bg-white p-4 shadow-sm md:grid-cols-2 xl:grid-cols-5">
-        <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar fornecedor, CNPJ ou número" className={inputClass} />
-        <select value={filtros.empresaId} onChange={(e) => setFiltros({ ...filtros, empresaId: e.target.value })} className={inputClass}>
-          <option value="">Todas as empresas</option>
-          {empresas.map((e) => (
-            <option key={e.id} value={e.id}>{e.nome}</option>
-          ))}
-        </select>
-        <select value={filtros.situacao} onChange={(e) => setFiltros({ ...filtros, situacao: e.target.value })} className={inputClass}>
-          <option value="">Todas as situações</option>
-          {SITUACOES_TITULO.map((s) => (
-            <option key={s.valor} value={s.valor}>{s.rotulo}</option>
-          ))}
-        </select>
-        <label className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-          De <input type="date" value={filtros.vencimentoDe} onChange={(e) => setFiltros({ ...filtros, vencimentoDe: e.target.value })} className={inputClass} />
-        </label>
-        <label className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-          Até <input type="date" value={filtros.vencimentoAte} onChange={(e) => setFiltros({ ...filtros, vencimentoAte: e.target.value })} className={inputClass} />
-        </label>
-        <div className="flex items-center justify-between gap-3 md:col-span-2 xl:col-span-5">
-          <p className="text-sm text-slate-600">
-            {linhas.length} parcela(s){linhas.length > 0 ? ` · ${formatCurrency(total)}` : ""}
-            {filtros.card ? " · filtro do card ativo" : ""}
-          </p>
-          <button type="button" onClick={() => { setFiltros(filtrosVazios()); setBusca(""); }} className="text-sm font-semibold text-[#0f9f9a]">
+      <section className={SECAO_FILTROS}>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <label className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 sm:col-span-2">
+            <Search className="h-4 w-4 shrink-0 text-[#0f9f9a]" />
+            <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar fornecedor, CNPJ ou número"
+              className="w-full bg-transparent text-sm text-slate-900 outline-none" />
+          </label>
+          <select value={filtros.empresaId} onChange={(e) => setFiltros({ ...filtros, empresaId: e.target.value })} className={CAMPO_FILTRO}>
+            <option value="">Todas as empresas</option>
+            {empresas.map((e) => (
+              <option key={e.id} value={e.id}>{e.nome}</option>
+            ))}
+          </select>
+          <select value={filtros.situacao} onChange={(e) => setFiltros({ ...filtros, situacao: e.target.value })} className={CAMPO_FILTRO}>
+            <option value="">Todas as situações</option>
+            {SITUACOES_TITULO.map((s) => (
+              <option key={s.valor} value={s.valor}>{s.rotulo}</option>
+            ))}
+          </select>
+          <div className="flex min-w-0 items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 sm:col-span-2 xl:col-span-3">
+            <CalendarDays className="h-4 w-4 shrink-0 text-[#0f9f9a]" />
+            <span className="shrink-0 text-xs font-semibold text-slate-500">De</span>
+            <input type="date" value={filtros.vencimentoDe} onChange={(e) => setFiltros({ ...filtros, vencimentoDe: e.target.value })}
+              className="w-full min-w-0 bg-transparent text-sm text-slate-900 outline-none" aria-label="De" />
+            <span className="shrink-0 text-xs font-semibold text-slate-500">Até</span>
+            <input type="date" value={filtros.vencimentoAte} onChange={(e) => setFiltros({ ...filtros, vencimentoAte: e.target.value })}
+              className="w-full min-w-0 bg-transparent text-sm text-slate-900 outline-none" aria-label="Até" />
+          </div>
+          <button type="button" onClick={() => { setFiltros(filtrosVazios()); setBusca(""); }} className={BOTAO_LIMPAR_FILTROS}>
             Limpar filtros
           </button>
         </div>
-      </div>
+      </section>
 
       {podeAprovar && aguardandoNaTela.length > 0 && (
-        <div className="flex flex-col gap-3 rounded-3xl border border-violet-200 bg-violet-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-violet-900">
+        <div className="flex flex-col gap-3 rounded-2xl border border-violet-200 bg-violet-50 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-violet-900/60 dark:bg-violet-950/30">
+          <p className="text-sm text-violet-900 dark:text-violet-200">
             <span className="font-semibold">
               {plural(aguardandoNaTela.length, "título aguardando", "títulos aguardando")} aprovação nesta lista
               {" "}({plural(parcelasAguardandoNaTela, "parcela", "parcelas")}).
@@ -250,15 +325,14 @@ export function ContasPagarListaPage() {
           </p>
           <div className="flex flex-wrap gap-2">
             {filtros.card !== "aguardando" && (
-              <button type="button" onClick={() => setFiltros((f) => ({ ...f, card: "aguardando" }))} className="rounded-2xl border border-violet-200 bg-white px-4 py-2.5 text-sm font-semibold text-violet-800">
+              <button type="button" onClick={() => setFiltros((f) => ({ ...f, card: "aguardando" }))} className={BOTAO_SECUNDARIO}>
                 Mostrar só esses
               </button>
             )}
-            <button type="button" onClick={() => setSelecionados(new Set(aguardandoNaTela))} className="rounded-2xl border border-violet-200 bg-white px-4 py-2.5 text-sm font-semibold text-violet-800">
+            <button type="button" onClick={() => setSelecionados(new Set(aguardandoNaTela))} className={BOTAO_SECUNDARIO}>
               Marcar todos
             </button>
-            <button type="button" disabled={aprovando || marcadosNaTela.length === 0} onClick={aprovarSelecionados}
-              className="flex items-center gap-1.5 whitespace-nowrap rounded-2xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">
+            <button type="button" disabled={aprovando || marcadosNaTela.length === 0} onClick={aprovarSelecionados} className={`${BOTAO_SUCESSO} whitespace-nowrap`}>
               {aprovando ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
               Aprovar selecionados ({marcadosNaTela.length})
             </button>
@@ -267,7 +341,7 @@ export function ContasPagarListaPage() {
       )}
       {erroLote && <p className="text-sm font-medium text-red-600">{erroLote}</p>}
       {resultadoLote && (
-        <div className="rounded-3xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200">
           <p className="font-semibold">{resumoLote(resultadoLote)} A mercadoria dos aprovados ficou marcada como recebida.</p>
           {resultadoLote.recusados.length > 0 && (
             <ul className="mt-2 space-y-1 text-red-700">
@@ -280,18 +354,17 @@ export function ContasPagarListaPage() {
       )}
 
       {podeBaixar && parcelasParaPagar.length > 0 && !pagando && (
-        <div className="flex flex-col gap-3 rounded-3xl border border-emerald-200 bg-emerald-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-emerald-900">
+        <div className="flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-emerald-900/60 dark:bg-emerald-950/30">
+          <p className="text-sm text-emerald-900 dark:text-emerald-200">
             {parcelasParaPagar.length} parcela(s) marcada(s) para pagar ·{" "}
             {formatCurrency(parcelasParaPagar.reduce((s, l) => s + l.valor_a_pagar, 0))}
             {empresasMarcadas.size > 1 ? " · marque parcelas de uma empresa só" : ""}
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setParcelasMarcadas(new Set())} className="rounded-2xl border border-emerald-200 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-800">
+            <button type="button" onClick={() => setParcelasMarcadas(new Set())} className={BOTAO_SECUNDARIO}>
               Desmarcar
             </button>
-            <button type="button" disabled={empresasMarcadas.size > 1} onClick={() => { setAvisoPagamento(""); setPagando(true); }}
-              className="flex items-center gap-1.5 rounded-2xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">
+            <button type="button" disabled={empresasMarcadas.size > 1} onClick={() => { setAvisoPagamento(""); setPagando(true); }} className={BOTAO_SUCESSO}>
               <Banknote className="h-4 w-4" /> Registrar pagamento ({parcelasParaPagar.length})
             </button>
           </div>
@@ -311,76 +384,54 @@ export function ContasPagarListaPage() {
       )}
       {avisoPagamento && <p className="text-sm font-medium text-emerald-700">{avisoPagamento}</p>}
 
-      {!carregado ? (
-        <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Carregando...</p>
-      ) : erro ? (
-        <p className="text-sm font-medium text-red-600">{erro}</p>
-      ) : linhas.length === 0 ? (
-        <p className="rounded-3xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">Nenhuma parcela encontrada.</p>
-      ) : (
-        <div className="overflow-x-auto rounded-3xl border border-[#d7e5e8] bg-white shadow-sm">
-          <table className="w-full min-w-[900px] text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                {(podeAprovar || podeBaixar) && <th className="w-10 px-4 py-3" aria-label="Selecionar" />}
-                <th className="px-4 py-3">Vencimento</th>
-                <th className="px-4 py-3">Fornecedor</th>
-                <th className="px-4 py-3">Documento</th>
-                <th className="px-4 py-3">Parcela</th>
-                <th className="px-4 py-3 text-right">Valor</th>
-                <th className="px-4 py-3">Situação</th>
-                <th className="px-4 py-3">Empresa</th>
-              </tr>
-            </thead>
-            <tbody>
-              {linhas.map((l) => {
-                const vencida = l.parcela_situacao === "ABERTA" && l.vencimento < janelas.hoje && l.titulo_situacao !== "CANCELADO";
-                const aguardando = l.titulo_situacao === "AGUARDANDO_APROVACAO";
-                return (
-                  <tr key={l.parcela_id} onClick={() => router.push(`/contas-a-pagar/${l.titulo_id}`)}
-                    className={`cursor-pointer border-t border-slate-100 ${aguardando && podeAprovar ? "bg-violet-50/70 hover:bg-violet-100/70" : "hover:bg-slate-50"} ${l.titulo_situacao === "CANCELADO" ? "opacity-50" : ""}`}>
-                    {(podeAprovar || podeBaixar) && (
-                      <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                        {podeAprovar && l.titulo_situacao === "AGUARDANDO_APROVACAO" && (
-                          <input type="checkbox" aria-label={`Selecionar título ${l.titulo_id}`} checked={selecionados.has(l.titulo_id)}
-                            onChange={() => alternarSelecao(l.titulo_id)} className="h-4 w-4 accent-emerald-700" />
-                        )}
-                        {podeBaixar && parcelaBaixavel(l.titulo_situacao, l.parcela_situacao) && (
-                          <input type="checkbox" aria-label={`Pagar título ${l.titulo_id} parcela ${l.parcela_numero}`} checked={parcelasMarcadas.has(l.parcela_id)}
-                            onChange={() => alternarParcela(l.parcela_id)} className="h-4 w-4 accent-emerald-700" />
-                        )}
-                      </td>
-                    )}
-                    <td className={`px-4 py-3 font-semibold ${vencida ? "text-red-600" : "text-slate-900"}`}>{formatDataCivil(l.vencimento)}</td>
-                    <td className="px-4 py-3">
-                      <span className="font-semibold text-slate-900">{l.fornecedor_nome}</span>
-                      {l.fornecedor_codigo ? <span className="ml-1 text-xs text-slate-400">#{l.fornecedor_codigo}</span> : null}
-                    </td>
-                    <td className="px-4 py-3">
-                      {rotuloTipoDocumento(l.tipo_documento)} {l.numero_documento ?? ""}{l.serie ? `/${l.serie}` : ""}
-                      <span className="ml-1 text-xs text-slate-400">título {l.titulo_id}</span>
-                    </td>
-                    <td className="px-4 py-3">{l.parcela_numero}/{l.parcelas_total}</td>
-                    <td className="px-4 py-3 text-right font-semibold">{formatCurrency(l.valor_a_pagar)}</td>
-                    <td className="px-4 py-3">
-                      {rotuloSituacaoTitulo(l.titulo_situacao)}
-                      {l.parcela_situacao !== "ABERTA" ? <span className="block text-xs text-slate-500">Parcela {rotuloSituacaoParcela(l.parcela_situacao).toLowerCase()}</span> : null}
-                      {aguardando && podeAprovar && (
-                        <button type="button" disabled={aprovandoUm !== null || aprovando}
-                          onClick={(e) => { e.stopPropagation(); void aprovarUm(l.titulo_id); }}
-                          className="mt-1 flex items-center gap-1 whitespace-nowrap rounded-xl bg-emerald-700 px-3 py-1 text-xs font-semibold text-white disabled:opacity-60">
-                          {aprovandoUm === l.titulo_id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                          {l.parcelas_total > 1 ? "Aprovar título" : "Aprovar"}
-                        </button>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-slate-600">{l.empresa_nome}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+      {carregado && !erro ? (
+        // Faixa de contagem, como a de cada seção da Carteira.
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-slate-700 dark:border-slate-800 dark:bg-slate-900/20 dark:text-slate-300">
+          <span className="flex items-center gap-2">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#0b2f4a] dark:bg-sky-400" />
+            {linhas.length} parcela(s){filtros.card ? " · filtro do card ativo" : ""}
+          </span>
+          {linhas.length > 0 ? <span>{formatCurrency(total)}</span> : null}
         </div>
+      ) : null}
+
+      {erro ? (
+        <p className="text-sm font-medium text-red-600">{erro}</p>
+      ) : (
+        <ResponsiveList<LinhaParcela>
+          items={linhas}
+          isLoading={!carregado}
+          getKey={(l) => String(l.parcela_id)}
+          columns={colunas}
+          onRowClick={(l) => router.push(`/contas-a-pagar/${l.titulo_id}`)}
+          getRowHighlight={(l) => (l.titulo_situacao === "AGUARDANDO_APROVACAO" && podeAprovar ? DESTAQUE_AGUARDANDO : null)}
+          getRowClassName={(l) => (l.titulo_situacao === "CANCELADO" ? "opacity-50" : null)}
+          emptyTitle="Nenhuma parcela encontrada."
+          emptyDescription=""
+          renderCard={(l) => (
+            <article
+              key={l.parcela_id}
+              onClick={() => router.push(`/contas-a-pagar/${l.titulo_id}`)}
+              className={`cursor-pointer rounded-2xl p-4 shadow-sm ${l.titulo_situacao === "CANCELADO" ? "opacity-50" : ""}`}
+              style={{ background: "var(--card)", border: "1px solid var(--border)", color: "var(--foreground)" }}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-semibold">{l.fornecedor_nome}</p>
+                  <p className="text-xs text-slate-500">
+                    {rotuloTipoDocumento(l.tipo_documento)} {l.numero_documento ?? ""} · título {l.titulo_id} · {l.parcela_numero}/{l.parcelas_total}
+                  </p>
+                </div>
+                <SituacaoTituloBadge situacao={l.titulo_situacao} />
+              </div>
+              <div className="mt-3 flex items-center justify-between text-sm">
+                <span className={`font-semibold ${vencidaNaTela(l) ? "text-red-600" : ""}`}>{formatDataCivil(l.vencimento)}</span>
+                <span className="font-bold">{formatCurrency(l.valor_a_pagar)}</span>
+              </div>
+              <p className="mt-1 text-xs text-slate-500">{l.empresa_nome}</p>
+            </article>
+          )}
+        />
       )}
     </div>
   );

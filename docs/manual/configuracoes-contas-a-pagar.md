@@ -1,6 +1,6 @@
 # Contas a Pagar: contas bancárias e categorias (plano de contas)
 
-> **Última revisão:** 15/12/2026 (a escolha de empresa da conta bancária mostra só Ideal Gráfica, Ideal Birô e E3 Brindes; a DSEG IMPRESSOS, da Lisiton, saiu). 11/12/2026 (quadro **Notas recebidas pela Focus (automação)**, só Ideal Gráfica, Ideal Birô e E3 Brindes: **Ligar**, **Desligar** e **Simular** por empresa; na simulação, nota emitida antes da ligação aparece como **Filtro Anteriores à automação**)
+> **Última revisão:** 15/12/2026 (visual no padrão do Vibe: faixa azul-escura **Configurações / Contas a Pagar** no topo, tabelas como as das outras telas, situação da conta em etiqueta **Ativa**/**Inativa** e **Editar** como botão; nada mudou nas regras). 15/12/2026 (a escolha de empresa da conta bancária mostra só Ideal Gráfica, Ideal Birô e E3 Brindes; a DSEG IMPRESSOS, da Lisiton, saiu). 11/12/2026 (quadro **Notas recebidas pela Focus (automação)**, só Ideal Gráfica, Ideal Birô e E3 Brindes: **Ligar**, **Desligar** e **Simular** por empresa; na simulação, nota emitida antes da ligação aparece como **Filtro Anteriores à automação**)
 > **Caminho no menu:** Configurações → Contas a Pagar
 > **Endereço:** `/configuracoes/contas-a-pagar`
 

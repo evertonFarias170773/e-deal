@@ -1,6 +1,6 @@
 # Contas a Pagar: lançar título (boleto, nota, fatura) e parcelas
 
-> **Última revisão:** 15/12/2026 (a DSEG IMPRESSOS saiu do módulo: filtro, **Novo título**, XML e **Ler chave** mostram só Ideal Gráfica, Ideal Birô e E3 Brindes). 15/12/2026 (título salvo com a chave de uma nota recebida pela Focus liga a nota na hora: ela sai do quadro **Notas recebidas** e do filtro **Anteriores à automação**; veja [Notas recebidas](contas-a-pagar-notas-recebidas.md)). 14/12/2026 (card **Aguardando aprovação** conta títulos, com as parcelas embaixo; botão **Aprovar** na linha do título aguardando aprovação; faixa roxa com **Mostrar só esses**; quadro **Notas recebidas**: **Lançar esta nota** no lugar de **Ver nota completa**, etapas na linha; antes, no mesmo dia: detalhe da linha e **Importar**; 11/12: notas recebidas pela Focus: quadro **Notas recebidas** na lista, **Ler chave** procura a nota na Focus, título de origem automática, aviso de nota já lançada com link para o título; 10/12: pagamento: quadro **Pagamentos**, card **Pendente de conferência**, situação **Quitado**, caixa de seleção para pagar parcelas na lista; aprovação: **Aprovar**, **Pedir correção**, **Reprovar**, **Aprovar selecionados** na lista, título aprovado alterado volta para aprovação; botão **Escolher XML**, arrastar o arquivo e leitura da chave da DANFE no **Importar XML da NF-e**; quadro **Anexos** no título: nota, XML, boleto, contrato, recibo e comprovante)
+> **Última revisão:** 15/12/2026 (visual no padrão do Vibe, como a Carteira; **Aprovar** foi para a coluna **Ações**: faixa azul-escura no topo com **Financeiro / Contas a Pagar**, cards, filtros, abas e tabela iguais às das outras telas, situação em etiqueta colorida; nada mudou nas regras nem no que cada botão faz). 15/12/2026 (a DSEG IMPRESSOS saiu do módulo: filtro, **Novo título**, XML e **Ler chave** mostram só Ideal Gráfica, Ideal Birô e E3 Brindes). 15/12/2026 (título salvo com a chave de uma nota recebida pela Focus liga a nota na hora: ela sai do quadro **Notas recebidas** e do filtro **Anteriores à automação**; veja [Notas recebidas](contas-a-pagar-notas-recebidas.md)). 14/12/2026 (card **Aguardando aprovação** conta títulos, com as parcelas embaixo; botão **Aprovar** na linha do título aguardando aprovação; faixa roxa com **Mostrar só esses**; quadro **Notas recebidas**: **Lançar esta nota** no lugar de **Ver nota completa**, etapas na linha; antes, no mesmo dia: detalhe da linha e **Importar**; 11/12: notas recebidas pela Focus: quadro **Notas recebidas** na lista, **Ler chave** procura a nota na Focus, título de origem automática, aviso de nota já lançada com link para o título; 10/12: pagamento: quadro **Pagamentos**, card **Pendente de conferência**, situação **Quitado**, caixa de seleção para pagar parcelas na lista; aprovação: **Aprovar**, **Pedir correção**, **Reprovar**, **Aprovar selecionados** na lista, título aprovado alterado volta para aprovação; botão **Escolher XML**, arrastar o arquivo e leitura da chave da DANFE no **Importar XML da NF-e**; quadro **Anexos** no título: nota, XML, boleto, contrato, recibo e comprovante)
 > **Caminho no menu:** Financeiro → Contas a Pagar
 > **Endereço:** `/contas-a-pagar` (lista), `/contas-a-pagar/novo` (novo título), `/contas-a-pagar/<número>` (título)
 
@@ -23,7 +23,7 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 
 | Nome na tela | Onde fica | O que faz |
 |---|---|---|
-| **Novo título** | Topo da lista | Abre o formulário de título novo. |
+| **Novo título** | Faixa azul-escura no topo da lista | Abre o formulário de título novo. |
 | **Escolher XML** (ou arrastar o arquivo .xml para o quadro) | Quadro **Importar XML da NF-e**, no topo do formulário de título novo | Lê o XML da nota e preenche o título. |
 | **Ou leia a chave de acesso da DANFE** e **Ler chave** | Quadro **Importar XML da NF-e** | Recebe a chave de 44 dígitos, digitada ou passada no leitor de código de barras (o leitor já aperta Enter), e preenche chave, série, número e fornecedor. |
 | **Notas recebidas (N)**, **Lançar esta nota**, **Importar**, **Ignorar** | Lista, abaixo dos cards (só aparece quando há nota) | Notas emitidas contra a empresa que a automação não lançou sozinha; clicar na linha mostra o emitente e, com a nota completa, os produtos e vencimentos. Veja a ficha [notas recebidas](contas-a-pagar-notas-recebidas.md). |
@@ -33,6 +33,7 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 | **Buscar fornecedor, CNPJ ou número** | Filtros da lista | Procura pelo nome, código ou CNPJ do fornecedor, pelo número do documento ou pela descrição. |
 | **Todas as empresas** / **Todas as situações** / **De** / **Até** | Filtros da lista | Filtram por empresa, situação do título e período de vencimento. |
 | **Limpar filtros** | Filtros da lista | Volta a lista ao normal. |
+| Etiqueta da coluna **Situação** | Lista | Mostra a situação do título em cor: **Rascunho** (cinza), **Aguardando aprovação** (roxo), **Aprovado** (azul), **Reprovado** (vermelho), **Quitado** (verde), **Cancelado** (cinza). Parcela aberta com vencimento passado ganha também a etiqueta **Vencido** (vermelho); parcela paga, pendente de conferência ou cancelada mostra a etiqueta da parcela embaixo. |
 | Linha da parcela | Lista | Abre o título. |
 | **Empresa**, **Fornecedor**, **Tipo de documento**, **Número**, **Série**, **Chave de acesso (NF-e)** | Quadro **Documento** | Identificam o título. O campo acima de **Fornecedor** filtra a lista por nome, CNPJ ou código. |
 | **Emissão**, **Competência**, **Valor total**, **Forma de pagamento**, **Conta prevista**, **Categoria (opcional)**, **Descrição**, **Observações** | Quadro **Documento** | Demais dados do título. |
@@ -44,7 +45,7 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 | **Salvar alterações** | Rodapé do título aprovado | Grava a mudança. Se mudou o que a aprovação cobre, o título volta para **Aguardando aprovação**. |
 | **Motivo**, **Aprovar**, **Pedir correção**, **Reprovar** | Quadro **Aprovação** do título aguardando aprovação | Decidem o título. O motivo é obrigatório para reprovar e pedir correção. |
 | **Histórico** | Quadro **Aprovação** | Lista cada decisão: aprovado, reprovado, correção pedida ou volta para aprovação, com quem, quando, valor e motivo. |
-| **Aprovar** (ou **Aprovar título**, quando tem mais de uma parcela) | Coluna **Situação** da lista, nas linhas de título aguardando aprovação (em roxo, só para quem aprova) | Aprova aquele título na hora, com as mesmas regras do quadro **Aprovação** do título. Num título de 3 parcelas, o botão aparece nas 3 linhas e aprova o título inteiro. |
+| **Aprovar** (ou **Aprovar título**, quando tem mais de uma parcela) | Coluna **Ações** da lista, nas linhas de título aguardando aprovação (em roxo, só para quem aprova) | Aprova aquele título na hora, com as mesmas regras do quadro **Aprovação** do título. Num título de 3 parcelas, o botão aparece nas 3 linhas e aprova o título inteiro. |
 | Faixa roxa, **Mostrar só esses** | Acima da lista, quando há título aguardando aprovação | Diz quantos títulos (e parcelas) aguardam aprovação na lista; **Mostrar só esses** filtra a lista por eles. |
 | Caixa de seleção, **Marcar todos**, **Aprovar selecionados (N)** | Lista (só para quem aprova, nas linhas de título aguardando aprovação) | Aprova vários títulos de uma vez. |
 | Caixa de seleção e **Registrar pagamento (N)** | Lista (só para quem registra pagamento, nas parcelas abertas de título aprovado) | Paga várias parcelas num pagamento só. Veja a ficha de pagamentos. |
@@ -120,7 +121,7 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 ### Aprovar um título pela lista
 
 1. As linhas de título aguardando aprovação aparecem em roxo (para quem aprova). Clique em **Mostrar só esses**, na faixa roxa, para ver só elas.
-2. Clique em **Aprovar** na coluna **Situação** da linha. Para conferir antes, clique na linha: abre o título.
+2. Clique em **Aprovar** na coluna **Ações** da linha. Para conferir antes, clique na linha: abre o título.
 3. O quadro verde confirma. Título que você lançou ou enviou aparece em vermelho, com o motivo.
 
 ### Aprovar vários títulos de uma vez
@@ -215,6 +216,7 @@ Arquivos de código de onde esta ficha saiu. O `scripts/checar-manual.mjs` lê e
 
 - `src/app/(erp)/contas-a-pagar/`
 - `src/features/contas-a-pagar/ContasPagarListaPage.tsx`
+- `src/features/contas-a-pagar/components/SituacaoBadge.tsx`
 - `src/features/contas-a-pagar/TituloFormPage.tsx`
 - `src/features/contas-a-pagar/lib/titulos.ts`
 - `src/features/contas-a-pagar/services/titulos.service.ts`

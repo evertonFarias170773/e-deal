@@ -96,9 +96,14 @@ const toneStyles: Record<StatusTone, string> = {
 type StatusBadgeProps = {
   status: string;
   tone?: StatusTone;
+  /**
+   * Texto da etiqueta quando o módulo já tem o próprio rótulo (Contas a Pagar,
+   * 15/12/2026). Sem ele, segue o humanizeStatus de sempre.
+   */
+  label?: string;
 };
 
-export function StatusBadge({ status, tone }: StatusBadgeProps) {
+export function StatusBadge({ status, tone, label }: StatusBadgeProps) {
   const resolvedTone = tone ?? toneByStatus[status] ?? "neutral";
 
   return (
@@ -108,7 +113,7 @@ export function StatusBadge({ status, tone }: StatusBadgeProps) {
         toneStyles[resolvedTone]
       )}
     >
-      {humanizeStatus(status)}
+      {label ?? humanizeStatus(status)}
     </span>
   );
 }

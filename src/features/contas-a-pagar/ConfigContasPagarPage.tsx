@@ -27,6 +27,22 @@ import {
   type EmpresaOpcao
 } from "./services/config-contas-pagar.service";
 
+import { PageHeader } from "@/components/common/PageHeader";
+import { StatusBadge } from "@/components/common/StatusBadge";
+import {
+  BOTAO_PRIMARIO,
+  BOTAO_SECUNDARIO,
+  CABECALHO_LINHA_ESTILO,
+  LINHA_ESTILO,
+  LINHA_SECUNDARIO,
+  TABELA,
+  TABELA_CAIXA,
+  TABELA_CAIXA_ESTILO,
+  TD_COMPACTO,
+  TH_COMPACTO,
+  TH_ESTILO
+} from "./lib/estilo";
+
 /**
  * Configurações → Contas a Pagar (10/12/2026, P2): contas bancárias de onde as empresas pagam
  * e o plano de categorias. Só o ADM (contas_pagar.admin) entra; a rota confere antes e o banco
@@ -35,9 +51,8 @@ import {
 
 const inputClass =
   "w-full rounded-2xl border border-slate-300 bg-transparent px-4 py-2.5 text-sm outline-none focus:border-[#0f9f9a] focus:ring-4 focus:ring-[#dff8f6]";
-const botaoPrimario =
-  "rounded-2xl bg-[#0b2f4a] px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60";
-const botaoSecundario = "rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700";
+const botaoPrimario = BOTAO_PRIMARIO;
+const botaoSecundario = BOTAO_SECUNDARIO;
 
 type CategoriaForm = { pai_id: string; codigo: string; nome: string; tipo: string; ativa: boolean; observacoes: string };
 const categoriaVazia = (): CategoriaForm => ({ pai_id: "", codigo: "", nome: "", tipo: "", ativa: true, observacoes: "" });
@@ -58,7 +73,7 @@ function Secao({ icone, titulo, descricao, acao, children }: {
     <section className="rounded-3xl border border-[#d7e5e8] bg-white p-5 shadow-sm">
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-3">
-          <span className="rounded-2xl bg-teal-50 p-2.5 text-teal-700">{icone}</span>
+          <span className="rounded-2xl bg-teal-50 p-2.5 text-teal-700 ring-1 ring-teal-200 dark:bg-teal-900/30 dark:text-teal-300 dark:ring-teal-800">{icone}</span>
           <div>
             <h2 className="text-lg font-semibold text-slate-950">{titulo}</h2>
             <p className="mt-0.5 text-sm text-slate-500">{descricao}</p>
@@ -190,16 +205,16 @@ export function ConfigContasPagarPage() {
   );
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6">
-      <div className="flex flex-col gap-2">
-        <Link href="/configuracoes" className="flex items-center gap-1.5 text-sm font-semibold text-slate-500 hover:text-slate-800">
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3">
+        <Link href="/configuracoes" className="flex items-center gap-1.5 self-start text-sm font-semibold text-slate-500 hover:text-slate-800">
           <ArrowLeft className="h-4 w-4" /> Configurações
         </Link>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-950">Contas a Pagar</h1>
-        <p className="text-sm text-slate-500">
-          Contas bancárias de onde as empresas pagam e as categorias das despesas. A conta de recebimento de cada empresa
-          continua no cadastro da empresa e não muda aqui.
-        </p>
+        <PageHeader
+          context="Configurações / Contas a Pagar"
+          title="Contas a Pagar"
+          subtitle="Contas bancárias de onde as empresas pagam e as categorias das despesas. A conta de recebimento de cada empresa continua no cadastro da empresa e não muda aqui."
+        />
       </div>
 
       {!carregado ? (
@@ -223,36 +238,36 @@ export function ConfigContasPagarPage() {
             {contas.length === 0 ? (
               <p className="text-sm text-slate-500">Nenhuma conta cadastrada.</p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[760px] text-sm">
-                  <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
-                    <tr>
-                      <th className="py-2 pr-3">Empresa</th>
-                      <th className="py-2 pr-3">Apelido</th>
-                      <th className="py-2 pr-3">Banco</th>
-                      <th className="py-2 pr-3">Agência / conta</th>
-                      <th className="py-2 pr-3">Uso</th>
-                      <th className="py-2 pr-3">Saldo inicial</th>
-                      <th className="py-2 pr-3">Situação</th>
-                      <th className="py-2" />
+              <div className={TABELA_CAIXA} style={TABELA_CAIXA_ESTILO}>
+                <table className={`${TABELA} min-w-[760px]`}>
+                  <thead>
+                    <tr style={CABECALHO_LINHA_ESTILO}>
+                      <th className={TH_COMPACTO} style={TH_ESTILO}>Empresa</th>
+                      <th className={TH_COMPACTO} style={TH_ESTILO}>Apelido</th>
+                      <th className={TH_COMPACTO} style={TH_ESTILO}>Banco</th>
+                      <th className={TH_COMPACTO} style={TH_ESTILO}>Agência / conta</th>
+                      <th className={TH_COMPACTO} style={TH_ESTILO}>Uso</th>
+                      <th className={TH_COMPACTO} style={TH_ESTILO}>Saldo inicial</th>
+                      <th className={TH_COMPACTO} style={TH_ESTILO}>Situação</th>
+                      <th className={`${TH_COMPACTO}`} style={TH_ESTILO} />
                     </tr>
                   </thead>
                   <tbody>
                     {contas.map((c) => (
-                      <tr key={c.id} className="border-t border-slate-100">
-                        <td className="py-2.5 pr-3">{nomeEmpresa(c.empresa_id)}</td>
-                        <td className="py-2.5 pr-3 font-semibold text-slate-900">{c.apelido}</td>
-                        <td className="py-2.5 pr-3">{[c.banco_codigo, c.banco_nome].filter(Boolean).join(" · ")}</td>
-                        <td className="py-2.5 pr-3">{[c.agencia, c.conta].filter(Boolean).join(" / ") || "—"}</td>
-                        <td className="py-2.5 pr-3">{c.usos.map(rotuloUso).join(", ") || "—"}</td>
-                        <td className="py-2.5 pr-3">
+                      <tr key={c.id} style={LINHA_ESTILO}>
+                        <td className={TD_COMPACTO}>{nomeEmpresa(c.empresa_id)}</td>
+                        <td className={`${TD_COMPACTO} font-semibold`}>{c.apelido}</td>
+                        <td className={TD_COMPACTO}>{[c.banco_codigo, c.banco_nome].filter(Boolean).join(" · ")}</td>
+                        <td className={TD_COMPACTO}>{[c.agencia, c.conta].filter(Boolean).join(" / ") || "—"}</td>
+                        <td className={TD_COMPACTO}>{c.usos.map(rotuloUso).join(", ") || "—"}</td>
+                        <td className={TD_COMPACTO}>
                           {c.saldo_inicial === null
                             ? "Não informado"
                             : `${formatCurrency(c.saldo_inicial)} em ${formatDataCivil(c.saldo_inicial_data ?? "")}`}
                         </td>
-                        <td className="py-2.5 pr-3">{c.ativa ? "Ativa" : "Inativa"}</td>
-                        <td className="py-2.5 text-right">
-                          <button type="button" onClick={() => abrirConta(c)} className="text-sm font-semibold text-[#0f9f9a]">
+                        <td className={TD_COMPACTO}><StatusBadge status={c.ativa ? "ATIVO" : "INATIVO"} label={c.ativa ? "Ativa" : "Inativa"} /></td>
+                        <td className={`${TD_COMPACTO} text-right`}>
+                          <button type="button" onClick={() => abrirConta(c)} className={LINHA_SECUNDARIO}>
                             Editar
                           </button>
                         </td>
@@ -365,7 +380,7 @@ export function ConfigContasPagarPage() {
                         {c.ativa ? "" : " · Inativa"}
                       </span>
                     </div>
-                    <button type="button" onClick={() => abrirCategoria(c)} className="text-sm font-semibold text-[#0f9f9a]">
+                    <button type="button" onClick={() => abrirCategoria(c)} className={LINHA_SECUNDARIO}>
                       Editar
                     </button>
                   </li>

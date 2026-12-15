@@ -13,7 +13,7 @@ import { decidirTitulo, lerHistoricoAprovacao, type RegistroAprovacao } from "..
  * Aprovar, Pedir correção e Reprovar. O banco confere tudo de novo (cp_titulo_decidir).
  */
 
-const botao = "flex items-center justify-center gap-1.5 rounded-2xl px-4 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60";
+const botao = "flex items-center justify-center gap-1.5 rounded-2xl px-4 py-2.5 text-sm font-semibold shadow-sm transition disabled:cursor-not-allowed disabled:opacity-60";
 
 export function AprovacaoTituloCard({
   tituloId,
@@ -111,13 +111,13 @@ export function AprovacaoTituloCard({
                 />
               </label>
               <div className="flex flex-wrap gap-2">
-                <button type="button" disabled={gravando} onClick={() => decidir("APROVADO")} className={`${botao} bg-emerald-700 text-white`}>
+                <button type="button" disabled={gravando} onClick={() => decidir("APROVADO")} className={`${botao} bg-emerald-600 text-white hover:bg-emerald-700`}>
                   {gravando ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Aprovar
                 </button>
-                <button type="button" disabled={gravando} onClick={() => decidir("CORRECAO_PEDIDA")} className={`${botao} border border-amber-300 bg-white text-amber-800`}>
+                <button type="button" disabled={gravando} onClick={() => decidir("CORRECAO_PEDIDA")} className={`${botao} border border-orange-200 bg-white text-orange-700 hover:bg-orange-50`}>
                   <RotateCcw className="h-4 w-4" /> Pedir correção
                 </button>
-                <button type="button" disabled={gravando} onClick={() => decidir("REPROVADO")} className={`${botao} border border-red-200 bg-white text-red-700`}>
+                <button type="button" disabled={gravando} onClick={() => decidir("REPROVADO")} className={`${botao} border border-red-200 bg-white text-red-700 hover:bg-red-50`}>
                   <XCircle className="h-4 w-4" /> Reprovar
                 </button>
               </div>

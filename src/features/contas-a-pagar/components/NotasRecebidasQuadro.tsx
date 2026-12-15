@@ -15,6 +15,21 @@ import {
   type DetalheNota,
   type NotaRecebida
 } from "../services/nfe-recebidas.service";
+import {
+  CABECALHO_LINHA_ESTILO,
+  LINHA_ESTILO,
+  LINHA_PRIMARIO,
+  LINHA_SECUNDARIO,
+  LINHA_SUCESSO,
+  SECAO,
+  TABELA,
+  TABELA_CAIXA,
+  TABELA_CAIXA_ESTILO,
+  TD_COMPACTO,
+  TH_COMPACTO,
+  TH_ESTILO,
+  aba
+} from "../lib/estilo";
 
 /**
  * Quadro "Notas recebidas" da lista do Contas a Pagar (etapa 2): notas emitidas contra a empresa que a
@@ -135,36 +150,34 @@ export function NotasRecebidasQuadro({ empresas }: { empresas: Array<{ id: numbe
 
   const botaoIgnorar = (n: NotaRecebida) => (
     <button type="button" disabled={ocupado !== null} onClick={() => setIgnorando(n.id)}
-      className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-60">Ignorar</button>
+      className={LINHA_SECUNDARIO}>Ignorar</button>
   );
 
   return (
-    <section className="rounded-3xl border border-sky-200 bg-sky-50/60 p-4 shadow-sm">
+    <section className={SECAO}>
       <button type="button" onClick={() => setAberto((a) => !a)} className="flex w-full items-center justify-between gap-3 text-left">
-        <span className="flex items-center gap-2 text-base font-semibold text-sky-950">
-          <FileInput className="h-5 w-5" /> Notas recebidas ({qtdPrincipal})
+        <span className="flex items-center gap-2 text-lg font-semibold text-slate-950">
+          <FileInput className="h-5 w-5 text-[#0f9f9a]" /> Notas recebidas ({qtdPrincipal})
         </span>
-        {aberto ? <ChevronUp className="h-5 w-5 text-sky-800" /> : <ChevronDown className="h-5 w-5 text-sky-800" />}
+        {aberto ? <ChevronUp className="h-5 w-5 text-slate-500" /> : <ChevronDown className="h-5 w-5 text-slate-500" />}
       </button>
       {aberto && (
-        <div className="mt-3 space-y-2">
-          <p className="text-sm text-sky-900">
+        <div className="mt-3 space-y-3">
+          <p className="text-sm text-slate-600">
             Notas emitidas contra a empresa que a automação não lançou sozinha. Para lançar uma nota: clique em Lançar esta nota
             (registra a ciência só dela); em cerca de 1 hora a nota completa chega e aparece o botão Importar, que abre o título para
             conferir e salvar. Clique na linha para ver o emitente e os produtos; Ignorar tira a nota do quadro.
           </p>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setAnteriores(false)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-semibold ${!anteriores ? "bg-sky-800 text-white" : "border border-sky-200 bg-white text-sky-900"}`}>
+          <div className="flex gap-2 overflow-x-auto rounded-2xl border border-[#d7e5e8] bg-white p-1.5">
+            <button type="button" onClick={() => setAnteriores(false)} className={aba(!anteriores)}>
               Para decidir ({qtdPrincipal})
             </button>
-            <button type="button" onClick={() => setAnteriores(true)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-semibold ${anteriores ? "bg-sky-800 text-white" : "border border-sky-200 bg-white text-sky-900"}`}>
+            <button type="button" onClick={() => setAnteriores(true)} className={aba(anteriores)}>
               Anteriores à automação ({qtdAnteriores})
             </button>
           </div>
           {anteriores && (
-            <p className="text-xs text-sky-900">
+            <p className="text-xs text-slate-600">
               Notas emitidas antes de a automação ser ligada. Não contam no quadro; importe por aqui as que ainda precisam ser lançadas.
             </p>
           )}
@@ -173,17 +186,17 @@ export function NotasRecebidasQuadro({ empresas }: { empresas: Array<{ id: numbe
           {notas.length === 0 ? (
             <p className="text-sm text-slate-500">Nenhuma nota neste filtro.</p>
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-sky-100 bg-white">
-              <table className="w-full min-w-[900px] text-sm">
-                <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                  <tr>
-                    <th className="w-8 px-2 py-2" aria-label="Detalhe" />
-                    <th className="px-3 py-2">Emissão</th>
-                    <th className="px-3 py-2">Emitente</th>
-                    <th className="px-3 py-2 text-right">Valor</th>
-                    <th className="px-3 py-2">Empresa</th>
-                    <th className="px-3 py-2">Por que está aqui</th>
-                    <th className="px-3 py-2" />
+            <div className={TABELA_CAIXA} style={TABELA_CAIXA_ESTILO}>
+              <table className={`${TABELA} min-w-[900px]`}>
+                <thead>
+                  <tr style={CABECALHO_LINHA_ESTILO}>
+                    <th className={`${TH_COMPACTO} w-8`} style={TH_ESTILO} aria-label="Detalhe" />
+                    <th className={TH_COMPACTO} style={TH_ESTILO}>Emissão</th>
+                    <th className={TH_COMPACTO} style={TH_ESTILO}>Emitente</th>
+                    <th className={`${TH_COMPACTO} text-right`} style={TH_ESTILO}>Valor</th>
+                    <th className={TH_COMPACTO} style={TH_ESTILO}>Empresa</th>
+                    <th className={TH_COMPACTO} style={TH_ESTILO}>Por que está aqui</th>
+                    <th className={`${TH_COMPACTO} text-right`} style={TH_ESTILO}>Ações</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -193,53 +206,53 @@ export function NotasRecebidasQuadro({ empresas }: { empresas: Array<{ id: numbe
                     const d = detalhes[n.id];
                     return (
                       <Fragment key={n.id}>
-                        <tr className="cursor-pointer border-t border-slate-100 align-top hover:bg-slate-50" onClick={() => alternar(n.id)}>
-                          <td className="px-2 py-2 text-slate-400">{expandida === n.id ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</td>
-                          <td className="whitespace-nowrap px-3 py-2">{n.data_emissao ? formatDateTime(n.data_emissao) : "—"}</td>
-                          <td className="px-3 py-2">
-                            <span className="font-semibold text-slate-900">{n.emitente_nome ?? "—"}</span>
+                        <tr className="cursor-pointer align-top transition hover:bg-[var(--card-hover)]" style={LINHA_ESTILO} onClick={() => alternar(n.id)}>
+                          <td className={`${TD_COMPACTO} text-slate-400`}>{expandida === n.id ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</td>
+                          <td className={`${TD_COMPACTO} whitespace-nowrap`}>{n.data_emissao ? formatDateTime(n.data_emissao) : "—"}</td>
+                          <td className={TD_COMPACTO}>
+                            <span className="font-semibold">{n.emitente_nome ?? "—"}</span>
                             <span className="block text-xs text-slate-500">CNPJ {formatarCnpj(n.emitente_documento)}</span>
                             <span className="block font-mono text-xs text-slate-400">{n.chave}</span>
                           </td>
-                          <td className="px-3 py-2 text-right font-semibold">{n.valor_total !== null ? formatCurrency(n.valor_total) : "—"}</td>
-                          <td className="px-3 py-2 text-slate-600">{nomeEmpresa(n.empresa_id)}</td>
-                          <td className="px-3 py-2 text-slate-700">
+                          <td className={`${TD_COMPACTO} whitespace-nowrap text-right font-semibold`}>{n.valor_total !== null ? formatCurrency(n.valor_total) : "—"}</td>
+                          <td className={`${TD_COMPACTO} text-slate-600`}>{nomeEmpresa(n.empresa_id)}</td>
+                          <td className={`${TD_COMPACTO} text-slate-700`}>
                             {n.motivo}
                             {sit === "AGUARDANDO" && !aceita && (
-                              <span className="mt-1 block rounded-lg bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800">
+                              <span className="mt-1 block rounded-xl border border-orange-200 bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-700 dark:border-orange-800 dark:bg-orange-900/30 dark:text-orange-300">
                                 1. Ciência registrada, aguardando a nota completa (cerca de 1 hora)
                               </span>
                             )}
                             {sit === "COMPLETA" && !aceita && (
-                              <span className="mt-1 block rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">
+                              <span className="mt-1 block rounded-xl border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-700 dark:border-teal-800 dark:bg-teal-900/30 dark:text-teal-300">
                                 2. Nota completa: confira e clique em Importar
                               </span>
                             )}
                             {n.ultimo_erro ? <span className="block text-xs text-red-600">{n.ultimo_erro}</span> : null}
                           </td>
-                          <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
+                          <td className={TD_COMPACTO} onClick={(e) => e.stopPropagation()}>
                             {ignorando === n.id ? (
                               <div className="flex min-w-[220px] flex-col gap-2">
                                 <input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo (opcional)"
-                                  className="rounded-xl border border-slate-300 px-2 py-1.5 text-sm" />
+                                  className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-[#0f9f9a]" />
                                 <div className="flex gap-2">
                                   <button type="button" disabled={ocupado === n.id} onClick={() => ignorar(n.id)}
-                                    className="rounded-xl bg-slate-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60">Confirmar</button>
+                                    className={LINHA_PRIMARIO}>Confirmar</button>
                                   <button type="button" onClick={() => { setIgnorando(null); setMotivo(""); }}
-                                    className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700">Voltar</button>
+                                    className={LINHA_SECUNDARIO}>Voltar</button>
                                 </div>
                               </div>
                             ) : (
                               <div className="flex flex-wrap justify-end gap-2">
                                 {aceita ? (
                                   <button type="button" onClick={() => router.push(`/contas-a-pagar/novo?nfe=${n.id}`)}
-                                    className="rounded-xl bg-[#0f9f9a] px-3 py-1.5 text-xs font-semibold text-white">Abrir importação</button>
+                                    className={LINHA_PRIMARIO}>Abrir importação</button>
                                 ) : sit === "COMPLETA" ? (
                                   <button type="button" onClick={() => router.push(`/contas-a-pagar/novo?nfe=${n.id}`)}
-                                    className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white shadow-md ring-4 ring-emerald-200">Importar</button>
+                                    className={`${LINHA_SUCESSO} px-4 py-2 text-sm ring-4 ring-emerald-200 dark:ring-emerald-900`}>Importar</button>
                                 ) : sit === "SEM_CIENCIA" ? (
                                   <button type="button" disabled={ocupado !== null} onClick={() => verCompleta(n)}
-                                    className="flex items-center gap-1 rounded-xl bg-[#0b2f4a] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60">
+                                    className={LINHA_PRIMARIO}>
                                     {ocupado === n.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null} Lançar esta nota
                                   </button>
                                 ) : null}
@@ -249,9 +262,9 @@ export function NotasRecebidasQuadro({ empresas }: { empresas: Array<{ id: numbe
                           </td>
                         </tr>
                         {expandida === n.id && (
-                          <tr className="border-t border-slate-100 bg-slate-50/70">
+                          <tr style={{ ...LINHA_ESTILO, background: "var(--background)" }}>
                             <td />
-                            <td colSpan={6} className="px-3 py-3">
+                            <td colSpan={6} className="px-3 py-4">
                               {d === undefined || d === "carregando" ? (
                                 <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Consultando a Focus e a Receita...</p>
                               ) : "erro" in d && typeof d.erro === "string" ? (

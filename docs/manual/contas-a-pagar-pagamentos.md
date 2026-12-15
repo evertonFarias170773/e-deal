@@ -1,6 +1,6 @@
 # Contas a Pagar: registrar pagamento (baixa), estorno e diferença de valor
 
-> **Última revisão:** 10/12/2026 (criação: baixa com comprovante obrigatório, pagamento de várias parcelas de uma vez, pendência de diferença de valor, estorno)
+> **Última revisão:** 15/12/2026 (visual no padrão do Vibe, como a Carteira: faixa azul-escura no topo com **Financeiro / Contas a Pagar**, cards, filtros, abas e tabela iguais às das outras telas, situação em etiqueta colorida; nada mudou nas regras nem no que cada botão faz). 10/12/2026 (criação: baixa com comprovante obrigatório, pagamento de várias parcelas de uma vez, pendência de diferença de valor, estorno)
 > **Caminho no menu:** Financeiro → Contas a Pagar
 > **Endereço:** `/contas-a-pagar` (lista, para pagar várias parcelas) e `/contas-a-pagar/<número>` (quadro **Pagamentos** do título)
 

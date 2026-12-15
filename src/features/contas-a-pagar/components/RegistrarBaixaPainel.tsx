@@ -17,6 +17,15 @@ import {
   type ParcelaParaBaixa
 } from "../lib/baixas";
 import { complementarPendencia, enviarComprovante, lerContasAtivas, registrarBaixa, type ContaPagamento } from "../services/baixas.service";
+import {
+  BOTAO_SECUNDARIO,
+  BOTAO_SUCESSO,
+  CABECALHO_LINHA_ESTILO,
+  LINHA_ESTILO,
+  TD_COMPACTO,
+  TH_COMPACTO,
+  TH_ESTILO
+} from "../lib/estilo";
 
 /**
  * Contas a Pagar, P7 (10/12/2026): registrar o pagamento (baixa) de uma ou mais parcelas, com o
@@ -107,15 +116,15 @@ export function RegistrarBaixaPainel({
 
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[760px] text-sm">
-          <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
-            <tr>
-              {!complemento && <th className="py-2 pr-2">Pagar</th>}
-              <th className="py-2 pr-2">Parcela</th>
-              <th className="py-2 pr-2">Vencimento</th>
-              <th className="py-2 pr-2 text-right">A pagar</th>
-              <th className="py-2 pr-2">Valor pago</th>
-              <th className="py-2 pr-2">Juros</th>
-              <th className="py-2 pr-2">Desconto</th>
+          <thead>
+            <tr style={CABECALHO_LINHA_ESTILO}>
+              {!complemento && <th className={`${TH_COMPACTO}`} style={TH_ESTILO}>Pagar</th>}
+              <th className={`${TH_COMPACTO}`} style={TH_ESTILO}>Parcela</th>
+              <th className={`${TH_COMPACTO}`} style={TH_ESTILO}>Vencimento</th>
+              <th className={`${TH_COMPACTO} text-right`} style={TH_ESTILO}>A pagar</th>
+              <th className={`${TH_COMPACTO}`} style={TH_ESTILO}>Valor pago</th>
+              <th className={`${TH_COMPACTO}`} style={TH_ESTILO}>Juros</th>
+              <th className={`${TH_COMPACTO}`} style={TH_ESTILO}>Desconto</th>
             </tr>
           </thead>
           <tbody>
@@ -124,25 +133,25 @@ export function RegistrarBaixaPainel({
               const devido = complemento ? complemento.valor : p.valor_a_pagar;
               const dif = it.incluir ? diferencaCentavos(devido, it.valor_pago) : null;
               return (
-                <tr key={p.parcela_id} className="border-t border-slate-100 align-top">
+                <tr key={p.parcela_id} style={LINHA_ESTILO}>
                   {!complemento && (
-                    <td className="py-2 pr-2 pt-4">
+                    <td className={`${TD_COMPACTO}`}>
                       <input type="checkbox" aria-label={`Pagar título ${p.titulo_id} parcela ${p.parcela_numero}`} checked={it.incluir}
                         onChange={(e) => mudarItem(p.parcela_id, "incluir", e.target.checked)} className="h-4 w-4 accent-emerald-700" />
                     </td>
                   )}
-                  <td className="py-2 pr-2 pt-4">
+                  <td className={`${TD_COMPACTO}`}>
                     <span className="font-semibold">Título {p.titulo_id}</span> · {p.parcela_numero}/{p.parcelas_total}
                     <span className="block text-xs text-slate-500">{p.fornecedor_nome}</span>
                   </td>
-                  <td className="py-2 pr-2 pt-4">{formatDataCivil(p.vencimento)}</td>
-                  <td className="py-2 pr-2 pt-4 text-right font-semibold">{formatCurrency(devido)}</td>
-                  <td className="py-2 pr-2">
+                  <td className={`${TD_COMPACTO}`}>{formatDataCivil(p.vencimento)}</td>
+                  <td className={`${TD_COMPACTO} text-right font-semibold`}>{formatCurrency(devido)}</td>
+                  <td className={TD_COMPACTO}>
                     <input disabled={!it.incluir || !!complemento} value={it.valor_pago} onChange={(e) => mudarItem(p.parcela_id, "valor_pago", e.target.value)} className={inputClass} />
                     {dif !== null && dif !== 0 && <span className="mt-1 block text-xs font-medium text-amber-800">{textoDiferenca(dif)}</span>}
                   </td>
-                  <td className="py-2 pr-2"><input disabled={!it.incluir} value={it.juros} onChange={(e) => mudarItem(p.parcela_id, "juros", e.target.value)} placeholder="0,00" className={inputClass} /></td>
-                  <td className="py-2 pr-2"><input disabled={!it.incluir} value={it.desconto} onChange={(e) => mudarItem(p.parcela_id, "desconto", e.target.value)} placeholder="0,00" className={inputClass} /></td>
+                  <td className={TD_COMPACTO}><input disabled={!it.incluir} value={it.juros} onChange={(e) => mudarItem(p.parcela_id, "juros", e.target.value)} placeholder="0,00" className={inputClass} /></td>
+                  <td className={TD_COMPACTO}><input disabled={!it.incluir} value={it.desconto} onChange={(e) => mudarItem(p.parcela_id, "desconto", e.target.value)} placeholder="0,00" className={inputClass} /></td>
                 </tr>
               );
             })}
@@ -183,7 +192,7 @@ export function RegistrarBaixaPainel({
             e.target.value = "";
           }} />
         <button type="button" onClick={() => campoArquivo.current?.click()}
-          className="flex items-center justify-center gap-2 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-900">
+          className={BOTAO_SECUNDARIO}>
           <FileUp className="h-4 w-4" /> {comprovante ? "Trocar comprovante" : "Anexar comprovante"}
         </button>
         <span className="text-sm text-slate-600">{comprovante ? comprovante.name : "Obrigatório: PDF ou imagem do comprovante do banco."}</span>
@@ -192,10 +201,10 @@ export function RegistrarBaixaPainel({
       {erro && <p className="mt-3 text-sm font-medium text-red-600">{erro}</p>}
       <div className="mt-4 flex flex-wrap gap-2">
         <button type="button" disabled={gravando} onClick={confirmar}
-          className="flex items-center gap-1.5 rounded-2xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">
+          className={BOTAO_SUCESSO}>
           {gravando && <Loader2 className="h-4 w-4 animate-spin" />} {complemento ? "Confirmar complemento" : "Confirmar pagamento"}
         </button>
-        <button type="button" disabled={gravando} onClick={onCancelar} className="rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700">
+        <button type="button" disabled={gravando} onClick={onCancelar} className={BOTAO_SECUNDARIO}>
           Cancelar
         </button>
       </div>

@@ -4,6 +4,24 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowLeft, FileUp, Loader2, Plus, ScanBarcode, Trash2 } from "lucide-react";
+import { PageHeader } from "@/components/common/PageHeader";
+import { SituacaoParcelaBadge, SituacaoTituloBadge } from "./components/SituacaoBadge";
+import {
+  BOTAO_PERIGO,
+  BOTAO_PRIMARIO,
+  BOTAO_SECUNDARIO,
+  CABECALHO_LINHA_ESTILO,
+  CONTEXTO_CP,
+  LINHA_ESTILO,
+  SECAO,
+  TABELA,
+  TABELA_CAIXA,
+  TABELA_CAIXA_ESTILO,
+  TD_COMPACTO,
+  TH_COMPACTO,
+  TH_ESTILO,
+  TITULO_SECAO
+} from "./lib/estilo";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { hasPermissao } from "@/features/auth/usuarios.service";
 import { formatCurrency } from "@/lib/formatters/currency";
@@ -24,7 +42,6 @@ import {
   dividirEmParcelas,
   paraCentavos,
   parcelaVazia,
-  rotuloSituacaoParcela,
   rotuloSituacaoTitulo,
   somaParcelasCentavos,
   tituloVazio,
@@ -52,8 +69,8 @@ import {
 
 const inputClass =
   "w-full rounded-2xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#0f9f9a] focus:ring-4 focus:ring-[#dff8f6] disabled:bg-slate-100 disabled:text-slate-500";
-const botaoPrimario = "rounded-2xl bg-[#0b2f4a] px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60";
-const botaoSecundario = "rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:opacity-60";
+const botaoPrimario = BOTAO_PRIMARIO;
+const botaoSecundario = BOTAO_SECUNDARIO;
 
 function Campo({ rotulo, children, largo = false }: { rotulo: string; children: ReactNode; largo?: boolean }) {
   return (
@@ -66,8 +83,8 @@ function Campo({ rotulo, children, largo = false }: { rotulo: string; children: 
 
 function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
-    <section className="rounded-3xl border border-[#d7e5e8] bg-white p-5 shadow-sm">
-      <h2 className="mb-4 text-lg font-semibold text-slate-950">{titulo}</h2>
+    <section className={SECAO}>
+      <h2 className={`mb-4 ${TITULO_SECAO}`}>{titulo}</h2>
       {children}
     </section>
   );
@@ -438,21 +455,22 @@ export function TituloFormPage({ id }: { id: number | null }) {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 px-4 py-6">
-      <div className="flex flex-col gap-2">
-        <Link href="/contas-a-pagar" className="flex items-center gap-1.5 text-sm font-semibold text-slate-500 hover:text-slate-800">
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3">
+        <Link href="/contas-a-pagar" className="flex items-center gap-1.5 self-start text-sm font-semibold text-slate-500 hover:text-slate-800">
           <ArrowLeft className="h-4 w-4" /> Contas a Pagar
         </Link>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-950">
-          {id ? `Título ${id}` : "Novo título"}
-          {id ? <span className="ml-3 rounded-full bg-slate-100 px-3 py-1 align-middle text-sm font-semibold text-slate-700">{rotuloSituacaoTitulo(situacao)}</span> : null}
-        </h1>
+        <PageHeader
+          context={CONTEXTO_CP}
+          title={id ? `Título ${id}` : "Novo título"}
+          action={id ? <SituacaoTituloBadge situacao={situacao} /> : undefined}
+        />
         {!podeLancar && <p className="text-sm text-slate-500">Só quem tem a permissão Lançar Contas a Pagar altera títulos. Você está vendo só para consulta.</p>}
         {podeLancar && id !== null && !tituloAceitaAlteracao(situacao) && (
           <p className="text-sm text-slate-500">Título {rotuloSituacaoTitulo(situacao).toLowerCase()}: não pode mais ser alterado aqui.</p>
         )}
         {podeLancar && aprovado && (
-          <p className="rounded-2xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <p className="rounded-2xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-800 dark:border-orange-800 dark:bg-orange-900/30 dark:text-orange-200">
             Título aprovado. Mudar empresa, fornecedor, valor, vencimento, desconto, acréscimo, parcelas, forma de pagamento,
             código de barras ou PIX devolve o título para aguardando aprovação. Descrição, observações e categoria não devolvem.
           </p>
@@ -482,7 +500,7 @@ export function TituloFormPage({ id }: { id: number | null }) {
           }}
           className={`rounded-3xl border-2 border-dashed p-5 transition ${arrastando ? "border-[#0f9f9a] bg-[#dff8f6]" : "border-[#9fd3d1] bg-[#f4fbfb]"}`}
         >
-          <h2 className="text-lg font-semibold text-slate-950">Importar XML da NF-e</h2>
+          <h2 className={TITULO_SECAO}>Importar XML da NF-e</h2>
           <p className="mt-1 text-sm text-slate-600">
             Escolha a empresa do título e o XML da nota (ou arraste o arquivo para este quadro): o sistema preenche fornecedor,
             número, série, chave, emissão, valor e as duplicatas como parcelas. O título nasce como rascunho.
@@ -502,7 +520,7 @@ export function TituloFormPage({ id }: { id: number | null }) {
               type="button"
               disabled={importando || importado || lendoChave}
               onClick={() => campoArquivoXml.current?.click()}
-              className="flex items-center justify-center gap-2 rounded-2xl bg-[#0f9f9a] px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#0b847f] disabled:cursor-not-allowed disabled:opacity-60"
+              className={`${BOTAO_PRIMARIO} px-5 py-3`}
             >
               <FileUp className="h-5 w-5" /> Escolher XML
             </button>
@@ -622,36 +640,36 @@ export function TituloFormPage({ id }: { id: number | null }) {
             <p className="text-xs text-slate-500 sm:max-w-xs">Uma parcela por mês. A diferença de centavos vai na última; os valores podem ser ajustados depois.</p>
           </div>
         )}
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[980px] text-sm">
-            <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="py-2 pr-2">Nº</th>
-                <th className="py-2 pr-2">Vencimento</th>
-                <th className="py-2 pr-2">Valor</th>
-                <th className="py-2 pr-2">Desconto</th>
-                <th className="py-2 pr-2">Acréscimo</th>
-                <th className="py-2 pr-2">Código de barras ou linha digitável</th>
-                <th className="py-2 pr-2">PIX copia e cola</th>
-                <th className="py-2" />
+        <div className={TABELA_CAIXA} style={TABELA_CAIXA_ESTILO}>
+          <table className={`${TABELA} min-w-[980px]`}>
+            <thead>
+              <tr style={CABECALHO_LINHA_ESTILO}>
+                <th className={TH_COMPACTO} style={TH_ESTILO}>Nº</th>
+                <th className={TH_COMPACTO} style={TH_ESTILO}>Vencimento</th>
+                <th className={TH_COMPACTO} style={TH_ESTILO}>Valor</th>
+                <th className={TH_COMPACTO} style={TH_ESTILO}>Desconto</th>
+                <th className={TH_COMPACTO} style={TH_ESTILO}>Acréscimo</th>
+                <th className={TH_COMPACTO} style={TH_ESTILO}>Código de barras ou linha digitável</th>
+                <th className={TH_COMPACTO} style={TH_ESTILO}>PIX copia e cola</th>
+                <th className={TH_COMPACTO} style={TH_ESTILO} />
               </tr>
             </thead>
             <tbody>
               {parcelas.map((p, i) => (
-                <tr key={i} className="border-t border-slate-100 align-top">
-                  <td className="py-2 pr-2 pt-4 font-semibold">
+                <tr key={i} style={LINHA_ESTILO}>
+                  <td className={`${TD_COMPACTO} font-semibold`}>
                     {i + 1}
                     {situacoesParcelas[i] && situacoesParcelas[i] !== "ABERTA" ? (
-                      <span className="block text-xs font-normal text-slate-500">{rotuloSituacaoParcela(situacoesParcelas[i])}</span>
+                      <span className="mt-1 block"><SituacaoParcelaBadge situacao={situacoesParcelas[i]} /></span>
                     ) : null}
                   </td>
-                  <td className="py-2 pr-2"><input type="date" disabled={!editavel} value={p.vencimento} onChange={(e) => mudarParcela(i, "vencimento", e.target.value)} className={inputClass} /></td>
-                  <td className="py-2 pr-2"><input disabled={!editavel} value={p.valor} onChange={(e) => mudarParcela(i, "valor", e.target.value)} className={inputClass} /></td>
-                  <td className="py-2 pr-2"><input disabled={!editavel} value={p.desconto} onChange={(e) => mudarParcela(i, "desconto", e.target.value)} className={inputClass} /></td>
-                  <td className="py-2 pr-2"><input disabled={!editavel} value={p.acrescimo} onChange={(e) => mudarParcela(i, "acrescimo", e.target.value)} className={inputClass} /></td>
-                  <td className="py-2 pr-2"><input disabled={!editavel} value={p.codigo_barras} onChange={(e) => mudarParcela(i, "codigo_barras", e.target.value)} className={inputClass} /></td>
-                  <td className="py-2 pr-2"><input disabled={!editavel} value={p.pix_copia_cola} onChange={(e) => mudarParcela(i, "pix_copia_cola", e.target.value)} className={inputClass} /></td>
-                  <td className="py-2 pt-3">
+                  <td className={TD_COMPACTO}><input type="date" disabled={!editavel} value={p.vencimento} onChange={(e) => mudarParcela(i, "vencimento", e.target.value)} className={inputClass} /></td>
+                  <td className={TD_COMPACTO}><input disabled={!editavel} value={p.valor} onChange={(e) => mudarParcela(i, "valor", e.target.value)} className={inputClass} /></td>
+                  <td className={TD_COMPACTO}><input disabled={!editavel} value={p.desconto} onChange={(e) => mudarParcela(i, "desconto", e.target.value)} className={inputClass} /></td>
+                  <td className={TD_COMPACTO}><input disabled={!editavel} value={p.acrescimo} onChange={(e) => mudarParcela(i, "acrescimo", e.target.value)} className={inputClass} /></td>
+                  <td className={TD_COMPACTO}><input disabled={!editavel} value={p.codigo_barras} onChange={(e) => mudarParcela(i, "codigo_barras", e.target.value)} className={inputClass} /></td>
+                  <td className={TD_COMPACTO}><input disabled={!editavel} value={p.pix_copia_cola} onChange={(e) => mudarParcela(i, "pix_copia_cola", e.target.value)} className={inputClass} /></td>
+                  <td className={`${TD_COMPACTO} text-right`}>
                     {editavel && parcelas.length > 1 && (
                       <button type="button" title="Remover parcela" onClick={() => setParcelas((ps) => ps.filter((_, j) => j !== i))} className="rounded-xl p-2 text-red-600 hover:bg-red-50">
                         <Trash2 className="h-4 w-4" />
@@ -717,7 +735,7 @@ export function TituloFormPage({ id }: { id: number | null }) {
       ) : null}
 
       {semelhantes && (
-        <section className="rounded-3xl border border-amber-300 bg-amber-50 p-5">
+        <section className="rounded-3xl border border-orange-200 bg-orange-50 p-5 shadow-sm dark:border-orange-800 dark:bg-orange-900/30">
           <p className="flex items-center gap-2 font-semibold text-amber-900">
             <AlertTriangle className="h-5 w-5" /> Título parecido já lançado
           </p>
@@ -773,7 +791,7 @@ export function TituloFormPage({ id }: { id: number | null }) {
           {cancelavel && (
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <input value={motivoCancelar} onChange={(e) => setMotivoCancelar(e.target.value)} placeholder="Motivo do cancelamento" className={`${inputClass} sm:w-64`} />
-              <button type="button" disabled={gravando} onClick={cancelar} className="rounded-2xl border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-700 disabled:opacity-60">
+              <button type="button" disabled={gravando} onClick={cancelar} className={BOTAO_PERIGO}>
                 Cancelar título
               </button>
             </div>
