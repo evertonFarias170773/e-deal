@@ -238,7 +238,118 @@ export type EtiquetaAzul =
   | { formato: "pdf"; base64: string[] }
   | { formato: "zpl"; texto: string }
   | { formato: "url"; url: string }
+  | { formato: "dados"; dados: DadosEtiquetaAzul }
   | { formato: "desconhecido"; amostra: string };
+
+/**
+ * FORMATO REAL DA PRODUCAO (15/12/2026, AWB 577-02916351, pedido 26228): a Azul
+ * NAO devolve arquivo. `Value` e um objeto com os DADOS da etiqueta (AWB, rota,
+ * servico, destinatario e, por volume, `CodigoBarras` e `QrCode`), e quem
+ * desenha a etiqueta e o Vibe (pdf/EtiquetaAzulPdfDocument). So vira "dados"
+ * quando tem AWB e pelo menos um volume com codigo de barras; o resto continua
+ * "desconhecido".
+ */
+export type VolumeEtiquetaAzul = {
+  volume: number;
+  alturaCm: number | null;
+  larguraCm: number | null;
+  comprimentoCm: number | null;
+  pesoKg: number | null;
+  codigoBarras: string;
+  qrCode: string;
+};
+
+export type DadosEtiquetaAzul = {
+  awb: string;
+  totalVolumes: number;
+  pesoBrutoKg: number | null;
+  pesoCubadoKg: number | null;
+  pedido: string;
+  previsaoEntrega: string;
+  tipoEntrega: string;
+  natureza: string;
+  /** Um codigo por volume, na ordem ("NOR,NOR"). */
+  codigosManuseio: string[];
+  unidadeOrigem: string;
+  unidadeDestino: string;
+  aeroporto: string;
+  rota: string;
+  servico: string;
+  destinatario: {
+    nome: string;
+    documento: string;
+    logradouro: string;
+    numero: string;
+    complemento: string;
+    bairro: string;
+    /** Sem o codigo IBGE que a Azul poe na frente ("3304557-Rio de Janeiro"). */
+    cidade: string;
+    uf: string;
+    cep: string;
+    telefone: string;
+  };
+  volumes: VolumeEtiquetaAzul[];
+};
+
+const texto = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" && Number.isFinite(v) ? String(v) : "");
+const numero = (v: unknown) => {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v.replace(",", ".")) : NaN;
+  return Number.isFinite(n) ? n : null;
+};
+
+export function dadosDaEtiquetaAzul(value: unknown): DadosEtiquetaAzul | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  const awb = texto(v.Awb);
+  if (!awb || !Array.isArray(v.Volumes)) return null;
+  const volumes: VolumeEtiquetaAzul[] = [];
+  for (const [i, bruto] of v.Volumes.entries()) {
+    if (!bruto || typeof bruto !== "object") continue;
+    const vol = bruto as Record<string, unknown>;
+    const codigoBarras = texto(vol.CodigoBarras);
+    if (!codigoBarras) continue;
+    volumes.push({
+      volume: numero(vol.Volume) ?? i + 1,
+      alturaCm: numero(vol.Altura),
+      larguraCm: numero(vol.Largura),
+      comprimentoCm: numero(vol.Comprimento),
+      pesoKg: numero(vol.PesoUnitario),
+      codigoBarras,
+      qrCode: texto(vol.QrCode) || codigoBarras
+    });
+  }
+  if (volumes.length === 0) return null;
+  const d = (v.Destinatario && typeof v.Destinatario === "object" ? v.Destinatario : {}) as Record<string, unknown>;
+  return {
+    awb,
+    totalVolumes: numero(v.TotalVolumes) ?? volumes.length,
+    pesoBrutoKg: numero(v.PesoBruto),
+    pesoCubadoKg: numero(v.PesoCubado),
+    pedido: texto(v.Pedido),
+    previsaoEntrega: texto(v.PrevisaoEntrega),
+    tipoEntrega: texto(v.TipoEntrega),
+    natureza: texto(v.Natureza),
+    codigosManuseio: texto(v.CodigoManuseio).split(",").map((c) => c.trim()),
+    unidadeOrigem: texto(v.UnidadeOrigem),
+    unidadeDestino: texto(v.UnidadeDestino),
+    aeroporto: texto(v.Aeroporto),
+    rota: texto(v.AWBAirlineRoute) || texto(v.Rota),
+    servico: texto(v.Servico),
+    destinatario: {
+      nome: texto(d.Razao),
+      documento: texto(d.CNPJ),
+      logradouro: texto(d.Logradouro),
+      numero: texto(d.Numero),
+      complemento: texto(d.Complemento),
+      bairro: texto(d.Bairro),
+      cidade: texto(d.Cidade).replace(/^\d{7}\s*-\s*/, ""),
+      uf: texto(d.Estado),
+      cep: texto(d.CEP).replace(/\D/g, ""),
+      telefone: texto(d.Telefone)
+    },
+    volumes
+  };
+}
 
 const CAMPOS_ETIQUETA = /^(etiqueta|etiquetas|arquivo|arquivos|base64|pdf|zpl|conteudo|label|labels|file|documento|value)$/i;
 
@@ -276,6 +387,11 @@ export function lerEtiquetaAzul(value: unknown, profundidade = 0): EtiquetaAzul 
   };
   if (typeof value === "string") return etiquetaDeTexto(value) ?? desconhecido();
   if (profundidade > 2 || value === null || typeof value !== "object") return desconhecido();
+  // Formato da producao: os dados da etiqueta, sem arquivo (ver DadosEtiquetaAzul).
+  if (profundidade === 0) {
+    const dados = dadosDaEtiquetaAzul(value);
+    if (dados) return { formato: "dados", dados };
+  }
 
   const candidatos: unknown[] = Array.isArray(value)
     ? value

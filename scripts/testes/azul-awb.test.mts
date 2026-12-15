@@ -195,5 +195,35 @@ checar("tela: sem despacho Azul nao mostra", az.secaoAzulDoDespacho({ despachoAz
 // Tela: fora da lista o Despachar passa azulAwb null, e a etiqueta fica na 10x15 mesmo com AWB gravada.
 checar("tela: Biro com AWB gravada fica na 10x15", resumo(etiquetaDoPedido({ ...ent, azulAwb: null })), ["10X15", "Gerar etiqueta 10x15", false]);
 
+// Etiqueta no formato da PRODUCAO (15/12/2026, AWB 577-02916351): dados, nao arquivo.
+// Mesmo formato da resposta real, com destinatario ficticio.
+{
+  const valorReal = {
+    Awb: "577-02916351", TotalVolumes: "2", PesoBruto: 8.25, Pedido: "26228", PrevisaoEntrega: "17/12/2026",
+    TipoEntrega: "RETIRA", Rota: "", PesoCubado: 2.45, Natureza: "Papelaria", CodigoManuseio: "NOR,NOR",
+    UnidadeOrigem: "POA04", Aeroporto: "SDU", UnidadeDestino: "SDU", AWBAirlineRoute: "POA04-POA-GRU-SDU", Servico: "EXPRESSO",
+    Destinatario: { Razao: "CLIENTE DE TESTE", CNPJ: "00000000000191", Logradouro: "Rua Teste", Numero: "6", Bairro: "Centro",
+      Complemento: "SN", Cidade: "3304557-Rio de Janeiro", Estado: "RJ", CEP: "22021030", Telefone: "", TipoEndereco: "Endereço Comercial" },
+    Volumes: [
+      { Volume: 1, Altura: 32, Largura: 23, Comprimento: 20, PesoCubado: 2.45, PesoUnitario: 6.99, CodigoBarras: "577029163510001", QrCode: "577029163510001" },
+      { Volume: 2, Altura: 32, Largura: 23, Comprimento: 7, PesoCubado: 0.86, PesoUnitario: 1.26, CodigoBarras: "577029163510002", QrCode: "577029163510002" }
+    ]
+  };
+  const e = lerEtiquetaAzul(valorReal);
+  checar("producao: dados da etiqueta viram formato dados", e.formato, "dados");
+  if (e.formato === "dados") {
+    checar("producao: um volume por pagina, com o codigo de cada um", e.dados.volumes.map((v) => v.codigoBarras), ["577029163510001", "577029163510002"]);
+    checar("producao: cidade sem o codigo IBGE", e.dados.destinatario.cidade, "Rio de Janeiro");
+    checar("producao: rota, servico, bases e manuseio", [e.dados.rota, e.dados.servico, e.dados.unidadeOrigem, e.dados.unidadeDestino, e.dados.codigosManuseio], ["POA04-POA-GRU-SDU", "EXPRESSO", "POA04", "SDU", ["NOR", "NOR"]]);
+    checar("producao: total de volumes e peso", [e.dados.totalVolumes, e.dados.pesoBrutoKg, e.dados.volumes[1].pesoKg], [2, 8.25, 1.26]);
+  }
+  checar("objeto com AWB e sem volume com codigo continua desconhecido", lerEtiquetaAzul({ Awb: "577-1", Volumes: [{ Volume: 1 }] }).formato, "desconhecido");
+  checar("objeto sem AWB continua desconhecido", lerEtiquetaAzul({ Volumes: [{ CodigoBarras: "1" }] }).formato, "desconhecido");
+  checar("PDF continua PDF", lerEtiquetaAzul(PDF64).formato, "pdf");
+  const { codificarCode128B } = await import("../../src/features/expedicao/pdf/code128.ts");
+  const c = codificarCode128B("577029163510001");
+  checar("codigo de barras do volume: 15 digitos em Code 128B (11 x 18 + 2 modulos)", c?.totalModulos, 200);
+}
+
 console.log(falhas === 0 ? "\nTUDO OK (Despachar)" : `\n${falhas} FALHA(S)`);
 process.exitCode = falhas === 0 ? 0 : 1;

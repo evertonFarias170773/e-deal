@@ -7,6 +7,9 @@ import {
   lerEtiquetaAzul
 } from "@/features/expedicao/lib/azul-awb";
 import { chamarAzul, lerConfigAzul } from "@/lib/azul/edi";
+import QRCode from "qrcode";
+import { renderToBuffer } from "@react-pdf/renderer";
+import { criarEtiquetaAzulElement } from "@/features/expedicao/pdf/EtiquetaAzulPdfDocument";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,9 +22,11 @@ export const maxDuration = 60;
  * So le: nao cria AWB, nao grava nada no banco. Exige a AWB gravada no pedido
  * (`expedicoes.azul_awb` com status EMITIDA) e a permissao de despachar.
  *
- * O formato da etiqueta so aparece na primeira emissao de producao (o Swagger nao
- * diz). A rota identifica PDF, ZPL ou link e devolve JSON; a tela abre o PDF e,
- * se vier ZPL, avisa em vez de quebrar. Nunca loga o conteudo nem o token.
+ * FORMATO DA PRODUCAO (15/12/2026, AWB 577-02916351): a Azul devolve os DADOS da
+ * etiqueta (AWB, rota, destinatario e, por volume, codigo de barras e QR), nao um
+ * arquivo. A rota desenha a 10x15 (pdf/EtiquetaAzulPdfDocument, uma pagina por
+ * volume) e devolve como PDF, que a tela ja abre. PDF, ZPL e link pronto continuam
+ * aceitos; formato desconhecido continua recusado. Nunca loga o conteudo nem o token.
  */
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { id_int?: number } | null;
@@ -76,6 +81,18 @@ export async function POST(request: Request) {
       },
       { status: 502 }
     );
+  }
+  if (etiqueta.formato === "dados") {
+    try {
+      const qrs = await Promise.all(
+        etiqueta.dados.volumes.map((v) => QRCode.toDataURL(v.qrCode, { margin: 0, width: 300, errorCorrectionLevel: "M" }).catch(() => null))
+      );
+      const pdf = await renderToBuffer(criarEtiquetaAzulElement(etiqueta.dados, qrs));
+      return NextResponse.json({ success: true, awb, etiqueta: { formato: "pdf", base64: [Buffer.from(pdf).toString("base64")] } });
+    } catch (e) {
+      console.error(`[azul-etiqueta] #${idInt}: falha ao desenhar a etiqueta (${e instanceof Error ? e.message : "erro"}).`);
+      return NextResponse.json({ success: false, message: "Não consegui montar a etiqueta da Azul. Tente de novo ou avise o suporte." }, { status: 500 });
+    }
   }
   return NextResponse.json({ success: true, awb, etiqueta });
 }
