@@ -24,6 +24,12 @@
   --card:                #ffffff;
   --card-hover:          #f4f7fa;
 
+  /* --- Linhas intercaladas (zebradas) das tabelas, 15/12/2026 ---
+     row-alt: fundo das linhas pares (a 1a fica branca, a 2a cinza...).
+     row-hover: mouse em cima da linha; precisa aparecer sobre as duas cores. */
+  --row-alt:             #F4F6F6;
+  --row-hover:           #e3ecf5;
+
   /* --- Destaque de linha em lista ---
      Amarelo suave para marcar linhas que pedem atenção sem competir com o
      texto. --foreground sobre #fefce8 → ratio ~15:1 ✅
@@ -159,6 +165,10 @@
   --background:          #080f18;
   --card:                #0f1e2e;
   --card-hover:          #162435;
+
+  /* Linhas zebradas: um tom levemente mais claro que o card escuro. */
+  --row-alt:             #14263a;
+  --row-hover:           #1e3450;
 
   /* --- Destaque de linha em lista ---
      Mesma função do light, como tinta quente sobre o card escuro: mantém a
@@ -313,6 +323,17 @@ button:disabled {
    Cuida SÓ das cores; tamanho/raio continuam via utilitárias.
    Substitui progressivamente o padrão copiado
    "bg-[#0b2f4a] text-white hover:bg-[#123f61]". */
+/* Linhas intercaladas (zebradas) em TODA tabela do Vibe (15/12/2026).
+   Em @layer base de propósito: classe utilitária (bg-*, hover:bg-*) e estilo
+   inline vencem, então linha com destaque próprio (aguardando aprovação,
+   vencido, selecionada...) continua com a sua cor. Tabela que não deve
+   zebrar: classe .sem-zebra no <table> ou no <tbody>. */
+@layer base {
+  table:not(.sem-zebra) > tbody:not(.sem-zebra) > tr:nth-child(even) {
+    background-color: var(--row-alt);
+  }
+}
+
 @layer components {
   .btn-primary {
     background-color: var(--primary);

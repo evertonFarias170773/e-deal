@@ -4,6 +4,7 @@ import {
   avisoAzulNaoLiberada,
   empresaDoPedidoAzul,
   empresaLiberadaParaAzul,
+  awbCanceladaNoRastreio,
   lerEtiquetaAzul
 } from "@/features/expedicao/lib/azul-awb";
 import { chamarAzul, lerConfigAzul } from "@/lib/azul/edi";
@@ -48,6 +49,12 @@ export async function POST(request: Request) {
     .maybeSingle();
   if (error) return NextResponse.json({ success: false, message: "Não consegui ler a AWB do pedido." }, { status: 500 });
   const awb = String(exp?.azul_awb ?? "").trim();
+  if (awb && exp?.azul_status === "CANCELADA") {
+    return NextResponse.json(
+      { success: false, code: "AWB_CANCELADA", message: `A AWB ${awb} deste pedido foi cancelada na Azul. Não imprima esta etiqueta.` },
+      { status: 409 }
+    );
+  }
   if (!awb || exp?.azul_status !== "EMITIDA") {
     return NextResponse.json({ success: false, message: "Este pedido não tem AWB da Azul emitida." }, { status: 409 });
   }
@@ -62,6 +69,17 @@ export async function POST(request: Request) {
   const empresa = empresaDoPedidoAzul(proposta.empresa as string | null);
   if (!empresaLiberadaParaAzul(empresa)) {
     return NextResponse.json({ success: false, code: "EMPRESA_NAO_LIBERADA", message: avisoAzulNaoLiberada(empresa) }, { status: 403 });
+  }
+
+  // AWB cancelada na Azul nao imprime (15/12/2026): a Azul continua devolvendo os dados
+  // da etiqueta de uma AWB "Voided", e a 02916351 do 26228 segue EMITIDA no Vibe.
+  const rastreio = await chamarAzul(cfg.config, "/api/Rastreio/Consultar", { Awb: awb });
+  if (rastreio.desfecho === "ok" && awbCanceladaNoRastreio(rastreio.value)) {
+    console.warn(`[azul-etiqueta] #${idInt}: AWB cancelada na Azul, etiqueta recusada.`);
+    return NextResponse.json(
+      { success: false, code: "AWB_CANCELADA", message: `A AWB ${awb} foi cancelada na Azul. Não imprima esta etiqueta.` },
+      { status: 409 }
+    );
   }
 
   const r = await chamarAzul(cfg.config, "/api/ImpressaoEtiqueta/EmitirEtiqueta", { Awb: awb });

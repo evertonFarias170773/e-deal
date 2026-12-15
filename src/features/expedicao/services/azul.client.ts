@@ -39,6 +39,8 @@ export type EmissaoAzulInput = {
   unidadeDestino: string;
   volumes: VolumeAzul[];
   destinatario: { ie: string; isento: boolean; email: string; telefone: string };
+  /** Confirmacao explicita depois do aviso "Este pedido já tem a AWB X" (code JA_TEM_AWB). */
+  confirmarAwbExistente?: boolean;
 };
 
 type Resposta<T> = ({ success: true } & T) | { success: false; errorMessage: string; code?: string };
@@ -73,7 +75,8 @@ export function emitirAwbAzul(input: EmissaoAzulInput) {
     natureza: input.natureza,
     unidade_destino: input.unidadeDestino,
     volumes: input.volumes,
-    destinatario: input.destinatario
+    destinatario: input.destinatario,
+    confirmar_awb_existente: input.confirmarAwbExistente === true
   });
 }
 

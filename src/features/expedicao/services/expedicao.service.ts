@@ -455,7 +455,7 @@ async function montarPedidosDoPainel(
     porLotes(ids, (lote) => client
       .from("expedicoes")
       .select(
-        "id_int, modalidade_frete, tipo_frete, categoria_frete, transportadora_nome, id_transportadora_cliente, peso_kg, peso_bruto_kg, qtd_volumes, tipo_volume, id_endereco_entrega, id_cliente_destinatario_etiqueta, codigo_rastreamento, correios_id_prepostagem, correios_codigo_objeto, prepostagem_cancelada_em, correios_id_prepostagem_anterior, correios_codigo_objeto_anterior, data_pronto, data_despacho, coletado_em, data_entrega, despachado_por, retirado_por, obs, obs_etiqueta, nf_numero_manual, etiqueta_impressa_em, azul_awb, azul_status"
+        "id_int, modalidade_frete, tipo_frete, categoria_frete, transportadora_nome, id_transportadora_cliente, peso_kg, peso_bruto_kg, qtd_volumes, tipo_volume, id_endereco_entrega, id_cliente_destinatario_etiqueta, codigo_rastreamento, correios_id_prepostagem, correios_codigo_objeto, prepostagem_cancelada_em, correios_id_prepostagem_anterior, correios_codigo_objeto_anterior, data_pronto, data_despacho, coletado_em, data_entrega, despachado_por, retirado_por, obs, obs_etiqueta, nf_numero_manual, etiqueta_impressa_em, azul_awb, azul_status, azul_cancelada_motivo"
       )
       .in("id_int", lote)),
     idsCliente.length > 0
@@ -673,7 +673,8 @@ async function montarPedidosDoPainel(
       nfNumeroManual: row.nf_numero_manual ?? null,
       etiquetaImpressaEm: row.etiqueta_impressa_em ?? null,
       azulAwb: row.azul_awb ?? null,
-      azulStatus: row.azul_status ?? null
+      azulStatus: row.azul_status ?? null,
+      azulCanceladaMotivo: row.azul_cancelada_motivo ?? null
     });
   }
 

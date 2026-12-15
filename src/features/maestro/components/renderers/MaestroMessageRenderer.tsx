@@ -144,7 +144,7 @@ export function MaestroMessageRenderer({ message }: MaestroMessageRendererProps)
                     </thead>
                     <tbody className="divide-y divide-[var(--border)] dark:divide-white/5">
                       {t.rows.map((row, ridx) => (
-                        <tr key={ridx} className="hover:bg-[var(--muted)]/5 dark:hover:bg-white/[0.02]">
+                        <tr key={ridx} className="hover:bg-[var(--row-hover)]">
                           {row.map((cell, cidx) => (
                             <td key={cidx} className="px-3 py-2.5 text-[var(--foreground)] whitespace-nowrap">{cell}</td>
                           ))}

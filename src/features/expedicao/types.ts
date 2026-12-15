@@ -123,8 +123,10 @@ export interface ExpedicaoRegistro {
   nfNumeroManual: string | null;
   /** `expedicoes.azul_awb` — AWB da Azul Logistica emitida pela Expedição (uma por pedido). */
   azulAwb: string | null;
-  /** `expedicoes.azul_status` — EMITINDO | EMITIDA | INCERTA; nulo = sem emissão. */
+  /** `expedicoes.azul_status` — EMITINDO | EMITIDA | INCERTA | CANCELADA (15/12/2026: a AWB fica registrada); nulo = sem emissão. */
   azulStatus: string | null;
+  /** `expedicoes.azul_cancelada_motivo` — motivo do cancelamento quando `azulStatus` = CANCELADA. */
+  azulCanceladaMotivo?: string | null;
   /**
    * `expedicoes.telefone_etiqueta` NÃO é lida (04/09/2026). A coluna existe no
    * banco — houve um campo de telefone editável por remessa, removido por

@@ -39,6 +39,61 @@ export function extrairAwb(value: unknown): string | null {
   return null;
 }
 
+/**
+ * AWB JA EXISTENTE (15/12/2026, caso 26228/26582). A 577-50925173 foi emitida no
+ * portal da Azul e digitada no conhecimento; depois o Despachar emitiu a
+ * 577-02916351 para o mesmo envio, cancelada no mesmo dia. Antes de emitir, a rota
+ * olha o pedido, o principal e os complementos (o "mesmo despacho" que o Vibe
+ * conhece): AWB do Vibe gravada ou conhecimento preenchido pedem confirmacao.
+ */
+export type AwbExistente = { idInt: number; awb: string; origem: "AWB_DO_VIBE" | "CONHECIMENTO" };
+
+/**
+ * Rastreio/Consultar diz que a AWB foi cancelada: `CTEStatus` "AWB Voided" ou a
+ * ocorrencia 107 (visto na 577-02916351, 15/12/2026). Resposta em outro formato = nao.
+ */
+export function awbCanceladaNoRastreio(value: unknown): boolean {
+  const itens = Array.isArray(value) ? value : value && typeof value === "object" ? [value] : [];
+  return itens.some((i) => {
+    if (!i || typeof i !== "object") return false;
+    const r = i as Record<string, unknown>;
+    if (/void|cancel/i.test(String(r.CTEStatus ?? ""))) return true;
+    const ocorrencias = Array.isArray(r.Ocorrencias) ? r.Ocorrencias : [];
+    return ocorrencias.some(
+      (o) => o && typeof o === "object" && (String((o as Record<string, unknown>).Codigo) === "107" || /void|cancel/i.test(String((o as Record<string, unknown>).Descricao ?? "")))
+    );
+  });
+}
+
+/** Numero da AWB dentro do conhecimento digitado ("AWB: 50925173 AZUL ..."), ou o texto. */
+export function awbDoConhecimento(texto: string | null | undefined): string {
+  const t = String(texto ?? "").trim();
+  const m = t.match(/(?:\b577-?)?(\d{8})\b/);
+  return m ? m[1] : t;
+}
+
+export function awbsExistentes(
+  linhas: ReadonlyArray<{ idInt: number; azulAwb: string | null; codigoRastreamento: string | null }>
+): AwbExistente[] {
+  const saida: AwbExistente[] = [];
+  for (const l of linhas) {
+    const doVibe = String(l.azulAwb ?? "").trim();
+    if (doVibe) saida.push({ idInt: l.idInt, awb: doVibe, origem: "AWB_DO_VIBE" });
+    const conhecimento = String(l.codigoRastreamento ?? "").trim();
+    if (conhecimento && awbDoConhecimento(conhecimento) !== doVibe) {
+      saida.push({ idInt: l.idInt, awb: awbDoConhecimento(conhecimento), origem: "CONHECIMENTO" });
+    }
+  }
+  return saida;
+}
+
+export function mensagemAwbExistente(idAtual: number, existentes: readonly AwbExistente[]): string {
+  const partes = existentes.map((e) =>
+    e.idInt === idAtual ? `Este pedido já tem a AWB ${e.awb}.` : `O pedido #${e.idInt}, do mesmo despacho, já tem a AWB ${e.awb}.`
+  );
+  return `${[...new Set(partes)].join(" ")} Emitir outra AWB cria um segundo envio e uma segunda cobrança na Azul. Só confirme se a AWB anterior não vai ser usada.`;
+}
+
 /** Soma minima (cm) de altura + largura + comprimento por volume, exigida pela Azul. */
 export const SOMA_MINIMA_DIMENSOES_CM = 45;
 
@@ -467,6 +522,9 @@ export function estadoBotaoAzul(p: {
   azulStatus: string | null | undefined;
   temExpedicao: boolean;
 }): EstadoBotaoAzul {
+  if (p.azulAwb && p.azulStatus === "CANCELADA") {
+    return { visivel: true, habilitado: false, motivo: `AWB Azul ${p.azulAwb} cancelada`, awb: null };
+  }
   if (p.azulAwb) return { visivel: true, habilitado: false, motivo: `AWB Azul ${p.azulAwb}`, awb: p.azulAwb };
   if (!p.transportadoraAzul) return { visivel: false, habilitado: false, motivo: null, awb: null };
   const recusa = (motivo: string): EstadoBotaoAzul => ({ visivel: true, habilitado: false, motivo, awb: null });

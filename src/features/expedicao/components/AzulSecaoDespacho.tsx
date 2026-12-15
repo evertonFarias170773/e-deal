@@ -65,6 +65,8 @@ export function AzulSecaoDespacho({
   idInt,
   awb,
   status,
+  awbCancelada,
+  motivoCancelamento,
   motivoBloqueioExterno,
   freteServico,
   ocupado,
@@ -76,6 +78,10 @@ export function AzulSecaoDespacho({
   awb: string | null;
   /** `expedicoes.azul_status`. */
   status: string | null;
+  /** AWB cancelada na Azul que fica registrada no pedido (azul_status CANCELADA, 15/12/2026). */
+  awbCancelada?: string | null;
+  /** `expedicoes.azul_cancelada_motivo`. */
+  motivoCancelamento?: string | null;
   /** O que barra preparar/emitir do lado do Despachar (faltantes, trava de frete, NF, permissao). Nulo = livre. */
   motivoBloqueioExterno: string | null;
   /** Servico da cotacao escolhida, para pre-selecionar. */
@@ -99,6 +105,10 @@ export function AzulSecaoDespacho({
   const [telefone, setTelefone] = useState("");
   const [emitindo, setEmitindo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  // AWB ja existente no pedido ou no mesmo despacho (rota responde JA_TEM_AWB, 15/12/2026):
+  // a emissao so sai com a confirmacao marcada.
+  const [awbExistente, setAwbExistente] = useState<string | null>(null);
+  const [confirmouOutraAwb, setConfirmouOutraAwb] = useState(false);
 
   const volumes: VolumeAzul[] = useMemo(
     () =>
@@ -117,6 +127,15 @@ export function AzulSecaoDespacho({
       <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
         <p className="font-bold">AWB Azul {awb}</p>
         <p className="mt-1">A etiqueta da Azul sai pelo botão de etiqueta, abaixo. Uma AWB por pedido.</p>
+      </div>
+    );
+  }
+  if (status === "CANCELADA") {
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-300">
+        <p className="font-bold">AWB Azul {awbCancelada ?? ""} cancelada</p>
+        {motivoCancelamento ? <p className="mt-1">Motivo: {motivoCancelamento}</p> : null}
+        <p className="mt-1">Não imprima a etiqueta desta AWB. O sistema não emite outra AWB para este pedido: fale com o ADM.</p>
       </div>
     );
   }
@@ -179,6 +198,7 @@ export function AzulSecaoDespacho({
 
   async function emitir() {
     if (motivoBloqueio || !servico || emitindo || ocupado) return;
+    if (awbExistente && !confirmouOutraAwb) return;
     setEmitindo(true);
     setErro(null);
     const salvo = await salvarAntes();
@@ -192,11 +212,15 @@ export function AzulSecaoDespacho({
       natureza: natureza.trim(),
       unidadeDestino: unidadeDestino.trim(),
       volumes,
-      destinatario: { ie: ie.trim(), isento, email: email.trim(), telefone: telefone.trim() }
+      destinatario: { ie: ie.trim(), isento, email: email.trim(), telefone: telefone.trim() },
+      confirmarAwbExistente: Boolean(awbExistente) && confirmouOutraAwb
     });
     setEmitindo(false);
     if (r.success) onEmitida(r.awb, r.ambiente, r.rastreio);
-    else setErro(r.errorMessage);
+    else if (r.code === "JA_TEM_AWB") {
+      setAwbExistente(r.errorMessage);
+      setConfirmouOutraAwb(false);
+    } else setErro(r.errorMessage);
   }
 
   if (!preparo) {
@@ -375,15 +399,28 @@ export function AzulSecaoDespacho({
 
       {erro && <p className="rounded-xl bg-rose-50 p-2 text-sm text-rose-800 dark:bg-rose-950/40 dark:text-rose-200">{erro}</p>}
 
+      {awbExistente && (
+        <div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+          <p className="flex items-start gap-2 font-semibold">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            {awbExistente}
+          </p>
+          <label className="flex items-center gap-2 font-semibold">
+            <input type="checkbox" checked={confirmouOutraAwb} onChange={(e) => setConfirmouOutraAwb(e.target.checked)} />
+            Confirmo: emitir outra AWB para este pedido
+          </label>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
           onClick={() => void emitir()}
-          disabled={Boolean(motivoBloqueio) || emitindo || ocupado}
+          disabled={Boolean(motivoBloqueio) || emitindo || ocupado || (Boolean(awbExistente) && !confirmouOutraAwb)}
           className="inline-flex items-center gap-2 rounded-2xl bg-[#0b2f4a] px-4 py-2 text-xs font-bold text-white hover:bg-[#0a2740] disabled:cursor-not-allowed disabled:opacity-40"
         >
           {emitindo && <Loader2 className="h-4 w-4 animate-spin" />}
-          {emitindo ? "Salvando e emitindo..." : "Emitir AWB Azul"}
+          {emitindo ? "Salvando e emitindo..." : awbExistente ? "Emitir outra AWB Azul" : "Emitir AWB Azul"}
         </button>
         {motivoBloqueio ? <p className="text-xs text-amber-700 dark:text-amber-400">{motivoBloqueio}</p> : null}
       </div>

@@ -2337,6 +2337,8 @@ export function DespacharModal({
                   idInt={pedido.idInt}
                   awb={awbAzulVigente}
                   status={awbAzulDaSessao ? "EMITIDA" : exp?.azulStatus ?? null}
+                  awbCancelada={!awbAzulDaSessao && exp?.azulStatus === "CANCELADA" ? exp?.azulAwb ?? null : null}
+                  motivoCancelamento={exp?.azulCanceladaMotivo ?? null}
                   motivoBloqueioExterno={motivoBloqueioAzul}
                   freteServico={pedido.freteServico}
                   ocupado={salvando || emitindoEtiqueta || gerandoPrepostagem}

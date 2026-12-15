@@ -50,7 +50,7 @@ export function MaestroTableRenderer({ data }: { data: Record<string, unknown> }
           {rows.map((row, ri) => (
             <tr
               key={ri}
-              className="border-b last:border-0 border-[var(--border)] dark:border-white/5 hover:bg-[var(--background)] dark:hover:bg-white/3 transition-colors"
+              className="border-b last:border-0 border-[var(--border)] dark:border-white/5 hover:bg-[var(--row-hover)] transition-colors"
             >
               {row.map((cell, ci) => (
                 <td key={ci} className="px-4 py-3">

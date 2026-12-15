@@ -3324,7 +3324,7 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {events.map((evt) => (
-                        <tr key={evt.id} className="hover:bg-slate-50/50 text-xs">
+                        <tr key={evt.id} className="hover:bg-[var(--row-hover)] text-xs">
                           <td className="px-4 py-3 font-semibold text-slate-700">{evt.tipo_evento}</td>
                           <td className="px-4 py-3 font-mono">{evt.sequencia_evento ?? "-"}</td>
                           <td className="px-4 py-3">
@@ -3962,7 +3962,7 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
 
                     return (
                       <Fragment key={item.id}>
-                      <tr className={isDirty ? "bg-amber-55/40 hover:bg-amber-55/60 transition duration-150" : "hover:bg-slate-50/50 transition duration-150"}>
+                      <tr className={isDirty ? "bg-amber-55/40 hover:bg-amber-55/60 transition duration-150" : "hover:bg-[var(--row-hover)] transition duration-150"}>
                         <td className="px-3 py-2.5 font-mono text-xs text-slate-500 align-middle text-center">{item.numero_item}</td>
                         <td className="px-3 py-2.5 align-middle">
                           <input
@@ -4669,7 +4669,7 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
                         // continua refazendo como pagamento à vista (abaixo).
                         const canEditForma = pagamentos.length > 1 || pag.numero_parcela === 1;
                         return (
-                          <tr key={pag.id} className="hover:bg-slate-50/50">
+                          <tr key={pag.id} className="hover:bg-[var(--row-hover)]">
                             <td className="px-4 py-3.5 font-mono text-xs">Parcela {pag.numero_parcela} / {pag.total_parcelas}</td>
                             <td className="px-4 py-3.5">
                               <select

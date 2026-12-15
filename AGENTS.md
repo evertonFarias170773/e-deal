@@ -71,6 +71,10 @@ O Maestro responde às dúvidas de uso **só com o que está nas fichas** de [`d
 - **No retorno da tarefa**, uma linha: `Manual: <ficha atualizada>` ou `Manual: não se aplica (sem efeito visível ao usuário)`.
 - **Mudança interna sem efeito visível ao usuário não exige ficha** (refatoração, desempenho, teste, migration que não muda o que a pessoa vê ou consegue fazer).
 
+## Padrões visuais
+
+- **Linhas intercaladas (zebradas) em toda lista e tabela (15/12/2026).** Uma linha branca, a seguinte com fundo `#F4F6F6` (token `--row-alt`; no tema escuro, um tom levemente mais claro que o card). Já vem de graça: a regra fica em `src/app/globals.css` (`@layer base`, `tbody > tr:nth-child(even)`) e vale para o `ResponsiveList` e para qualquer `<table>` montada à mão. **Não pinte o fundo de linha comum** (`bg-white`, `background: var(--card)` no `<tr>`, ou `"transparent"` deixado no `style` inline depois do mouse sair): isso apaga a zebra. Linha com destaque próprio (aguardando aprovação, vencido, selecionada, retrabalho...) continua com a sua cor: classe `bg-*` ou `getRowHighlight` vencem a zebra. Mouse em cima da linha: `var(--row-hover)` (`hover:bg-[var(--row-hover)]` ou o hover do `ResponsiveList`), que aparece sobre as duas cores; não use `--card-hover` em linha, ele some sobre o cinza. Tabela que não deve zebrar (layout, comparação lado a lado): classe `sem-zebra` no `<table>` ou no `<tbody>`. Detalhes em [`docs/technical/PADROES-UX-UI.md`](docs/technical/PADROES-UX-UI.md), seção 12.
+
 ## Regras e skills do workspace
 
 Consulte e aplique as regras relevantes localizadas em:

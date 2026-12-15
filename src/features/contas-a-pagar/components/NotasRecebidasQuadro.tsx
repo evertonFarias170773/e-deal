@@ -206,7 +206,7 @@ export function NotasRecebidasQuadro({ empresas }: { empresas: Array<{ id: numbe
                     const d = detalhes[n.id];
                     return (
                       <Fragment key={n.id}>
-                        <tr className="cursor-pointer align-top transition hover:bg-[var(--card-hover)]" style={LINHA_ESTILO} onClick={() => alternar(n.id)}>
+                        <tr className="cursor-pointer align-top transition hover:bg-[var(--row-hover)]" style={LINHA_ESTILO} onClick={() => alternar(n.id)}>
                           <td className={`${TD_COMPACTO} text-slate-400`}>{expandida === n.id ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</td>
                           <td className={`${TD_COMPACTO} whitespace-nowrap`}>{n.data_emissao ? formatDateTime(n.data_emissao) : "—"}</td>
                           <td className={TD_COMPACTO}>

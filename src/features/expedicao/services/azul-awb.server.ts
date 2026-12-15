@@ -151,6 +151,13 @@ export async function carregarContextoAzul(supabase: SupabaseClient, idInt: numb
   if (!empresaLiberadaParaAzul(empresaPedido)) return falha(403, avisoAzulNaoLiberada(empresaPedido), "EMPRESA_NAO_LIBERADA");
   if (!exp) return falha(409, "Salve os dados de expedição do pedido antes de emitir a AWB.", "SEM_EXPEDICAO");
 
+  if (exp.azul_awb && exp.azul_status === "CANCELADA") {
+    return falha(
+      409,
+      `A AWB Azul ${exp.azul_awb} deste pedido foi cancelada e fica registrada. O sistema não emite outra AWB para o mesmo pedido: fale com o ADM.`,
+      "AWB_CANCELADA"
+    );
+  }
   if (exp.azul_awb) return falha(409, `Este pedido já tem AWB Azul (${exp.azul_awb}).`, "JA_EMITIDA");
   if (exp.azul_status === "EMITINDO") return falha(409, "Já existe uma emissão em andamento para este pedido.", "EM_ANDAMENTO");
   if (exp.azul_status === "INCERTA") {

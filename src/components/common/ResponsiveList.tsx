@@ -153,13 +153,14 @@ export function ResponsiveList<T>({
                 }}
                 onMouseEnter={(e) => {
                   (e.currentTarget as HTMLTableRowElement).style.background =
-                    getRowHighlight?.(item)?.hover ?? "var(--card-hover)";
+                    getRowHighlight?.(item)?.hover ?? "var(--row-hover)";
                 }}
                 onMouseLeave={(e) => {
                   // Volta ao destaque da linha, não ao transparente: sem isso o
-                  // hover apagaria a marcação ao tirar o mouse.
+                  // hover apagaria a marcação ao tirar o mouse. Sem destaque, limpa o
+                  // inline: a linha volta à cor zebrada do globals.css.
                   (e.currentTarget as HTMLTableRowElement).style.background =
-                    getRowHighlight?.(item)?.base ?? "transparent";
+                    getRowHighlight?.(item)?.base ?? "";
                 }}
               >
                 {columns.map((column) => (

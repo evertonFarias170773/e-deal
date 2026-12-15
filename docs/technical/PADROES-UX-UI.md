@@ -396,6 +396,15 @@ Tabelas devem:
 
 No desktop, linhas clicáveis precisam indicar visualmente que são interativas.
 
+## Linhas intercaladas (zebradas) — padrão desde 15/12/2026
+
+Toda tabela zebra sozinha: linha ímpar no fundo do card (branco), linha par em `var(--row-alt)` (`#F4F6F6`; escuro `#14263a`, um tom acima do card `#0f1e2e`). A regra está em `src/app/globals.css`, dentro de `@layer base`, para que classe utilitária e estilo inline vençam:
+
+- linha com destaque (`getRowHighlight`, `bg-*` no `<tr>`) mantém a própria cor;
+- o mouse usa `var(--row-hover)` (`#e3ecf5`; escuro `#1e3450`), visível sobre o branco e o cinza; o `ResponsiveList` já faz isso e, ao sair o mouse, limpa o fundo inline para a zebra voltar;
+- não pinte fundo em linha comum (`bg-white`, `var(--card)`), senão a zebra some;
+- para desligar numa tabela específica: classe `sem-zebra` no `<table>` ou no `<tbody>`.
+
 Não usar clique na linha quando houver risco de conflito com seleção, checkbox ou ações internas.
 
 ---

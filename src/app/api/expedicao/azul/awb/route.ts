@@ -3,7 +3,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { autenticarOperadorExpedicao } from "@/features/expedicao/services/azul-auth.server";
 import { carregarContextoAzul, type ParticipanteAzul } from "@/features/expedicao/services/azul-awb.server";
 import {
+  awbsExistentes,
   decidirRastreioAwb,
+  mensagemAwbExistente,
   extrairAwb,
   SERVICOS_AZUL,
   TAXA_COLETA_AZUL,
@@ -51,6 +53,8 @@ type CorpoEmissao = {
   unidade_destino?: string;
   volumes?: Array<Partial<VolumeAzul>>;
   destinatario?: { ie?: string; isento?: boolean; email?: string; telefone?: string };
+  /** O operador viu o aviso de AWB ja existente e confirmou emitir outra (15/12/2026). */
+  confirmar_awb_existente?: boolean;
 };
 
 const erro = (message: string, status: number, extra?: Record<string, unknown>) =>
@@ -117,6 +121,30 @@ export async function POST(request: Request) {
   if (!unidadeDestino) {
     return erro("Não localizei a base de destino da Azul para este CEP. Informe a sigla da base no modal.", 422, { code: "SEM_BASE" });
   }
+
+  // 1b. AWB JA EXISTENTE no pedido ou no mesmo despacho (principal e complementos):
+  // so emite com confirmacao explicita (caso 26228/26582, 15/12/2026).
+  const { data: vinculo } = await supabase.from("propostas").select("id_int_pedido_principal").eq("id_int", idInt).maybeSingle();
+  const principal = Number(vinculo?.id_int_pedido_principal) || idInt;
+  const { data: complementos } = await supabase.from("propostas").select("id_int").eq("id_int_pedido_principal", principal);
+  const doDespacho = [...new Set([idInt, principal, ...(complementos ?? []).map((c) => Number(c.id_int))])];
+  const { data: expsDoDespacho, error: erroDespacho } = await supabase
+    .from("expedicoes")
+    .select("id_int, azul_awb, azul_status, codigo_rastreamento")
+    .in("id_int", doDespacho);
+  if (erroDespacho) return erro("Não consegui conferir se o pedido já tem AWB. Nada foi enviado à Azul.", 500);
+  const existentes = awbsExistentes(
+    (expsDoDespacho ?? []).map((e) => ({
+      idInt: Number(e.id_int),
+      // AWB do Vibe cancelada na Azul nao conta; o conhecimento do pedido continua contando.
+      azulAwb: e.azul_status === "CANCELADA" ? null : ((e.azul_awb as string | null) ?? null),
+      codigoRastreamento: (e.codigo_rastreamento as string | null) ?? null
+    }))
+  );
+  if (existentes.length > 0 && body.confirmar_awb_existente !== true) {
+    return erro(mensagemAwbExistente(idInt, existentes), 409, { code: "JA_TEM_AWB", existentes });
+  }
+  if (existentes.length > 0) console.warn(`[azul-awb] #${idInt}: emissao confirmada com AWB ja existente no despacho.`);
 
   // 2. RESERVA. Condicional: so passa quem ve a AWB nula e nenhuma emissao em curso.
   const { data: reservada, error: erroReserva } = await supabase

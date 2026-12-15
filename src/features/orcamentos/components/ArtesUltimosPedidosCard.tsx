@@ -85,7 +85,7 @@ export function ArtesUltimosPedidosCard({ idCliente, idIntAtual }: ArtesUltimosP
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {pedidos.map((pedido) => (
-                  <tr key={pedido.id} className="transition hover:bg-slate-50">
+                  <tr key={pedido.id} className="transition hover:bg-[var(--row-hover)]">
                     <td className="px-4 py-3 font-bold text-slate-800">#{pedido.id_int}</td>
                     <td className="px-4 py-3 text-slate-500 italic">Evento não informado</td>
                     <td className="px-4 py-3 text-right text-xs">

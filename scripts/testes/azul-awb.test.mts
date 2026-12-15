@@ -66,6 +66,11 @@ checar("CIF + NF + sem AWB habilita", estadoBotaoAzul(base).habilitado, true);
 checar("FOB desabilita com motivo", [estadoBotaoAzul({ ...base, modalidade: "FOB" }).habilitado, recusa(estadoBotaoAzul({ ...base, modalidade: "FOB" }).motivo)], [false, true]);
 checar("sem NF-e desabilita", estadoBotaoAzul({ ...base, nfAutorizada: false }).habilitado, false);
 checar("com AWB mostra o numero", estadoBotaoAzul({ ...base, azulAwb: "123" }), { visivel: true, habilitado: false, motivo: "AWB Azul 123", awb: "123" });
+checar(
+  "AWB cancelada mostra cancelada e nao repassa a AWB",
+  estadoBotaoAzul({ ...base, azulAwb: "02916351", azulStatus: "CANCELADA" }),
+  { visivel: true, habilitado: false, motivo: "AWB Azul 02916351 cancelada", awb: null }
+);
 checar("emitindo desabilita", estadoBotaoAzul({ ...base, azulStatus: "EMITINDO" }).habilitado, false);
 checar("incerta desabilita", estadoBotaoAzul({ ...base, azulStatus: "INCERTA" }).habilitado, false);
 checar("outra transportadora nao mostra", estadoBotaoAzul({ ...base, transportadoraAzul: false }).visivel, false);
@@ -223,6 +228,34 @@ checar("tela: Biro com AWB gravada fica na 10x15", resumo(etiquetaDoPedido({ ...
   const { codificarCode128B } = await import("../../src/features/expedicao/pdf/code128.ts");
   const c = codificarCode128B("577029163510001");
   checar("codigo de barras do volume: 15 digitos em Code 128B (11 x 18 + 2 modulos)", c?.totalModulos, 200);
+}
+
+// AWB ja existente (caso 26228/26582, 15/12/2026): conhecimento digitado ou AWB do Vibe pedem confirmacao.
+{
+  const { awbsExistentes, awbDoConhecimento, mensagemAwbExistente } = await import("../../src/features/expedicao/lib/azul-awb.ts");
+  checar("conhecimento digitado vira o numero da AWB", awbDoConhecimento("AWB: 50925173 AZUL LOGÍSTICA EXPRESSO"), "50925173");
+  checar("conhecimento com prefixo 577", awbDoConhecimento("577-50925173"), "50925173");
+  const ex = awbsExistentes([
+    { idInt: 26228, azulAwb: null, codigoRastreamento: "AWB: 50925173 AZUL LOGÍSTICA EXPRESSO" },
+    { idInt: 26582, azulAwb: "02916351", codigoRastreamento: "02916351" },
+    { idInt: 1, azulAwb: null, codigoRastreamento: "  " }
+  ]);
+  checar("existentes: conhecimento e AWB do Vibe, sem repetir a mesma", ex, [
+    { idInt: 26228, awb: "50925173", origem: "CONHECIMENTO" },
+    { idInt: 26582, awb: "02916351", origem: "AWB_DO_VIBE" }
+  ]);
+  const msg = mensagemAwbExistente(26228, ex);
+  checar("aviso do proprio pedido", msg.startsWith("Este pedido já tem a AWB 50925173."), true);
+  checar("aviso do outro pedido do despacho", msg.includes("O pedido #26582, do mesmo despacho, já tem a AWB 02916351."), true);
+  checar("sem AWB nem conhecimento: nada a avisar", awbsExistentes([{ idInt: 5, azulAwb: null, codigoRastreamento: null }]), []);
+}
+
+{
+  const { awbCanceladaNoRastreio } = await import("../../src/features/expedicao/lib/azul-awb.ts");
+  checar("rastreio: AWB Voided e cancelada", awbCanceladaNoRastreio([{ Awb: "577-02916351", CTEStatus: "AWB Voided", Ocorrencias: [{ Codigo: "107", Descricao: "AWB Voided" }] }]), true);
+  checar("rastreio: ocorrencia 107 com status antigo e cancelada", awbCanceladaNoRastreio([{ CTEStatus: "Booked", Ocorrencias: [{ Codigo: "107", Descricao: "x" }] }]), true);
+  checar("rastreio: Booked nao e cancelada", awbCanceladaNoRastreio([{ CTEStatus: "Booked", Ocorrencias: [{ Codigo: "BKD", Descricao: "Booked" }] }]), false);
+  checar("rastreio: formato estranho nao e cancelada", awbCanceladaNoRastreio("x"), false);
 }
 
 console.log(falhas === 0 ? "\nTUDO OK (Despachar)" : `\n${falhas} FALHA(S)`);

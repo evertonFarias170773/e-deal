@@ -194,7 +194,7 @@ export function PrecoFixoPanel({ idCliente, usaPrecoFixo, somenteLeitura = false
               </tr>
             ) : (
               precosFixos.map(pf => (
-                <tr key={pf.id} className="hover:bg-gray-50">
+                <tr key={pf.id} className="hover:bg-[var(--row-hover)]">
                   <td className="px-4 py-3 text-gray-900">
                     <span className="font-medium">#{pf.id_produto}</span> - {pf.produto?.descricao || "Produto não encontrado"}
                   </td>

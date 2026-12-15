@@ -609,7 +609,7 @@ export function ProdutoVariacaoFormPage({ mode, id }: ProdutoVariacaoFormPagePro
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
                 {opcoes.map((op) => (
-                  <tr key={op.id} className="hover:bg-slate-50/80 transition-colors">
+                  <tr key={op.id} className="hover:bg-[var(--row-hover)] transition-colors">
                     {/* Opção / Valor */}
                     <td className="px-5 py-4 font-semibold text-slate-900">
                       {op.variacao}

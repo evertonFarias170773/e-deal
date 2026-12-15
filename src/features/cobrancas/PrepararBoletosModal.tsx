@@ -1420,7 +1420,7 @@ export function PrepararBoletosModal({
                             const ehUltimaAjustada =
                               ultimaParcelaAjustada && idx === installments.length - 1;
                             return (
-                              <tr key={idx} className="border-t border-slate-200 bg-white">
+                              <tr key={idx} className="border-t border-slate-200">
                                 <td className="px-4 py-2 font-semibold text-slate-800">
                                   {item.parcela}/{item.total_parcelas}
                                 </td>

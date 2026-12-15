@@ -983,7 +983,7 @@ export function PedidoDetailPage({ idInt }: PedidoDetailPageProps) {
                           </thead>
                           <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                             {(prod.modelos || []).map((m) => (
-                              <tr key={m.id} className="hover:bg-slate-50/55 dark:hover:bg-slate-950/20 font-medium">
+                              <tr key={m.id} className="hover:bg-[var(--row-hover)] font-medium">
                                 <td className="py-3 px-4">
                                   <p className="font-extrabold text-slate-900 dark:text-slate-100">{m.nomeModelo}</p>
                                   <p className="text-[10px] text-slate-400 font-mono mt-0.5">ID: {m.id}</p>
