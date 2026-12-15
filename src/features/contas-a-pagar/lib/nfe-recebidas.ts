@@ -152,6 +152,12 @@ export type LinhaSimulacao = {
  */
 export const MOTIVO_ANTERIOR_AUTOMACAO = "Emitida antes de a automação ser ligada";
 
+/**
+ * Estados em que a nota ainda espera lançamento: os mesmos que o UPDATE "Lançada à mão" de
+ * cp_nfe_rodada_registrar liga a um título com a mesma chave (15/12/2026).
+ */
+export const ESTADOS_PENDENTES_DA_NOTA = ["NOVA", "CIENCIA_REGISTRADA", "NO_QUADRO"];
+
 export const ESTADOS_NOTA: Record<string, string> = {
   NOVA: "Nova (ciência a registrar)",
   CIENCIA_REGISTRADA: "Ciência registrada, aguardando o XML",

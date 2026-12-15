@@ -1,4 +1,5 @@
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { fetchComSessao } from "@/lib/supabase/sessao";
 import {
   mensagemErroTitulo,
   parcelasParaBanco,
@@ -241,7 +242,28 @@ export async function salvarTitulo(
   if (error) return { ok: false, erro: mensagemErroTitulo(error), duplicidade: error.code === "CPDUP" };
   const r = data as { gravado: boolean; titulo?: { id: number }; semelhantes?: Semelhante[]; mudancas?: string[] };
   if (!r.gravado) return { ok: true, gravado: false, semelhantes: r.semelhantes ?? [] };
-  return { ok: true, gravado: true, tituloId: Number(r.titulo?.id), mudancas: r.mudancas ?? [] };
+  const tituloId = Number(r.titulo?.id);
+  if (String(titulo.chave_acesso ?? "").replace(/\D/g, "").length === 44) await ligarNotaRecebida(tituloId);
+  return { ok: true, gravado: true, tituloId, mudancas: r.mudancas ?? [] };
+}
+
+/**
+ * Título salvo com a chave de uma nota recebida: a nota vira IMPORTADA ligada a ele na hora, e sai do
+ * quadro Notas recebidas e do filtro Anteriores à automação (15/12/2026). Antes esperava a rodada de
+ * hora em hora. Falha aqui não desfaz o título: só avisa no console, e a rodada liga depois.
+ */
+async function ligarNotaRecebida(tituloId: number): Promise<void> {
+  if (!Number.isInteger(tituloId) || tituloId <= 0) return;
+  try {
+    const resposta = await fetchComSessao("/api/contas-a-pagar/nfe-recebidas/ligar-titulo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ titulo_id: tituloId })
+    });
+    if (!resposta.ok) console.warn("[contas-a-pagar] nota recebida não ligada agora ao título", tituloId, resposta.status);
+  } catch (erro) {
+    console.warn("[contas-a-pagar] nota recebida não ligada agora ao título", tituloId, erro);
+  }
 }
 
 export async function cancelarTitulo(id: number, motivo: string): Promise<Resultado<null>> {

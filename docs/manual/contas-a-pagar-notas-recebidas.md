@@ -1,6 +1,6 @@
 # Contas a Pagar: notas de fornecedor recebidas pela Focus (automação e quadro Notas recebidas)
 
-> **Última revisão:** 14/12/2026 (clareza: **Ver nota completa** virou **Lançar esta nota**; a linha mostra a etapa **1. Ciência registrada...** ou **2. Nota completa: confira e clique em Importar**, com o **Importar** em destaque; antes, no mesmo dia: detalhe da linha com CNPJ, inscrição estadual e emitente na Receita; **Ver nota completa** no lugar de **Aceitar**; produtos, vencimentos e **Abrir o DANFE** com a nota completa; **Importar**; 11/12: automação só para Ideal Gráfica, Ideal Birô e E3 Brindes; filtro **Anteriores à automação** fora da contagem do quadro; rodada de hora em hora pelo n8n, no minuto 7; criação: automação de hora em hora por empresa, ciência da operação, título automático aguardando aprovação, quadro **Notas recebidas** com **Aceitar** e **Ignorar**, **Ler chave** procurando a nota na Focus, **Simular**)
+> **Última revisão:** 15/12/2026 (título salvo com a chave de uma nota recebida, por **Importar**, XML ou **Ler chave**, liga a nota na hora: ela sai do quadro e do filtro **Anteriores à automação** sem esperar a rodada de hora em hora). 14/12/2026 (clareza: **Ver nota completa** virou **Lançar esta nota**; a linha mostra a etapa **1. Ciência registrada...** ou **2. Nota completa: confira e clique em Importar**, com o **Importar** em destaque; antes, no mesmo dia: detalhe da linha com CNPJ, inscrição estadual e emitente na Receita; **Ver nota completa** no lugar de **Aceitar**; produtos, vencimentos e **Abrir o DANFE** com a nota completa; **Importar**; 11/12: automação só para Ideal Gráfica, Ideal Birô e E3 Brindes; filtro **Anteriores à automação** fora da contagem do quadro; rodada de hora em hora pelo n8n, no minuto 7; criação: automação de hora em hora por empresa, ciência da operação, título automático aguardando aprovação, quadro **Notas recebidas** com **Aceitar** e **Ignorar**, **Ler chave** procurando a nota na Focus, **Simular**)
 > **Caminho no menu:** Financeiro → Contas a Pagar (quadro **Notas recebidas**) e Configurações → Contas a Pagar (liga e desliga)
 > **Endereço:** `/contas-a-pagar`, `/contas-a-pagar/novo?nfe=<número da nota recebida>` e `/configuracoes/contas-a-pagar`
 
@@ -62,7 +62,7 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 
 1. No quadro **Notas recebidas**, clique em **Anteriores à automação (N)**.
 2. Ache a nota e siga os passos de uma nota do quadro principal (**Lançar esta nota** e depois **Importar**).
-3. As outras podem ficar ali: não contam no quadro e não precisam ser ignoradas uma por uma.
+3. Ao salvar o título, a nota sai do filtro na hora. As outras podem ficar ali: não contam no quadro e não precisam ser ignoradas uma por uma. **Ignorar** também tira a nota do filtro.
 
 ### Lançar pela chave da DANFE
 
@@ -74,6 +74,7 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 - **Ciência automática** só para nota de **fornecedor conhecido** (um cadastro só, categoria **Fornecedor**, ativo e não bloqueado no Contas a Pagar) emitida **a partir da data de ligação**. Confirmação, desconhecimento e operação não realizada nunca são registrados pelo Vibe.
 - **Vão para o quadro**, sem ciência e sem título: fornecedor sem cadastro, com mais de um cadastro, cadastrado como cliente, inativo ou bloqueado; nota de entrada emitida pelo próprio fornecedor. Nota emitida antes de ligar fica no filtro **Anteriores à automação**, sem ciência e sem título, fora da contagem.
 - **Depois do XML, também vão para o quadro**: nota sem duplicata; nota que não é de compra pelo CFOP (devolução, remessa, retorno, conserto, bonificação, amostra, demonstração, comodato, transferência, outras saídas); título parecido com outro já lançado (mesmo fornecedor e valor, vencimento a até 3 dias); qualquer recusa do lançamento.
+- **Título salvo com a chave de uma nota recebida** (por **Importar**, pelo XML ou pelo **Ler chave**, em **Salvar rascunho** ou **Enviar para aprovação**, e também ao pôr a chave num título já existente): a nota vira **Importada**, ligada a esse título, na mesma hora, e sai do quadro e do filtro **Anteriores à automação**. Vale para título da mesma empresa que não esteja cancelado. Se essa ligação falhar, o título fica salvo e a nota sai na rodada seguinte, de hora em hora, como antes de 15/12/2026.
 - **Nota já lançada à mão**: a automação pula sem erro e liga a nota ao título. **Nota já lançada pela automação**: a importação por XML ou por chave recusa com "Esta nota já está lançada no título X", com o link **Abrir o título X**.
 - Nota cancelada ou denegada pelo emitente é ignorada. Se for cancelada depois de virar título, volta ao quadro pedindo para conferir o título.
 - O título automático nasce **Aguardando aprovação** e passa pela aprovação como qualquer outro. Quem aprova pode ser qualquer pessoa com **Aprovar Títulos a Pagar** (não há "quem lançou").
