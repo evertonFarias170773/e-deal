@@ -1,5 +1,6 @@
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { fetchComSessao } from "@/lib/supabase/sessao";
+import { empresaDoContasAPagar } from "../lib/empresas-do-modulo";
 import {
   mensagemErroTitulo,
   parcelasParaBanco,
@@ -136,7 +137,10 @@ export async function lerEmpresas(): Promise<EmpresaOpcao[]> {
   const client = getSupabaseClient();
   if (!client) return [];
   const { data } = await client.from("empresas").select("id,nome_fantasia,empresa,cnpj").order("id");
-  return (data ?? []).map((x) => ({ id: Number(x.id), nome: String(x.nome_fantasia || x.empresa || `Empresa ${x.id}`), cnpj: String(x.cnpj ?? "") }));
+  // Só as empresas do grupo: a DSEG (Lisiton) fica fora do módulo.
+  return (data ?? [])
+    .filter((x) => empresaDoContasAPagar(String(x.cnpj ?? "")))
+    .map((x) => ({ id: Number(x.id), nome: String(x.nome_fantasia || x.empresa || `Empresa ${x.id}`), cnpj: String(x.cnpj ?? "") }));
 }
 
 export async function lerOpcoesDoFormulario(): Promise<
@@ -185,7 +189,7 @@ export async function lerOpcoesDoFormulario(): Promise<
       fornecedores,
       contas: (c.data ?? []) as ContaOpcao[],
       categorias: (cat.data ?? []) as CategoriaOpcao[],
-      empresas: (e.data ?? []).map((x) => ({ id: Number(x.id), nome: String(x.nome_fantasia || x.empresa || `Empresa ${x.id}`), cnpj: String(x.cnpj ?? "") })),
+      empresas: (e.data ?? []).filter((x) => empresaDoContasAPagar(String(x.cnpj ?? ""))).map((x) => ({ id: Number(x.id), nome: String(x.nome_fantasia || x.empresa || `Empresa ${x.id}`), cnpj: String(x.cnpj ?? "") })),
       categoriaObrigatoria: obr.data === true
     }
   };

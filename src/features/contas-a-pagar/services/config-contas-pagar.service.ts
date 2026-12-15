@@ -6,6 +6,7 @@ import {
   type ContaBancaria,
   type ContaBancariaForm
 } from "../lib/config-contas-pagar";
+import { empresaDoContasAPagar } from "../lib/empresas-do-modulo";
 
 /**
  * Contas a Pagar, P2 (10/12/2026). Leitura direta (RLS: contas_pagar.view); gravação só
@@ -23,7 +24,7 @@ export async function lerConfigContasPagar(): Promise<
   const [contas, categorias, empresas] = await Promise.all([
     client.from("cp_contas_bancarias").select("*").order("empresa_id").order("apelido"),
     client.from("cp_categorias").select("id,pai_id,codigo,nome,tipo,ativa,observacoes"),
-    client.from("empresas").select("id,nome_fantasia,empresa").order("id")
+    client.from("empresas").select("id,nome_fantasia,empresa,cnpj").order("id")
   ]);
   const erro = contas.error ?? categorias.error ?? empresas.error;
   if (erro) return { ok: false, erro: mensagemErroConfig(erro) };
@@ -35,7 +36,8 @@ export async function lerConfigContasPagar(): Promise<
         saldo_inicial: c.saldo_inicial === null ? null : Number(c.saldo_inicial)
       })) as ContaBancaria[],
       categorias: (categorias.data ?? []) as Categoria[],
-      empresas: (empresas.data ?? []).map((e) => ({
+      // Só as empresas do grupo: a DSEG (Lisiton) fica fora do módulo.
+      empresas: (empresas.data ?? []).filter((e) => empresaDoContasAPagar(String(e.cnpj ?? ""))).map((e) => ({
         id: Number(e.id),
         nome: String(e.nome_fantasia || e.empresa || `Empresa ${e.id}`)
       }))

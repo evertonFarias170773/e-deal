@@ -1,6 +1,6 @@
 # Contas a Pagar: lançar título (boleto, nota, fatura) e parcelas
 
-> **Última revisão:** 15/12/2026 (título salvo com a chave de uma nota recebida pela Focus liga a nota na hora: ela sai do quadro **Notas recebidas** e do filtro **Anteriores à automação**; veja [Notas recebidas](contas-a-pagar-notas-recebidas.md)). 14/12/2026 (card **Aguardando aprovação** conta títulos, com as parcelas embaixo; botão **Aprovar** na linha do título aguardando aprovação; faixa roxa com **Mostrar só esses**; quadro **Notas recebidas**: **Lançar esta nota** no lugar de **Ver nota completa**, etapas na linha; antes, no mesmo dia: detalhe da linha e **Importar**; 11/12: notas recebidas pela Focus: quadro **Notas recebidas** na lista, **Ler chave** procura a nota na Focus, título de origem automática, aviso de nota já lançada com link para o título; 10/12: pagamento: quadro **Pagamentos**, card **Pendente de conferência**, situação **Quitado**, caixa de seleção para pagar parcelas na lista; aprovação: **Aprovar**, **Pedir correção**, **Reprovar**, **Aprovar selecionados** na lista, título aprovado alterado volta para aprovação; botão **Escolher XML**, arrastar o arquivo e leitura da chave da DANFE no **Importar XML da NF-e**; quadro **Anexos** no título: nota, XML, boleto, contrato, recibo e comprovante)
+> **Última revisão:** 15/12/2026 (a DSEG IMPRESSOS saiu do módulo: filtro, **Novo título**, XML e **Ler chave** mostram só Ideal Gráfica, Ideal Birô e E3 Brindes). 15/12/2026 (título salvo com a chave de uma nota recebida pela Focus liga a nota na hora: ela sai do quadro **Notas recebidas** e do filtro **Anteriores à automação**; veja [Notas recebidas](contas-a-pagar-notas-recebidas.md)). 14/12/2026 (card **Aguardando aprovação** conta títulos, com as parcelas embaixo; botão **Aprovar** na linha do título aguardando aprovação; faixa roxa com **Mostrar só esses**; quadro **Notas recebidas**: **Lançar esta nota** no lugar de **Ver nota completa**, etapas na linha; antes, no mesmo dia: detalhe da linha e **Importar**; 11/12: notas recebidas pela Focus: quadro **Notas recebidas** na lista, **Ler chave** procura a nota na Focus, título de origem automática, aviso de nota já lançada com link para o título; 10/12: pagamento: quadro **Pagamentos**, card **Pendente de conferência**, situação **Quitado**, caixa de seleção para pagar parcelas na lista; aprovação: **Aprovar**, **Pedir correção**, **Reprovar**, **Aprovar selecionados** na lista, título aprovado alterado volta para aprovação; botão **Escolher XML**, arrastar o arquivo e leitura da chave da DANFE no **Importar XML da NF-e**; quadro **Anexos** no título: nota, XML, boleto, contrato, recibo e comprovante)
 > **Caminho no menu:** Financeiro → Contas a Pagar
 > **Endereço:** `/contas-a-pagar` (lista), `/contas-a-pagar/novo` (novo título), `/contas-a-pagar/<número>` (título)
 
@@ -144,6 +144,7 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 
 ## Regras e bloqueios
 
+- **Só as empresas do grupo**: o Contas a Pagar vale para **Ideal Gráfica**, **Ideal Birô** e **E3 Brindes**. A **DSEG IMPRESSOS** (da Lisiton) não aparece no filtro de empresas, no **Novo título**, nas contas bancárias, na baixa, na importação do XML nem no **Ler chave**. O cadastro dela e as outras telas do Vibe que a usam não mudam.
 - **O mesmo boleto não entra duas vezes**: o código de barras é único entre parcelas não canceladas. Vale também colando a linha digitável no lugar do código de barras: o sistema converte e compara o mesmo boleto.
 - **A mesma NF-e não entra duas vezes na mesma empresa**: a chave de acesso é única em título não cancelado.
 - **O mesmo documento não entra duas vezes**: mesmo fornecedor, tipo, número e série na mesma empresa é recusado. Zeros à esquerda não contam (000123 é o mesmo que 123).
@@ -217,6 +218,7 @@ Arquivos de código de onde esta ficha saiu. O `scripts/checar-manual.mjs` lê e
 - `src/features/contas-a-pagar/TituloFormPage.tsx`
 - `src/features/contas-a-pagar/lib/titulos.ts`
 - `src/features/contas-a-pagar/services/titulos.service.ts`
+- `src/features/contas-a-pagar/lib/empresas-do-modulo.ts`
 - `src/features/contas-a-pagar/components/PortaoContasPagar.tsx`
 - `src/features/contas-a-pagar/components/AnexosTituloCard.tsx`
 - `src/features/contas-a-pagar/components/AprovacaoTituloCard.tsx`

@@ -1,6 +1,6 @@
 # Contas a Pagar: contas bancárias e categorias (plano de contas)
 
-> **Última revisão:** 11/12/2026 (quadro **Notas recebidas pela Focus (automação)**, só Ideal Gráfica, Ideal Birô e E3 Brindes: **Ligar**, **Desligar** e **Simular** por empresa; na simulação, nota emitida antes da ligação aparece como **Filtro Anteriores à automação**)
+> **Última revisão:** 15/12/2026 (a escolha de empresa da conta bancária mostra só Ideal Gráfica, Ideal Birô e E3 Brindes; a DSEG IMPRESSOS, da Lisiton, saiu). 11/12/2026 (quadro **Notas recebidas pela Focus (automação)**, só Ideal Gráfica, Ideal Birô e E3 Brindes: **Ligar**, **Desligar** e **Simular** por empresa; na simulação, nota emitida antes da ligação aparece como **Filtro Anteriores à automação**)
 > **Caminho no menu:** Configurações → Contas a Pagar
 > **Endereço:** `/configuracoes/contas-a-pagar`
 
@@ -61,6 +61,7 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 
 ## Regras e bloqueios
 
+- **Só as empresas do grupo**: o Contas a Pagar vale para **Ideal Gráfica**, **Ideal Birô** e **E3 Brindes**. A **DSEG IMPRESSOS** (da Lisiton) não aparece no filtro de empresas, no **Novo título**, nas contas bancárias, na baixa, na importação do XML nem no **Ler chave**. O cadastro dela e as outras telas do Vibe que a usam não mudam.
 - A mesma conta (banco, agência e conta) não entra duas vezes na mesma empresa.
 - Saldo inicial e data do saldo vão juntos, ou nenhum dos dois.
 - Não há saldo calculado nesta etapa: vale só o saldo inicial informado à mão.
