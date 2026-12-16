@@ -15,6 +15,8 @@ import {
 } from "@/features/cobrancas/cancelamento-pago";
 import { cobrancaAceitaTroca, type CobrancaParaTroca } from "@/features/cobrancas/troca-forma-pagamento";
 import { TrocarFormaPagamentoModal } from "@/features/cobrancas/TrocarFormaPagamentoModal";
+import { TrocarFormaRecebimentoModal } from "@/features/cobrancas/TrocarFormaRecebimentoModal";
+import { cobrancaAceitaTrocaDeRecebimento } from "@/features/cobrancas/lib/troca-recebimento-faturado";
 
 interface CancelCobrancaModalProps {
   isOpen: boolean;
@@ -94,6 +96,7 @@ export function CancelCobrancaModal({
   cobranca
 }: CancelCobrancaModalProps) {
   const [trocando, setTrocando] = useState(false);
+  const [trocandoRecebimento, setTrocandoRecebimento] = useState(false);
   const { cancelCobranca } = useCobrancas();
   const { showToast } = useAppToast();
   const router = useRouter();
@@ -198,6 +201,26 @@ export function CancelCobrancaModal({
       />
     );
   }
+
+  if (trocandoRecebimento) {
+    return (
+      <TrocarFormaRecebimentoModal
+        cobrancaId={cobrancaId}
+        onClose={() => {
+          setTrocandoRecebimento(false);
+          onClose();
+        }}
+        onSuccess={() => onSuccess?.()}
+      />
+    );
+  }
+
+  // Faturado em aberto barrado por nota, produção/entregue ou título em aberto:
+  // a recusa oferece trocar a forma de recebimento (16/12/2026), que mantém a nota.
+  const ofereceTrocaDeRecebimento =
+    (veredito?.code === "NOTA_AUTORIZADA" || veredito?.code === "PRODUCAO_ATIVA" || veredito?.code === "TITULO_EM_ABERTO") &&
+    Boolean(cobranca) &&
+    cobrancaAceitaTrocaDeRecebimento(cobranca as CobrancaParaTroca);
 
   // Nota autorizada não barra a troca: só aqui a recusa oferece trocar.
   const ofereceTroca =
@@ -377,6 +400,12 @@ export function CancelCobrancaModal({
                   </ul>
                 ) : null}
 
+                {ofereceTrocaDeRecebimento ? (
+                  <p className="mt-2 leading-relaxed">
+                    Se o cliente vai pagar de outro jeito (crédito ou permuta), troque a forma de recebimento: a venda e a nota continuam como estão.
+                  </p>
+                ) : null}
+
                 {ofereceTroca ? (
                   <p className="mt-2 leading-relaxed">
                     Se o cliente vai pagar de outra forma, troque a forma de pagamento: a nota continua como está.
@@ -384,6 +413,15 @@ export function CancelCobrancaModal({
                 ) : null}
 
                 <div className="mt-3 flex flex-wrap gap-2">
+                  {ofereceTrocaDeRecebimento ? (
+                    <button
+                      type="button"
+                      onClick={() => setTrocandoRecebimento(true)}
+                      className="rounded-2xl bg-[#0b7774] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#095f5d]"
+                    >
+                      Trocar forma de recebimento
+                    </button>
+                  ) : null}
                   {ofereceTroca ? (
                     <button
                       type="button"

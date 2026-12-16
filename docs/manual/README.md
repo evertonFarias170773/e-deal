@@ -54,6 +54,7 @@ Cada ficha cobre uma tela ou um fluxo e segue sempre o mesmo formato ([_MODELO.m
 ### Financeiro
 
 - [Conferência](conferencia.md)
+- [Cobrança: Trocar forma de recebimento](cobranca-trocar-forma-recebimento.md) (faturado em aberto para E-Crédito ou E-Permuta, mantendo a nota, mesmo com o pedido entregue)
 - [Carteira (contas a receber)](carteira.md)
 - [Registro de recebíveis](registro-de-recebiveis.md)
 - [Contas a Pagar: lançar título e parcelas](contas-a-pagar.md)

@@ -6,6 +6,8 @@ import { useState } from "react";
 import { CancelCobrancaModal } from "./CancelCobrancaModal";
 import { TrocarFormaPagamentoModal } from "./TrocarFormaPagamentoModal";
 import { cobrancaAceitaTroca } from "@/features/cobrancas/troca-forma-pagamento";
+import { TrocarFormaRecebimentoModal } from "./TrocarFormaRecebimentoModal";
+import { cobrancaAceitaTrocaDeRecebimento } from "@/features/cobrancas/lib/troca-recebimento-faturado";
 import { hasPermissao } from "@/features/auth/usuarios.service";
 import { ArrowLeft } from "lucide-react";
 import { useAppToast } from "@/components/common/AppToast";
@@ -78,6 +80,7 @@ export function CobrancaDetail({ cobrancaId, onClose, onRefreshProposta }: Cobra
   const { getCobrancaById, cancelCobranca, getCobrancasByProposta, liberarParaPedido, source, refreshCobrancas } = useCobrancas();
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [isTrocaModalOpen, setIsTrocaModalOpen] = useState(false);
+  const [isTrocaRecebimentoOpen, setIsTrocaRecebimentoOpen] = useState(false);
   const [baixandoPdf, setBaixandoPdf] = useState(false);
   const cobranca = getCobrancaById(cobrancaId) as NonNullable<ReturnType<typeof getCobrancaById>>;
 
@@ -468,7 +471,21 @@ export function CobrancaDetail({ cobrancaId, onClose, onRefreshProposta }: Cobra
                   Trocar forma de pagamento
                 </button>
               ) : null}
-              
+
+              {/* Trocar forma de recebimento (16/12/2026): faturado em aberto -> E-Crédito ou
+                  E-Permuta, mantendo a nota. Quem confirma pagamento na Conferência
+                  (ou administrador); o resto o servidor confere ao abrir. */}
+              {cobrancaAceitaTrocaDeRecebimento(cobrancaAtual) &&
+              (user?.isSuperAdmin || user?.isAdmin || hasPermissao(user, "conferencia.confirm")) ? (
+                <button
+                  type="button"
+                  onClick={() => setIsTrocaRecebimentoOpen(true)}
+                  className="w-full rounded-xl border border-teal-200 bg-teal-50 py-2 px-3 text-[#0b7774] hover:bg-teal-100 transition font-semibold text-center"
+                >
+                  Trocar forma de recebimento
+                </button>
+              ) : null}
+
             </div>
           </div>
         </div>
@@ -490,6 +507,16 @@ export function CobrancaDetail({ cobrancaId, onClose, onRefreshProposta }: Cobra
         <TrocarFormaPagamentoModal
           cobrancaId={cobrancaAtual.id}
           onClose={() => setIsTrocaModalOpen(false)}
+          onSuccess={() => {
+            onClose?.();
+            onRefreshProposta?.();
+          }}
+        />
+      ) : null}
+      {isTrocaRecebimentoOpen ? (
+        <TrocarFormaRecebimentoModal
+          cobrancaId={cobrancaAtual.id}
+          onClose={() => setIsTrocaRecebimentoOpen(false)}
           onSuccess={() => {
             onClose?.();
             onRefreshProposta?.();
