@@ -34,7 +34,7 @@ import { isFamiliaFaturado } from "@/features/cobrancas/cobrancas-utils";
  *
  *   GET  ?id=<cobrança>  — pode? para quais formas? quais títulos vão ao banco?
  *        quais lançamentos de crédito cobrem o valor (e o sugerido)?
- *   POST { id, tipo, motivo, id_movimento?, id_modelo_cobranca? }
+ *   POST { id, tipo, motivo, id_movimento? } — E-Permuta sem condição e sem vencimento
  *
  * Quem: quem confirma pagamento na Conferência (conferencia.confirm, ou
  * administrador); E-Crédito também com credito.usar (ou administrador).
@@ -340,12 +340,10 @@ export async function POST(request: Request) {
     const id = String(body.id ?? "").trim();
     const motivo = String(body.motivo ?? "").trim();
     const destino = destinoDaTrocaDeRecebimento(body.tipo);
-    const idModelo = String(body.id_modelo_cobranca ?? "").trim();
     const idMovimento = Number(body.id_movimento ?? 0);
     if (!id) return erro(400, "Informe a cobrança.");
     if (!destino) return erro(400, "Forma de recebimento não aceita na troca.", "DESTINO_NAO_ACEITO");
     if (motivo.length < 5) return erro(400, "Descreva o motivo da troca (mínimo 5 caracteres).");
-    if (destino.exigeCondicao && !idModelo) return erro(400, "Selecione uma condição de pagamento.");
     if (destino.consomeCredito && !(Number.isInteger(idMovimento) && idMovimento > 0)) {
       return erro(400, "Escolha o lançamento de crédito.");
     }
@@ -408,7 +406,7 @@ export async function POST(request: Request) {
       p_destino: destino.tipo,
       p_motivo: motivo,
       p_id_movimento: destino.consomeCredito ? idMovimento : null,
-      p_id_modelo_cobranca: destino.exigeCondicao ? idModelo : null,
+      p_id_modelo_cobranca: null,
       p_titulos_baixados: baixados
     });
     const nova = data as { id?: string; id_pagamento?: string | null; titulos_baixados?: number } | null;

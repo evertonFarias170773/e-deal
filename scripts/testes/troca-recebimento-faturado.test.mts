@@ -245,6 +245,26 @@ console.log("== C. POST E-Crédito, sem título");
   confere("única escrita da rota: a marca", r.escritas.length === 1, r.escritas.map((c) => `${c.tabela}:${c.op}`));
 }
 
+console.log("== C2. POST E-Permuta, sem condição (permuta não tem prazo)");
+{
+  prepararBanco({ movimentos: [PENDENCIA_26796] });
+  fetchFalso({ corpo: {} });
+  const r = await trocar({ tipo: "E-PERMUTA", id_movimento: null, id_modelo_cobranca: undefined });
+  const args = (r.rpc?.payload ?? {}) as Record<string, unknown>;
+  confere("200 sem escolher condição", r.status === 200 && r.json.success === true, r.json);
+  confere("função com E-PERMUTA, sem lançamento e sem condição", args.p_destino === "E-PERMUTA" && args.p_id_movimento === null && args.p_id_modelo_cobranca === null, args);
+  confere("nenhum destino pede condição", regras.DESTINOS_DA_TROCA_DE_RECEBIMENTO.every((d) => !("exigeCondicao" in d)));
+}
+{
+  prepararBanco({ movimentos: [AJUSTE, { ...AJUSTE, id: 780, tipo: "DEBITO", tipo_evento: "ESTORNO", id_movimento_ref: 775, observacao: "Estorno do movimento #775." }, PENDENCIA_26796] });
+  const { json } = await consultar();
+  confere(
+    "26187 depois do estorno #780: sem E-Crédito, sem aviso de permuta (o crédito não existe mais)",
+    json.pode === true && !json.destinos.some((d: { tipo: string }) => d.tipo === "E-CREDITO") && json.avisoPermuta == null && json.destinos.some((d: { tipo: string }) => d.tipo === "E-PERMUTA"),
+    json
+  );
+}
+
 // ── D. títulos em aberto ────────────────────────────────────────────────────
 console.log("== D. título em aberto");
 {
@@ -307,6 +327,17 @@ console.log("== G. migration 20261216b");
   confere("não grava em propostas nem em notas_fiscais", !/update\s+public\.propostas/i.test(sql) && !/update\s+public\.notas_fiscais/i.test(sql) && !/conta_corrente_pendencias/.test(sql.split("$function$")[1] ?? ""));
   confere("ACL: sem PUBLIC e anon; authenticated e service_role", sql.includes("from public;") && sql.includes("from anon;") && sql.includes("to authenticated;") && sql.includes("to service_role;"));
   confere("descrição com (troca da <ref>), como o desfazer do E-Crédito espera", sql.includes("(troca da %s)"));
+}
+
+console.log("== H. migration 20261216c (E-Permuta sem condição)");
+{
+  const sql = readFileSync(new URL("../../supabase/migrations/20261216c_troca_recebimento_permuta_sem_condicao.sql", import.meta.url), "utf8");
+  const ramo = sql.slice(sql.indexOf("v_rotulo := 'E-Permuta'"), sql.indexOf("end if;", sql.indexOf("v_rotulo := 'E-Permuta'")));
+  confere("mesma assinatura, create or replace", sql.includes("create or replace function public.fin_troca_recebimento_faturado(") && sql.includes("p_id_modelo_cobranca uuid default null"));
+  confere("não pede mais a condição", !sql.includes("escolha a condição de pagamento") && !sql.includes("modelos_cobranca") && !sql.includes("v_modelo"));
+  confere("E-Permuta A_VENCER, vencimento nulo, condição nula", ramo.includes("'A_VENCER', 'E-PERMUTA'") && /null, v_origem\.obs_v2,\s*false, null, null, null,\s*null, null, null, null, null/.test(ramo), ramo);
+  confere("E-Crédito igual ao de 20261216b", sql.includes("'USO_CREDITO_AVULSO'") && sql.includes("and id_pendencia is null"));
+  confere("ACL repetida", sql.includes("from anon;") && sql.includes("to authenticated;"));
 }
 
 console.log(falhas === 0 ? "\nTODOS OS TESTES PASSARAM" : `\n${falhas} FALHA(S)`);

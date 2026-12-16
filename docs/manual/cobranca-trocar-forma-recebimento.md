@@ -1,6 +1,6 @@
 # Cobrança: Trocar forma de recebimento (faturado para E-Crédito ou E-Permuta)
 
-> **Última revisão:** 16/12/2026 (ficha nova: troca de uma cobrança faturada em aberto por E-Crédito ou E-Permuta, pelo mesmo valor, mantendo a nota fiscal, mesmo com o pedido entregue; caso 26187)
+> **Última revisão:** 16/12/2026 (a **E-Permuta** não pede mais condição de pagamento: nasce sem condição e sem vencimento, porque permuta não tem prazo; e o **E-Crédito** só oferece crédito que não foi estornado). 16/12/2026 (ficha nova: troca de uma cobrança faturada em aberto por E-Crédito ou E-Permuta, pelo mesmo valor, mantendo a nota fiscal, mesmo com o pedido entregue; caso 26187)
 > **Caminho no menu:** Financeiro → Conferência → detalhe da cobrança (quadro **Ações Administrativas**)
 > **Endereço:** `/cobrancas/[id]`
 
@@ -23,7 +23,6 @@ Quando um pedido foi vendido faturado, a nota já saiu (e às vezes o pedido at�
 | **Trocar forma de recebimento** | Detalhe da cobrança, quadro **Ações Administrativas**; e aviso **Não é possível cancelar agora** da janela **Cancelar Cobrança**, quando a recusa é por nota autorizada, pedido em produção ou entregue, ou título em aberto | Abre a janela **Trocar forma de recebimento**. Só aparece em cobrança faturada (Faturado) em aberto (a vencer ou vencida) e não paga. |
 | **Nova forma de recebimento \*** (**E-Crédito**, **E-Permuta**) | Janela **Trocar forma de recebimento** | Escolhe a forma nova. A janela mostra só as formas que a cobrança aceita; quando **E-Crédito** fica de fora, ela diz por quê. |
 | **Lançamento de crédito \*** | Janela, só no **E-Crédito** | Escolhe de qual crédito avulso do cliente o valor sai. Já vem marcado o crédito avulso mais recente do mesmo valor da cobrança. |
-| **Condição de pagamento \*** | Janela, só na **E-Permuta** | Escolhe a condição da permuta. |
 | **Motivo da troca \***, **Confirmar troca** e **Voltar** | Janela | Motivo obrigatório (5 caracteres ou mais); confirma ou fecha sem trocar. |
 
 ## Passo a passo
@@ -39,11 +38,10 @@ Quando um pedido foi vendido faturado, a nota já saiu (e às vezes o pedido at�
 
 ### Trocar um faturado por E-Permuta
 
-1. Abra a janela como acima e escolha **E-Permuta**.
-2. Escolha a **Condição de pagamento \***.
-3. Se aparecer o aviso amarelo de crédito avulso de mesmo valor, leia antes de seguir (veja **O que não confundir**).
-4. Preencha o **Motivo da troca \*** e clique em **Confirmar troca**.
-5. A faturada passa a CANCELADO e nasce uma E-Permuta a vencer, de mesmo valor, que espera a liberação do financeiro e depois a Conferência.
+1. Abra a janela como acima e escolha **E-Permuta**. Não há condição de pagamento para escolher: permuta não tem prazo.
+2. Se aparecer o aviso amarelo de crédito avulso de mesmo valor, leia antes de seguir (veja **O que não confundir**).
+3. Preencha o **Motivo da troca \*** e clique em **Confirmar troca**.
+4. A faturada passa a CANCELADO e nasce uma E-Permuta de mesmo valor, sem condição e sem vencimento (o vencimento aparece como **-**). Ela espera a liberação do financeiro (na **Análise de Faturamento**, a condição aparece como **Não informada**) e depois a Conferência, que a quita, como qualquer E-Permuta.
 
 ### Quando a cobrança tem título no banco
 
@@ -55,7 +53,8 @@ Se a faturada tem título em aberto na Carteira, o quadro **Ao confirmar** lista
 - Nesta troca não barram: nota fiscal autorizada, pedido em produção e pedido entregue. A nota continua valendo e o status do pedido não muda.
 - Continuam barrando: dinheiro já recebido na cobrança; título da cobrança pago, inteiro ou só uma parcela; título antigo sem vínculo quando o pedido tem mais de uma cobrança faturada (conferência manual); cobrança ligada à Conta Corrente (reserva ou pendência); cobrança do frete do reenvio ou da troca de transportadora; pedido cancelado; troca já em andamento na mesma cobrança.
 - O valor, o pedido e o pagador não mudam.
-- **E-Crédito** usa só crédito avulso do cliente, que precisa cobrir o valor inteiro: o lançamento escolhido e o saldo avulso do cliente. Pendência aberta por alteração de outro pedido nunca é usada.
+- **E-Crédito** usa só crédito avulso do cliente, que precisa cobrir o valor inteiro: o lançamento escolhido e o saldo avulso do cliente. Pendência aberta por alteração de outro pedido nunca é usada. Crédito estornado na Conta Corrente deixa de existir para a troca: não aparece na lista nem conta para o aviso da permuta.
+- **E-Permuta** não tem condição de pagamento nem vencimento.
 - Dois cliques seguidos não fazem duas trocas: a segunda é recusada como troca em andamento.
 
 ## O que não confundir
@@ -68,7 +67,7 @@ Se a faturada tem título em aberto na Carteira, o quadro **Ao confirmar** lista
 
 | O que aparece | Por que acontece | O que fazer |
 |---|---|---|
-| "E-Crédito não aparece: ..." | O cliente não tem crédito avulso que cubra o valor inteiro, ou só tem pendência de outro pedido, ou você não tem a permissão de usar crédito. | Use **E-Permuta**, ou peça o lançamento do crédito ou a permissão. |
+| "E-Crédito não aparece: Nenhum lançamento de crédito avulso cobre o valor inteiro" | O cliente não tem crédito avulso livre que cubra o valor inteiro: o crédito foi usado, estornado na Conta Corrente, ou só existe pendência de outro pedido. Ou você não tem a permissão de usar crédito. | Confira o extrato do cliente na Conta Corrente. Se o crédito foi estornado por engano, lance de novo e reabra a janela; se a permuta não virou crédito, use **E-Permuta**. |
 | "O título ... desta cobrança consta pago. A troca não vale: o cliente já pagou pelo faturado." | Um título da cobrança já foi pago, inteiro ou em parte. | Não troque; confira o recebimento na Carteira. |
 | "A forma de recebimento não foi trocada: ..." | O servidor recusou na hora de gravar (por exemplo, o crédito foi usado por outra pessoa no meio). A cobrança fica como estava. | Leia o motivo, reabra a janela e tente de novo. |
 | "Sem permissão para trocar a forma de recebimento" | A pessoa não confirma pagamento nem é administrador. | Peça a quem tem a permissão. |
@@ -90,3 +89,4 @@ Arquivos de código de onde esta ficha saiu. O `scripts/checar-manual.mjs` lê e
 - `src/features/cobrancas/CobrancaDetail.tsx`
 - `src/features/cobrancas/CancelCobrancaModal.tsx`
 - `supabase/migrations/20261216b_troca_recebimento_faturado.sql`
+- `supabase/migrations/20261216c_troca_recebimento_permuta_sem_condicao.sql`

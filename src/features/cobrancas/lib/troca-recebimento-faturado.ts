@@ -56,13 +56,17 @@ export const RECUSAS_DA_TROCA_DE_RECEBIMENTO: readonly CodigoVeredito[] = TODAS_
 export type DestinoDaTrocaDeRecebimento = {
   tipo: "E-CREDITO" | "E-PERMUTA";
   rotulo: string;
-  exigeCondicao: boolean;
   consomeCredito: boolean;
 };
 
+/**
+ * Nenhum dos dois pede condição de pagamento (16/12/2026, pedido do Everton):
+ * a E-Permuta não tem prazo — nasce sem condição e sem vencimento e quita na
+ * liberação do financeiro, como hoje.
+ */
 export const DESTINOS_DA_TROCA_DE_RECEBIMENTO: readonly DestinoDaTrocaDeRecebimento[] = [
-  { tipo: "E-CREDITO", rotulo: "E-Crédito", exigeCondicao: false, consomeCredito: true },
-  { tipo: "E-PERMUTA", rotulo: "E-Permuta", exigeCondicao: true, consomeCredito: false }
+  { tipo: "E-CREDITO", rotulo: "E-Crédito", consomeCredito: true },
+  { tipo: "E-PERMUTA", rotulo: "E-Permuta", consomeCredito: false }
 ];
 
 export function destinoDaTrocaDeRecebimento(tipo: unknown): DestinoDaTrocaDeRecebimento | null {

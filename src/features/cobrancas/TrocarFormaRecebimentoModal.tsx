@@ -6,8 +6,6 @@ import { useAppToast } from "@/components/common/AppToast";
 import { useCobrancas } from "@/features/cobrancas/CobrancasProvider";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { formatCurrency } from "@/lib/formatters/currency";
-import { listarModelosCobranca } from "@/features/cobrancas/services/modelos-cobranca";
-import type { ModeloCobranca } from "@/features/cobrancas/types";
 import type {
   DestinoDaTrocaDeRecebimento,
   LancamentoDeCredito,
@@ -69,8 +67,6 @@ export function TrocarFormaRecebimentoModal({ cobrancaId, onClose, onSuccess }: 
 
   const [avaliacao, setAvaliacao] = useState<Avaliacao | null>(null);
   const [erroAvaliacao, setErroAvaliacao] = useState<string | null>(null);
-  const [modelos, setModelos] = useState<ModeloCobranca[]>([]);
-  const [modeloId, setModeloId] = useState("");
   const [tipo, setTipo] = useState<"E-CREDITO" | "E-PERMUTA">("E-CREDITO");
   const [idMovimento, setIdMovimento] = useState<number | null>(null);
   const [motivo, setMotivo] = useState("");
@@ -81,15 +77,11 @@ export function TrocarFormaRecebimentoModal({ cobrancaId, onClose, onSuccess }: 
     void (async () => {
       try {
         const token = await tokenDaSessao();
-        const [resposta, lista] = await Promise.all([
-          fetch(`/api/cobrancas/trocar-forma-recebimento?id=${encodeURIComponent(cobrancaId)}`, {
-            headers: { Authorization: `Bearer ${token}` }
-          }),
-          listarModelosCobranca()
-        ]);
+        const resposta = await fetch(`/api/cobrancas/trocar-forma-recebimento?id=${encodeURIComponent(cobrancaId)}`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
         const dados = await resposta.json().catch(() => null);
         if (!ativo) return;
-        setModelos(lista);
         if (!resposta.ok || !dados?.success) {
           setErroAvaliacao(dados?.message || "Não foi possível verificar se a forma de recebimento pode ser trocada.");
           return;
@@ -125,7 +117,6 @@ export function TrocarFormaRecebimentoModal({ cobrancaId, onClose, onSuccess }: 
   const podeConfirmar =
     avaliacao?.pode === true &&
     destino !== null &&
-    (!destino.exigeCondicao || Boolean(modeloId)) &&
     (!destino.consomeCredito || idMovimento != null) &&
     motivo.trim().length >= 5 &&
     !enviando;
@@ -142,8 +133,7 @@ export function TrocarFormaRecebimentoModal({ cobrancaId, onClose, onSuccess }: 
           id: cobrancaId,
           tipo: destino.tipo,
           motivo: motivo.trim(),
-          id_movimento: destino.consomeCredito ? idMovimento : null,
-          id_modelo_cobranca: destino.exigeCondicao ? modeloId : null
+          id_movimento: destino.consomeCredito ? idMovimento : null
         })
       });
       const dados = await resposta.json().catch(() => null);
@@ -264,24 +254,6 @@ export function TrocarFormaRecebimentoModal({ cobrancaId, onClose, onSuccess }: 
                 </div>
               ) : null}
 
-              {destino?.exigeCondicao ? (
-                <div className="space-y-1.5">
-                  <label htmlFor="troca_rec_condicao" className="text-xs font-semibold text-slate-700">
-                    Condição de pagamento <span className="text-red-500">*</span>
-                  </label>
-                  <select id="troca_rec_condicao" value={modeloId} onChange={(e) => setModeloId(e.target.value)} disabled={enviando} className={campo}>
-                    <option value="">Selecione...</option>
-                    {modelos
-                      .filter((m) => m.resultado && m.qtd_parcela != null && m.inicio != null && m.intervalo != null)
-                      .map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.resultado}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-              ) : null}
-
               {destino?.tipo === "E-PERMUTA" && avaliacao?.avisoPermuta ? (
                 <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900 flex gap-3 items-start">
                   <AlertCircle className="h-5 w-5 mt-0.5 shrink-0" />
@@ -303,7 +275,7 @@ export function TrocarFormaRecebimentoModal({ cobrancaId, onClose, onSuccess }: 
                     )}
                     <li>
                       A cobrança {avaliacao?.idPagamento ?? ""} (Faturado) é cancelada e nasce uma {destino.rotulo} de {formatCurrency(valor)}, com o mesmo pagador.
-                      {destino.consomeCredito ? " Ela nasce paga, com o valor descontado do lançamento escolhido, e segue para a Conferência." : " Ela segue para a liberação do financeiro e depois a Conferência."}
+                      {destino.consomeCredito ? " Ela nasce paga, com o valor descontado do lançamento escolhido, e segue para a Conferência." : " Ela nasce sem condição de pagamento e sem vencimento (permuta não tem prazo) e segue para a liberação do financeiro e depois a Conferência."}
                     </li>
                     {avaliacao?.notaAutorizada ? <li>A nota fiscal autorizada continua como está.</li> : null}
                     <li>O status do pedido não muda.</li>
