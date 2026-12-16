@@ -30,7 +30,7 @@ const PREFIXOS_PUBLICOS = ["/os", "/c", "/p", "/privacidade"];
  * `useAuth()`, então o AuthProvider fica. Saem o CompanyProvider e o
  * CobrancasProvider — nada de dado do ERP antes de haver sessão.
  */
-const PREFIXOS_DE_ENTRADA = ["/login", "/cadastro", "/esqueci-minha-senha", "/atualizar-senha", "/boas-vindas"];
+const PREFIXOS_DE_ENTRADA = ["/login", "/cadastro", "/esqueci-minha-senha", "/atualizar-senha", "/trocar-senha", "/boas-vindas"];
 
 function casaPrefixo(pathname: string | null, prefixos: string[]) {
   return prefixos.some((prefixo) => pathname === prefixo || pathname?.startsWith(`${prefixo}/`));

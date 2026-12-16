@@ -101,6 +101,37 @@ export async function updatePerfilUsuario(
 }
 
 /**
+ * Define a senha provisória de outro usuário (só Super Admin; a rota confere no
+ * servidor). Com `gerar`, o Vibe sorteia a senha e ela volta aqui UMA vez; com
+ * `senha`, vale a digitada. Nada disto é guardado no navegador.
+ */
+export async function definirSenhaProvisoria(
+  userId: string,
+  opcao: { gerar: true } | { senha: string }
+): Promise<{ senha?: string; definidaEm?: string }> {
+  const token = await tokenDaSessao();
+  if (!token) {
+    throw new Error("Sessão expirada. Faça login novamente.");
+  }
+
+  const resposta = await fetch("/api/admin/usuarios/senha-provisoria", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ userId, ...opcao }),
+    cache: "no-store"
+  });
+  const corpo = (await resposta.json().catch(() => null)) as
+    | { success?: boolean; message?: string; senha?: string; definidaEm?: string }
+    | null;
+
+  if (!resposta.ok || !corpo?.success) {
+    // Só a mensagem da rota; nunca o corpo enviado (que pode ter a senha).
+    throw new Error(corpo?.message || `Não foi possível definir a senha (HTTP ${resposta.status}).`);
+  }
+  return { senha: corpo.senha, definidaEm: corpo.definidaEm };
+}
+
+/**
  * Atualiza unicamente a coluna `permissoes` na tabela `public.perfis`.
  * 
  * ⚠️ Rígida segurança de escrita: O payload de gravação contém estritamente o campo 'permissoes'.

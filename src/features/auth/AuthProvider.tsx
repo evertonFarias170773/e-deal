@@ -6,6 +6,7 @@ import type { Session } from "@supabase/supabase-js";
 import type { MockUser } from "@/lib/types";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { fetchUsuarioEnriquecido } from "@/features/auth/usuarios.service";
+import { temSenhaProvisoria } from "@/features/auth/senha-provisoria";
 import { usePathname } from "next/navigation";
 
 function mapSessionToUser(session: Session | null): MockUser | null {
@@ -32,6 +33,7 @@ function mapSessionToUser(session: Session | null): MockUser | null {
     companyId: 1,
     isAdmin: false,
     isSuperAdmin: false,
+    senhaProvisoria: temSenhaProvisoria(session.user.app_metadata),
     isSeller: false,
     isGerente: false,
     perfilSlug: "",

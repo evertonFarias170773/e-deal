@@ -5,13 +5,15 @@ import {
   History, 
   Search, 
   Filter, 
-  UserCog, 
-  RefreshCw 
+  UserCog,
+  RefreshCw,
+  KeyRound
 } from "lucide-react";
 import type { PerfilDoCatalogo, UsuarioComPerfil, FiltrosUsuariosPerfis } from "../types";
 import { listUsuariosComPerfil, listPerfisDoCatalogo, updatePerfilUsuario } from "../services/usuarios-perfis.service";
 import { resolvePerfilEfetivo } from "../utils/resolution";
 import { AlterarPerfilModal } from "./AlterarPerfilModal";
+import { DefinirSenhaProvisoriaModal } from "./DefinirSenhaProvisoriaModal";
 import { useAppToast } from "@/components/common/AppToast";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { hasPermissao } from "@/features/auth/usuarios.service";
@@ -35,8 +37,14 @@ export function UsuariosPerfisList() {
     user?.isAdmin ||
     hasPermissao(user, "admin.usuarios.edit");
 
+  // Senha provisória: só Super Admin (a rota confere de novo no servidor).
+  // Administrador e os demais perfis não veem o botão.
+  const canDefinirSenha = user?.isSuperAdmin === true;
+  const meuUserId = user?.id;
+
   // Estados do Modal
   const [selectedUser, setSelectedUser] = useState<UsuarioComPerfil | null>(null);
+  const [senhaUser, setSenhaUser] = useState<UsuarioComPerfil | null>(null);
 
   // Filtros na URL: sobrevivem ao F5, ao histórico do navegador e a um link
   // copiado. O usuário selecionado continua local — é um detalhe de edição, não
@@ -354,11 +362,11 @@ export function UsuariosPerfisList() {
               <table className="w-full min-w-[1080px] table-fixed text-left border-collapse">
                 <colgroup>
                   <col style={{ width: canEdit ? "20%" : "24%" }} />
-                  <col style={{ width: canEdit ? "21%" : "25%" }} />
+                  <col style={{ width: canDefinirSenha ? "18%" : canEdit ? "21%" : "25%" }} />
                   <col style={{ width: canEdit ? "11%" : "13%" }} />
                   <col style={{ width: canEdit ? "18%" : "20%" }} />
                   <col style={{ width: canEdit ? "15%" : "18%" }} />
-                  {canEdit && <col style={{ width: "15%" }} />}
+                  {canEdit && <col style={{ width: canDefinirSenha ? "18%" : "15%" }} />}
                 </colgroup>
                 <thead>
                   <tr className="border-b" style={{ borderColor: "var(--border)", background: "var(--sidebar-hover-bg)" }}>
@@ -412,14 +420,26 @@ export function UsuariosPerfisList() {
                       </td>
                       {canEdit && (
                         <td className="px-3 py-4 text-center">
-                          <button
-                            onClick={() => setSelectedUser(user)}
-                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-semibold hover:bg-neutral-100 dark:hover:bg-neutral-800 text-foreground transition"
-                            style={{ borderColor: "var(--border)" }}
-                          >
-                            <UserCog className="h-3.5 w-3.5" />
-                            Alterar Perfil
-                          </button>
+                          <div className="flex flex-col items-center gap-1.5">
+                            <button
+                              onClick={() => setSelectedUser(user)}
+                              className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-semibold hover:bg-neutral-100 dark:hover:bg-neutral-800 text-foreground transition"
+                              style={{ borderColor: "var(--border)" }}
+                            >
+                              <UserCog className="h-3.5 w-3.5" />
+                              Alterar Perfil
+                            </button>
+                            {canDefinirSenha && user.user_id !== meuUserId && (
+                              <button
+                                onClick={() => setSenhaUser(user)}
+                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-semibold hover:bg-neutral-100 dark:hover:bg-neutral-800 text-foreground transition"
+                                style={{ borderColor: "var(--border)" }}
+                              >
+                                <KeyRound className="h-3.5 w-3.5" />
+                                Definir senha provisória
+                              </button>
+                            )}
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -469,16 +489,28 @@ export function UsuariosPerfisList() {
 
                   <div className="flex items-center justify-between pt-2 border-t" style={{ borderColor: "var(--border)" }}>
                     <span className="text-[10px] text-muted-foreground">Empresa #{user.id_empresa || 1}</span>
-                    {canEdit && (
-                      <button
-                        onClick={() => setSelectedUser(user)}
-                        className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold hover:bg-neutral-100 dark:hover:bg-neutral-800 text-foreground transition"
-                        style={{ borderColor: "var(--border)" }}
-                      >
-                        <UserCog className="h-3.5 w-3.5" />
-                        Alterar Perfil
-                      </button>
-                    )}
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      {canDefinirSenha && user.user_id !== meuUserId && (
+                        <button
+                          onClick={() => setSenhaUser(user)}
+                          className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold hover:bg-neutral-100 dark:hover:bg-neutral-800 text-foreground transition"
+                          style={{ borderColor: "var(--border)" }}
+                        >
+                          <KeyRound className="h-3.5 w-3.5" />
+                          Definir senha provisória
+                        </button>
+                      )}
+                      {canEdit && (
+                        <button
+                          onClick={() => setSelectedUser(user)}
+                          className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold hover:bg-neutral-100 dark:hover:bg-neutral-800 text-foreground transition"
+                          style={{ borderColor: "var(--border)" }}
+                        >
+                          <UserCog className="h-3.5 w-3.5" />
+                          Alterar Perfil
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))}
@@ -495,6 +527,11 @@ export function UsuariosPerfisList() {
           onClose={() => setSelectedUser(null)}
           onSave={handleSavePerfil}
         />
+      )}
+
+      {/* Modal de Senha Provisória (só Super Admin) */}
+      {senhaUser && canDefinirSenha && (
+        <DefinirSenhaProvisoriaModal usuario={senhaUser} onClose={() => setSenhaUser(null)} />
       )}
     </div>
   );

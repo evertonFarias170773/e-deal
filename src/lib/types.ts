@@ -41,6 +41,11 @@ export type MockUser = {
   isAdmin: boolean;
   isGerente?: boolean;
   isSuperAdmin: boolean;
+  /**
+   * app_metadata.senha_provisoria da sessão (16/12/2026): o Super Admin definiu a
+   * senha e o usuário ainda não criou a própria. O AuthGuard leva para /trocar-senha.
+   */
+  senhaProvisoria?: boolean;
   isSeller: boolean;
   /**
    * `usuarios.is_vendedor`: a pessoa VENDE (aparece na lista de vendedores, tem

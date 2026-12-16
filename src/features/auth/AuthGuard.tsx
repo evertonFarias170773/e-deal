@@ -22,7 +22,14 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     }
   }, [isAuthenticated, isLoading, router]);
 
-  if (isLoading || !isAuthenticated) {
+  // Senha provisória (definida pelo Super Admin): antes de usar o sistema, a
+  // pessoa cria a própria senha.
+  const senhaProvisoria = isAuthenticated && user?.senhaProvisoria === true;
+  useEffect(() => {
+    if (senhaProvisoria) router.replace("/trocar-senha");
+  }, [senhaProvisoria, router]);
+
+  if (isLoading || !isAuthenticated || senhaProvisoria) {
     return (
       <div className="min-h-screen bg-slate-50 p-6">
         <LoadingSkeleton variant="page" />

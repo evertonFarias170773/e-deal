@@ -21,6 +21,8 @@ Criar uma senha nova quando a pessoa esqueceu a dela. O Vibe manda um link por e
 | **Voltar ao login** | Topo da tela Esqueci minha senha | Volta para a tela de login. |
 | **Salvar nova senha** | Tela Criar nova senha | Grava a senha nova e leva ao login em alguns segundos. |
 | **Pedir novo link** | Aviso de link usado ou vencido | Volta para Esqueci minha senha, para pedir outro e-mail. |
+| **Salvar minha senha** | Tela Criar sua senha (primeiro login com senha provisória) | Grava a sua senha e abre o sistema. |
+| **Sair** | Tela Criar sua senha | Sai da conta sem trocar a senha; a provisória continua valendo para o próximo login. |
 
 ## Passo a passo
 
@@ -31,6 +33,13 @@ Criar uma senha nova quando a pessoa esqueceu a dela. O Vibe manda um link por e
 3. Abra o e-mail (olhe também o spam) e clique no link. Pode abrir em outro navegador, em outro computador ou no celular: não precisa ser no mesmo em que pediu.
 4. Na tela **Criar nova senha**, preencha **Nova Senha** e **Confirmar Nova Senha** (mínimo de 6 caracteres) e clique em **Salvar nova senha**.
 5. Entre de novo pela tela de login com a senha nova.
+
+### Entrar com uma senha provisória
+
+1. O Super Administrador entrega uma senha provisória (sem e-mail).
+2. Entre na tela de login com o seu e-mail e essa senha.
+3. O Vibe abre a tela **Criar sua senha**: preencha **Nova Senha** e **Confirmar Nova Senha** (mínimo de 6 caracteres, diferente da provisória) e clique em **Salvar minha senha**.
+4. O sistema abre em seguida. Nos próximos logins, use a senha que você criou.
 
 ### O link não abriu
 
@@ -57,6 +66,7 @@ Criar uma senha nova quando a pessoa esqueceu a dela. O Vibe manda um link por e
 | Este link já foi usado ou venceu. Cada link vale uma vez só e por tempo limitado. Peça um novo link abaixo. | O link já foi aberto (às vezes pelo antivírus do e-mail), passou do prazo ou foi trocado por um pedido mais novo. | Clicar em **Pedir novo link** e usar o e-mail mais recente. |
 | Este link foi pedido antes da correção de 16/12 e só abre no navegador em que foi pedido. | Link antigo, aberto em outro navegador ou aparelho. | Clicar em **Pedir novo link**: o novo abre em qualquer navegador. |
 | Muitos pedidos seguidos. Aguarde um minuto e tente de novo. | Limite de e-mails de acesso por hora do sistema. | Esperar e pedir de novo uma vez só. |
+| A senha nova precisa ser diferente da provisória. | Na tela Criar sua senha, foi digitada a mesma senha provisória. | Escolher outra senha. |
 | Sessão de redefinição de senha ausente ou expirada. | A tela Criar nova senha foi aberta direto, sem passar pelo link do e-mail. | Abrir o link do e-mail ou pedir um novo. |
 
 ## Veja também
@@ -69,3 +79,6 @@ Criar uma senha nova quando a pessoa esqueceu a dela. O Vibe manda um link por e
 - `src/app/(auth)/atualizar-senha/page.tsx`
 - `src/app/api/auth/recuperar-senha/route.ts`
 - `src/app/auth/callback/route.ts`
+- `src/app/(auth)/trocar-senha/page.tsx`
+- `src/app/api/auth/trocar-senha-provisoria/route.ts`
+- `src/features/auth/AuthGuard.tsx`
