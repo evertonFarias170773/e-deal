@@ -281,9 +281,7 @@ export const navigationSections: NavigationSection[] = [
       { label: "Contas a Pagar", href: "/configuracoes/contas-a-pagar", icon: Landmark, requiresPermissao: "contas_pagar.admin", abreSecaoConfig: true },
       { label: "Integrações", href: "/configuracoes/integracoes", icon: Blocks, disabled: true },
       { label: "Faturamento e Cobranças", href: "/configuracoes/faturamento", icon: Receipt, disabled: true },
-      { label: "Parâmetros Fiscais", href: "/configuracoes/fiscal", icon: SlidersHorizontal, disabled: true },
-      // href placeholder: item desabilitado, a rota ainda não existe (não colidir com /configuracoes/usuarios).
-      { label: "Usuários", href: "/configuracoes/usuarios-em-breve", icon: Users, disabled: true }
+      { label: "Parâmetros Fiscais", href: "/configuracoes/fiscal", icon: SlidersHorizontal, disabled: true }
     ]
   }
 ];

@@ -166,7 +166,8 @@ export function SidebarNavSetores({ isCollapsed, onToggleCollapse }: SidebarNavS
   const conteudo = (Icon: NavigationItem["icon"], label: string, extra?: React.ReactNode) => (
     <span className="menu-novo-conteudo">
       <Icon className="menu-novo-icone h-[18px] w-[18px] shrink-0" />
-      <span className="truncate">{label}</span>
+      {/* Nome longo quebra em duas linhas, nao corta (16/12/2026). */}
+      <span className="menu-novo-rotulo">{label}</span>
       {extra}
     </span>
   );
@@ -179,13 +180,16 @@ export function SidebarNavSetores({ isCollapsed, onToggleCollapse }: SidebarNavS
     if (item.disabled) {
       return (
         <span key={item.href} className="menu-novo-item menu-novo-subitem" data-desabilitado="true">
-          {conteudo(
-            item.icon,
-            item.label,
-            <span className="ml-auto text-[11px]" style={{ color: "var(--sidebar-text-muted)" }}>
-              em breve
+          {/* "em breve" em linha propria, embaixo do nome (16/12/2026). */}
+          <span className="menu-novo-conteudo">
+            <item.icon className="menu-novo-icone h-[18px] w-[18px] shrink-0" />
+            <span className="flex min-w-0 flex-col">
+              <span className="menu-novo-rotulo">{item.label}</span>
+              <span className="text-[11px]" style={{ color: "var(--sidebar-text-muted)" }}>
+                em breve
+              </span>
             </span>
-          )}
+          </span>
         </span>
       );
     }
@@ -225,7 +229,7 @@ export function SidebarNavSetores({ isCollapsed, onToggleCollapse }: SidebarNavS
                   aria-current={childActive ? "page" : undefined}
                 >
                   <span className="menu-novo-conteudo">
-                    <span className="truncate">{child.label}</span>
+                    <span className="menu-novo-rotulo">{child.label}</span>
                   </span>
                 </Link>
               );

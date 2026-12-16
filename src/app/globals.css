@@ -784,6 +784,12 @@ textarea:focus {
   gap: 0.75rem;
 }
 .menu-novo .menu-novo-icone { color: var(--setor); transition: color 0.2s ease; }
+/* Nome do item: quebra em duas linhas em vez de cortar com reticencias (16/12/2026). */
+.menu-novo .menu-novo-rotulo {
+  min-width: 0;
+  overflow-wrap: break-word;
+  line-height: 1.25;
+}
 
 /* Mouse: fundo na cor do grupo, texto e icone na cor forte, faixa grossa,
    sombra leve e o item um pouco maior (transform: nao empurra os vizinhos). */
