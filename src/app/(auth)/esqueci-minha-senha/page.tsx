@@ -4,7 +4,6 @@ import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Mail, ArrowLeft, CheckCircle2 } from "lucide-react";
-import { getSupabaseClient } from "@/lib/supabase/client";
 import { APP_NAME } from "@/constants/brand";
 
 export default function EsqueciMinhaSenhaPage() {
@@ -20,17 +19,17 @@ export default function EsqueciMinhaSenhaPage() {
     setIsSubmitting(true);
 
     try {
-      const client = getSupabaseClient();
-      if (!client) {
-        throw new Error("Sistema indisponível no momento. Avise o suporte.");
-      }
-
-      const { error: resetError } = await client.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
-        redirectTo: window.location.origin,
+      // Pedido pelo servidor, sem PKCE: o link do e-mail abre em qualquer navegador
+      // ou aparelho, não só no que pediu (ver /api/auth/recuperar-senha).
+      const resposta = await fetch("/api/auth/recuperar-senha", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim().toLowerCase() }),
       });
 
-      if (resetError) {
-        throw new Error(resetError.message || "Não foi possível processar sua solicitação.");
+      if (!resposta.ok) {
+        const corpo = (await resposta.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(corpo?.error || "Não foi possível processar sua solicitação.");
       }
 
       setSuccess(true);

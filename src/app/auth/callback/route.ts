@@ -18,6 +18,9 @@ export async function GET(request: Request) {
   const supabase = await createClient();
 
   // 1. Fluxo de Redefinição de Senha via Token Hash (OTP/E-mail)
+  // Desde 16/12/2026 o pedido sai do servidor sem PKCE (/api/auth/recuperar-senha):
+  // o token_hash é comum e o verifyOtp vale em qualquer navegador. Link antigo
+  // (token_hash=pkce_...) só valia no navegador que pediu.
   if (tokenHash && type === "recovery") {
     const { error } = await supabase.auth.verifyOtp({
       token_hash: tokenHash,
@@ -25,8 +28,9 @@ export async function GET(request: Request) {
     });
 
     if (error) {
-      console.error("[AuthCallback] Falha na verificacao do token_hash:", error.message);
-      return NextResponse.redirect(`${origin}/atualizar-senha?error=link_expirado`);
+      console.error("[AuthCallback] Falha na verificacao do token_hash:", error.code, error.message);
+      const motivo = tokenHash.startsWith("pkce_") ? "link_outro_navegador" : "link_expirado";
+      return NextResponse.redirect(`${origin}/atualizar-senha?error=${motivo}`);
     }
 
     return NextResponse.redirect(`${origin}${next}`);

@@ -31,7 +31,9 @@ export default function AtualizarSenhaPage() {
 
     if (callbackError) {
       if (callbackError === "link_expirado") {
-        setError("O link de redefinição de senha expirou ou já foi utilizado. Por favor, solicite a recuperação de senha novamente.");
+        setError("Este link já foi usado ou venceu. Cada link vale uma vez só e por tempo limitado. Peça um novo link abaixo.");
+      } else if (callbackError === "link_outro_navegador") {
+        setError("Este link foi pedido antes da correção de 16/12 e só abre no navegador em que foi pedido. Peça um novo link abaixo: o novo abre em qualquer navegador ou celular.");
       } else if (callbackError === "link_ausente") {
         setError("Sessão ou código de autenticação ausente. Solicite a recuperação de senha.");
       } else {
@@ -171,7 +173,7 @@ export default function AtualizarSenhaPage() {
                   href="/esqueci-minha-senha"
                   className="inline-flex w-full items-center justify-center rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
                 >
-                  Solicitar novo link
+                  Pedir novo link
                 </Link>
               </div>
               <div className="text-center">

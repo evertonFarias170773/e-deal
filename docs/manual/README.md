@@ -20,6 +20,7 @@ Cada ficha cobre uma tela ou um fluxo e segue sempre o mesmo formato ([_MODELO.m
 ### Geral
 
 - [Menu lateral e menu do usuário](menu-lateral.md) (chave Testar menu novo, menu colorido por setor)
+- [Esqueci minha senha: recuperar o acesso](recuperar-senha.md) (link por e-mail, abre em qualquer navegador ou celular)
 
 ### Painéis
 
