@@ -15,8 +15,8 @@ import type { LinhaDaPrevisao } from "@/features/fiscal/lib/fila-producao-desde"
  * slate-600/slate-50.
  */
 const APARENCIA = {
-  NO_PRAZO: { chave: "no-prazo", classes: "bg-sky-50 text-sky-900 ring-sky-200", dica: "Previsão de entrega definida na produção" },
-  HOJE: { chave: "hoje", classes: "bg-amber-50 text-amber-900 ring-amber-300", dica: "A previsão de entrega da produção é hoje" },
+  NO_PRAZO: { chave: "no-prazo", classes: "bg-sky-50 text-sky-900 ring-sky-200 dark:text-sky-200 dark:ring-sky-500/50", dica: "Previsão de entrega definida na produção" },
+  HOJE: { chave: "hoje", classes: "bg-amber-50 text-amber-900 ring-amber-300 dark:text-amber-200 dark:ring-amber-500/50", dica: "A previsão de entrega da produção é hoje" },
   ATRASADO: { chave: "vencida", classes: "bg-red-50 text-red-800 ring-red-200", dica: "A previsão de entrega da produção já passou" },
   SEM_PREVISAO: { chave: "sem", classes: "bg-slate-50 text-slate-600 ring-slate-200", dica: "A produção ainda não definiu a previsão de entrega" }
 } as const;

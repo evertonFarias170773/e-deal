@@ -45,7 +45,6 @@ import type { Cobranca } from "@/features/cobrancas/types";
 import { RevisarGeracaoBancariaModal } from "@/features/contas-a-receber/components/RevisarGeracaoBancariaModal";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { hasPermissao } from "@/features/auth/usuarios.service";
-import { marcarFaturadoNoSistemaAntigo } from "@/features/fiscal/services/faturado-fora.client";
 import { MarcarEntregueModal } from "@/features/orcamentos/components/MarcarEntregueModal";
 import { podeVerMarcarComoEntregue } from "@/features/orcamentos/lib/marcar-entregue";
 import { marcarPedidoComoEntreguePeloServidor } from "@/features/orcamentos/services/marcar-entregue.service";
@@ -61,7 +60,6 @@ import {
 import type { FaturavelOrigem } from "./types";
 import { EmissaoNfeModal } from "./components/EmissaoNfeModal";
 import { ConferenciaFaturamentoModal } from "./components/ConferenciaFaturamentoModal";
-import { MarcarNotaSistemaAntigoModal } from "./components/MarcarNotaSistemaAntigoModal";
 import { MENSAGEM_PEDIDO_FATURADO_FORA } from "./lib/faturado-fora";
 import { conferirFaturamento, type ResultadoConferencia } from "./services/conferencia-faturamento";
 import { partesDaConfirmacaoDeSegundaNota } from "./lib/confirmacao-segunda-nota";
@@ -140,7 +138,57 @@ function ehFaturado(tipoCobranca: string | null | undefined): boolean {
   return String(tipoCobranca ?? "").trim().toUpperCase() === "E-FATURADO";
 }
 
-/** Rótulo legível da forma de cobrança, com destaque suave só no faturado. */
+/* ---- Visual da Fila de Faturamento (pedido da Edina, 17/12/2026) ----
+   So aparencia: o que cada botao faz e quando aparece nao mudou. */
+const BOTAO_FILA =
+  "inline-flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold shadow-sm transition disabled:opacity-50";
+/** Emitir NF-e (produto): o principal, azul forte. */
+const BOTAO_FILA_NFE = `${BOTAO_FILA} bg-blue-700 text-white hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500`;
+/** Emitir NFS-e (servico): roxo. */
+const BOTAO_FILA_NFSE = `${BOTAO_FILA} bg-violet-600 text-white hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-400`;
+/** NFS-e ja autorizada ou em analise: roxo de contorno (abre a nota existente). */
+const BOTAO_FILA_NFSE_CONTORNO = `${BOTAO_FILA} border-2 border-violet-600 bg-transparent text-violet-700 hover:bg-violet-50 dark:border-violet-400 dark:text-violet-200 dark:hover:bg-violet-500/15`;
+/** Marcar como entregue: secundario, com contorno. */
+const BOTAO_FILA_SECUNDARIO = `${BOTAO_FILA} border border-slate-400 bg-transparent text-slate-700 hover:bg-slate-100 dark:border-slate-500 dark:text-slate-200 dark:hover:bg-white/10`;
+/** Remessa: pequeno, cinza, com contorno; o nome inteiro fica na dica do mouse. */
+const BOTAO_FILA_REMESSA =
+  "inline-flex min-h-[32px] items-center whitespace-nowrap rounded-lg border border-slate-300 bg-transparent px-3 py-1 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50 dark:border-slate-600 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-200";
+
+/** "NFS-e" simples vira "Emitir NFS-e (servico)"; nota com numero, em analise ou reenviar ficam como sao. */
+function rotuloDaFilaParaNfse(rotulo: string): string {
+  return rotulo === "NFS-e" ? "Emitir NFS-e (serviço)" : rotulo;
+}
+
+const ETIQUETA_FILA = "inline-block max-w-[9rem] rounded-lg border px-2.5 py-1 text-center text-xs font-bold leading-tight";
+const COR_ETIQUETA = {
+  ambar: "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200",
+  verde: "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-200",
+  azul: "border-blue-300 bg-blue-50 text-blue-800 dark:border-blue-500/40 dark:bg-blue-500/15 dark:text-blue-200",
+  ceu: "border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200",
+  roxo: "border-violet-300 bg-violet-50 text-violet-800 dark:border-violet-500/40 dark:bg-violet-500/15 dark:text-violet-200",
+  laranja: "border-orange-300 bg-orange-50 text-orange-800 dark:border-orange-500/40 dark:bg-orange-500/15 dark:text-orange-200",
+  cinza: "border-slate-300 bg-slate-50 text-slate-700 dark:border-slate-500/40 dark:bg-slate-500/15 dark:text-slate-200"
+} as const;
+/** Cor por forma de cobranca: PIX verde, cartao azul, faturado ambar, credito roxo. */
+const COR_DA_COBRANCA: Record<string, string> = {
+  PIX: COR_ETIQUETA.verde,
+  CREDIT_CARD: COR_ETIQUETA.azul,
+  CARD_PARCELADO: COR_ETIQUETA.azul,
+  "E-CREDITO": COR_ETIQUETA.roxo,
+  BOLETO: COR_ETIQUETA.cinza
+};
+/** Cor por status do pedido: producao azul, revisao laranja, expedicao roxo, transito ceu, entregue verde. */
+function corDoStatusDoPedido(status: string): string {
+  const s = status.toUpperCase().replace(/_/g, " ");
+  if (s.startsWith("REVISAO")) return COR_ETIQUETA.laranja;
+  if (s === "ENTREGUE") return COR_ETIQUETA.verde;
+  if (s === "EM TRANSITO") return COR_ETIQUETA.ceu;
+  if (s === "EXPEDICAO" || s === "A RETIRAR") return COR_ETIQUETA.roxo;
+  if (s === "EM PRODUCAO" || s === "APROVADO" || s === "NOVO" || s === "AGUARDANDO") return COR_ETIQUETA.azul;
+  return COR_ETIQUETA.cinza;
+}
+
+/** Rótulo legível da forma de cobrança, com cor por tipo (17/12/2026). */
 function EtiquetaCobranca({ tipo }: { tipo?: string | null }) {
   const texto = String(tipo ?? "").trim();
   if (!texto) {
@@ -158,12 +206,10 @@ function EtiquetaCobranca({ tipo }: { tipo?: string | null }) {
   const chave = texto.toUpperCase();
   const rotulo = NOMES[chave] || texto;
 
-  const estilo = ehFaturado(texto)
-    ? "border-amber-200 bg-amber-50 text-amber-800"
-    : "border-slate-200 bg-slate-50 text-slate-600";
+  const estilo = ehFaturado(texto) ? COR_ETIQUETA.ambar : (COR_DA_COBRANCA[chave] ?? COR_ETIQUETA.cinza);
 
   return (
-    <span className={`inline-block rounded-lg border px-2 py-0.5 text-[11px] font-semibold ${estilo}`}>
+    <span className={`${ETIQUETA_FILA} ${estilo}`}>
       {rotulo}
     </span>
   );
@@ -199,7 +245,8 @@ function ClienteComSocio({
   socio,
   clienteNome,
   idCliente,
-  aoAbrirCadastro
+  aoAbrirCadastro,
+  grande
 }: {
   socio?: string | null;
   clienteNome: string;
@@ -209,6 +256,8 @@ function ClienteComSocio({
    * NFS-e, por exemplo — o nome continua sendo texto, como sempre foi.
    */
   aoAbrirCadastro?: (idCliente: number) => void;
+  /** Letra maior (Fila de Faturamento, 17/12/2026). */
+  grande?: boolean;
 }) {
   const temSocio = Boolean(String(socio ?? "").trim());
   const podeAbrir = Boolean(idCliente) && Boolean(aoAbrirCadastro);
@@ -219,13 +268,13 @@ function ClienteComSocio({
         <button
           type="button"
           onClick={() => aoAbrirCadastro!(Number(idCliente))}
-          className="w-fit text-left font-medium text-[#0b2f4a] underline decoration-[#0b2f4a]/30 underline-offset-2 transition hover:decoration-[#0b2f4a]"
+          className={`w-fit text-left ${grande ? "text-base font-semibold" : "font-medium"} text-[#0b2f4a] underline decoration-[#0b2f4a]/30 underline-offset-2 transition hover:decoration-[#0b2f4a]`}
           title="Abrir o cadastro do cliente"
         >
           {texto}
         </button>
       ) : (
-        <span className="font-medium text-slate-950">{texto}</span>
+        <span className={`${grande ? "text-base font-semibold" : "font-medium"} text-slate-950`}>{texto}</span>
       )}
       {temSocio && (
         <span className="text-xs font-medium text-indigo-700">Sócio pagador: {socio}</span>
@@ -246,7 +295,7 @@ function StatusDoPedido({ valor }: { valor?: string | null }) {
   const texto = String(valor ?? "").trim();
   if (!texto) return <span className="text-slate-400">-</span>;
   return (
-    <span className="inline-block rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+    <span className={`${ETIQUETA_FILA} ${corDoStatusDoPedido(texto)}`}>
       {humanizeStatus(texto)}
     </span>
   );
@@ -264,8 +313,6 @@ export function NotasFiscaisPage() {
   const canCancelNf = user?.isSuperAdmin || user?.isAdmin || hasPermissao(user, "fiscal.cancel_nf");
   // Mesma chave que a rota POST /api/fiscal/carta-correcao confere no servidor.
   const canCartaCorrecao = user?.isSuperAdmin || user?.isAdmin || hasPermissao(user, "fiscal.carta_correcao");
-  // Mesma chave que a rota POST /api/fiscal/faturado-fora confere no servidor.
-  const canMarcarFaturadoFora = user?.isSuperAdmin || user?.isAdmin || hasPermissao(user, "propostas.release_nf");
   // Aba e filtros na URL: sobrevivem ao F5, ao histórico do navegador e a um
   // link copiado. Modais e fluxos fiscais continuam em estado local.
   const filtrosSchema = useMemo(
@@ -361,7 +408,6 @@ export function NotasFiscaisPage() {
   const [nfsePedidoAberto, setNfsePedidoAberto] = useState<number | null>(null);
   const [nfseVersao, setNfseVersao] = useState(0);
   const [isFilaLoading, setIsFilaLoading] = useState(true);
-  const [marcandoFaturadoForaId, setMarcandoFaturadoForaId] = useState<number | null>(null);
   const [gerandoRemessaId, setGerandoRemessaId] = useState<number | null>(null);
   /** O rascunho que o operador pediu para descartar, esperando confirmação. */
   const [descartePendente, setDescartePendente] = useState<{ ref: string; status: string } | null>(null);
@@ -1777,57 +1823,10 @@ export function NotasFiscaisPage() {
   }
 
   // Faturamento de pedido: cria/recupera o rascunho e leva o operador ate ele.
-  /**
-   * "Nota emitida no sistema antigo": tira o pedido da Fila de Faturamento.
-   *
-   * Ação TEMPORÁRIA da transição entre sistemas. Grava só
-   * `propostas.faturado_fora_em/por`, pela rota do servidor que confere
-   * `propostas.release_nf`. `libera_nf`, status, produção e nota ficam como
-   * estão. O motivo vai para a linha do tempo do pedido.
-   *
-   * O DESFAZER NÃO MORA AQUI: o pedido some desta lista, então um "desfazer"
-   * nesta tela seria inalcançável. Fica no menu da linha em Orçamentos.
-   */
-  /** Pedido da Fila com a janela "Nota emitida no sistema antigo" aberta (pede o número da nota). */
-  const [filaParaMarcarFora, setFilaParaMarcarFora] = useState<number | null>(null);
-
-  function handleMarcarFaturadoFora(item: FaturavelOrigem) {
-    if (marcandoFaturadoForaId !== null) return;
-    const idInt = Number(item.id_int);
-    if (!Number.isInteger(idInt) || idInt <= 0) {
-      showToast({ type: "warning", title: "Referência de origem inválida." });
-      return;
-    }
-    setFilaParaMarcarFora(idInt);
-  }
-
-  async function confirmarMarcarFaturadoFora(numeroNota: string, motivo: string | null) {
-    const idInt = filaParaMarcarFora;
-    if (idInt === null || marcandoFaturadoForaId !== null) return;
-    setMarcandoFaturadoForaId(idInt);
-    try {
-      const res = await marcarFaturadoNoSistemaAntigo(idInt, numeroNota, motivo);
-      if (res.success) {
-        setFilaParaMarcarFora(null);
-        setFaturaveisList((lista) => lista.filter((f) => Number(f.id_int) !== idInt));
-        showToast({
-          type: res.aviso ? "warning" : "success",
-          title: `Pedido #${idInt} fora da fila`,
-          description:
-            res.aviso ||
-            `Nota nº ${numeroNota} do sistema antigo registrada. Para desfazer: menu da linha em Orçamentos.`
-        });
-      } else {
-        showToast({
-          type: "error",
-          title: "Não foi possível marcar",
-          description: res.errorMessage || "Tente novamente."
-        });
-      }
-    } finally {
-      setMarcandoFaturadoForaId(null);
-    }
-  }
+  //
+  // "Nota emitida no sistema antigo" (17/12/2026): o botao saiu da Fila, a Ideal
+  // nao usa mais. A rota /api/fiscal/faturado-fora, o servico e o banco ficam; o
+  // desfazer continua no menu da linha em Orcamentos.
 
   /**
    * "Marcar como entregue" na Fila (13/10/2026): só ADM do cadastro (`isAdmNoCadastro`, o
@@ -1868,7 +1867,7 @@ export function NotasFiscaisPage() {
         onClick={() => setFilaParaMarcarEntregue(item)}
         disabled={marcandoEntregueNaFila || isFaturando}
         title="Só administrador. Marca o pedido como ENTREGUE, com a data de hoje. Não há desmarcar."
-        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#d7e5e8] bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition"
+        className={BOTAO_FILA_SECUNDARIO}
       >
         Marcar como entregue
       </button>
@@ -1901,7 +1900,7 @@ export function NotasFiscaisPage() {
       showToast({
         type: "success",
         title: res.reaproveitado ? `Rascunho de remessa ${res.ref} já existia` : `Rascunho de remessa ${res.ref} criado`,
-        description: "Confira quem recebe, os itens e o transporte antes de emitir. A venda sai depois, pelo Faturar."
+        description: "Confira quem recebe, os itens e o transporte antes de emitir. A venda sai depois, pelo Emitir NF-e (produto)."
       });
       router.push(`/notas-fiscais/${res.id}`);
     } catch (err) {
@@ -1922,26 +1921,11 @@ export function NotasFiscaisPage() {
         type="button"
         onClick={() => void handleGerarRemessaAntecipada(idInt)}
         disabled={gerandoRemessaAntecipadaId !== null || isFaturando}
-        title="Nota de remessa no nome de quem recebe, no endereço de entrega, antes da venda. A venda sai depois, pelo Faturar."
-        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#d7e5e8] bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition"
+        title="Gerar nota de remessa antes da venda"
+        aria-label="Gerar nota de remessa antes da venda"
+        className={BOTAO_FILA_REMESSA}
       >
-        {gerando ? "Gerando remessa..." : "Gerar nota de remessa (antes da venda)"}
-      </button>
-    );
-  }
-
-  function renderBotaoFaturadoFora(item: FaturavelOrigem) {
-    if (!canMarcarFaturadoFora) return null;
-    const marcando = marcandoFaturadoForaId === Number(item.id_int);
-    return (
-      <button
-        type="button"
-        onClick={() => void handleMarcarFaturadoFora(item)}
-        disabled={marcandoFaturadoForaId !== null || isFaturando}
-        title="A nota deste pedido já foi emitida no sistema antigo: tira o pedido da fila."
-        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#d7e5e8] bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition"
-      >
-        {marcando ? "Marcando..." : "Nota emitida no sistema antigo"}
+        {gerando ? "Gerando remessa..." : "Remessa"}
       </button>
     );
   }
@@ -2373,9 +2357,11 @@ export function NotasFiscaisPage() {
         data-botao-nfse={decisao.acao}
         onClick={() => setNfsePedidoAberto(idInt)}
         title="Nota fiscal de serviço (NFS-e) deste pedido"
-        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#0b2f4a] bg-white px-3 py-2 text-xs font-semibold text-[#0b2f4a] hover:bg-slate-50 transition"
+        // Emitir e reenviar: roxo cheio. Nota ja autorizada ou em analise: roxo de
+        // contorno, porque abre a nota existente (17/12/2026).
+        className={decisao.acao === "MOSTRAR_AUTORIZADA" || decisao.acao === "EM_ANALISE" ? BOTAO_FILA_NFSE_CONTORNO : BOTAO_FILA_NFSE}
       >
-        {rotuloDoBotaoNfse(decisao)}
+        {rotuloDaFilaParaNfse(rotuloDoBotaoNfse(decisao))}
       </button>
     );
   }
@@ -2848,7 +2834,7 @@ export function NotasFiscaisPage() {
                           type="button"
                           onClick={() => router.push(`/orcamentos/${idInt}`)}
                           data-numero-retrabalho={item.isRetrabalho ? "sim" : undefined}
-                          className={`w-fit font-medium underline underline-offset-2 transition ${
+                          className={`w-fit text-base font-semibold underline underline-offset-2 transition ${
                             item.isRetrabalho
                               ? "text-[var(--retrabalho)] decoration-[var(--retrabalho)]"
                               : "text-[#0b2f4a] decoration-[#0b2f4a]/30 hover:decoration-[#0b2f4a]"
@@ -2881,6 +2867,7 @@ export function NotasFiscaisPage() {
                       clienteNome={item.cliente_nome}
                       idCliente={item.id_cliente}
                       aoAbrirCadastro={(id) => router.push(`/cadastros/${id}/editar`)}
+                      grande
                     />
                     <SeloDeRemessa aviso={avisoDeRemessaDaLinha(item.id_int, leituraDosAvisosDeRemessa)} />
                     <SelosDeObservacao observacoes={observacoesDosPedidos.get(Number(item.id_int))} />
@@ -2911,7 +2898,7 @@ export function NotasFiscaisPage() {
               },
               {
                 header: "Valor Total",
-                cell: (item) => formatCurrency(item.valor_total),
+                cell: (item) => <span className="whitespace-nowrap text-base font-semibold text-slate-900">{formatCurrency(item.valor_total)}</span>,
                 align: "right"
               },
               {
@@ -2927,22 +2914,21 @@ export function NotasFiscaisPage() {
               {
                 header: "Ação",
                 cell: (item) => (
-                  <div className="flex items-center justify-end gap-2">
-                    {renderBotaoFaturadoFora(item)}
-                    {renderBotaoMarcarEntregue(item)}
-                    {renderBotaoNfse(item)}
-                    {renderBotaoRemessaAntecipada(item)}
+                  <div className="ml-auto flex w-[12.5rem] flex-col items-stretch gap-2">
                     {canEmitNfe ? (
                       <button
                         type="button"
                         onClick={() => handleFaturarClick(item)}
                         disabled={isFaturando}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#0b2f4a] px-4 py-2 text-xs font-semibold text-white hover:bg-[#061d2e] disabled:opacity-50 transition"
+                        className={BOTAO_FILA_NFE}
                       >
-                        <Play className="h-3 w-3" />
-                        Faturar
+                        <Play className="h-3.5 w-3.5" />
+                        Emitir NF-e (produto)
                       </button>
                     ) : null}
+                    {renderBotaoNfse(item)}
+                    {renderBotaoMarcarEntregue(item)}
+                    <div className="flex justify-end">{renderBotaoRemessaAntecipada(item)}</div>
                   </div>
                 ),
                 align: "right"
@@ -2995,20 +2981,19 @@ export function NotasFiscaisPage() {
                   <span>Em produção desde</span>
                   <div className="[&>div]:items-end">{renderEmProducaoDesde(item)}</div>
                 </div>
-                <div className="flex flex-wrap justify-end gap-2 pt-2">
-                  {renderBotaoFaturadoFora(item)}
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+                  {renderBotaoRemessaAntecipada(item)}
                   {renderBotaoMarcarEntregue(item)}
                   {renderBotaoNfse(item)}
-                  {renderBotaoRemessaAntecipada(item)}
                   {canEmitNfe && (
                     <button
                       type="button"
                       onClick={() => handleFaturarClick(item)}
                       disabled={isFaturando}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#0b2f4a] px-4 py-2 text-xs font-semibold text-white hover:bg-[#061d2e] disabled:opacity-50 transition"
+                      className={BOTAO_FILA_NFE}
                     >
-                      <Play className="h-3 w-3" />
-                      Faturar
+                      <Play className="h-3.5 w-3.5" />
+                      Emitir NF-e (produto)
                     </button>
                   )}
                 </div>
@@ -3465,15 +3450,6 @@ export function NotasFiscaisPage() {
           salvando={false}
           onConfirmar={seguirComSegundaNota}
           onClose={() => setSegundaNotaPendente(null)}
-        />
-      )}
-
-      {filaParaMarcarFora !== null && (
-        <MarcarNotaSistemaAntigoModal
-          idInt={filaParaMarcarFora}
-          salvando={marcandoFaturadoForaId !== null}
-          onConfirmar={(numero, motivo) => void confirmarMarcarFaturadoFora(numero, motivo)}
-          onFechar={() => setFilaParaMarcarFora(null)}
         />
       )}
 

@@ -159,3 +159,37 @@ export async function updatePermissoesPerfil(
     throw new Error(error.message);
   }
 }
+
+/**
+ * "Desconectar todos" (só Super Admin; a rota confere no servidor). Encerra as
+ * sessões de todos os usuários, menos a de quem clicou, e grava a auditoria.
+ */
+export async function desconectarTodosUsuarios(): Promise<{
+  sessoesEncerradas: number;
+  usuariosAfetados: number;
+  corteEm: string;
+}> {
+  const token = await tokenDaSessao();
+  if (!token) {
+    throw new Error("Sessão expirada. Faça login novamente.");
+  }
+
+  const resposta = await fetch("/api/admin/usuarios/desconectar-todos", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ confirmar: true }),
+    cache: "no-store"
+  });
+  const corpo = (await resposta.json().catch(() => null)) as
+    | { success?: boolean; message?: string; sessoesEncerradas?: number; usuariosAfetados?: number; corteEm?: string }
+    | null;
+
+  if (!resposta.ok || !corpo?.success) {
+    throw new Error(corpo?.message || `Não foi possível desconectar os usuários (HTTP ${resposta.status}).`);
+  }
+  return {
+    sessoesEncerradas: corpo.sessoesEncerradas ?? 0,
+    usuariosAfetados: corpo.usuariosAfetados ?? 0,
+    corteEm: corpo.corteEm ?? ""
+  };
+}

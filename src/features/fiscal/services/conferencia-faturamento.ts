@@ -547,7 +547,7 @@ export async function conferirFaturamento(idInt: number): Promise<ResultadoConfe
       titulo: `Este pedido já tem ${notasVivas.length} nota${notasVivas.length > 1 ? "s" : ""}.`,
       encontrado: notasVivas.map((nota) => `${nota.ref} (${nota.status})`).join(" · "),
       setor: "Fiscal",
-      onde: "Faturar de novo cria uma nota adicional. É o caminho do faturamento parcial."
+      onde: "Emitir NF-e (produto) de novo cria uma nota adicional. É o caminho do faturamento parcial."
     });
   }
 

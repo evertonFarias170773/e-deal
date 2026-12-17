@@ -97,9 +97,10 @@ export function ResponsiveList<T>({
 
   return (
     <>
-      {/* Tabela — desktop */}
+      {/* Tabela — desktop. Rola para o lado quando a tabela passa da caixa (17/12/2026):
+          antes cortava a última coluna, onde ficam as ações. */}
       <div
-        className="hidden overflow-hidden rounded-2xl shadow-sm lg:block"
+        className="hidden overflow-x-auto rounded-2xl shadow-sm lg:block"
         style={{
           background: "var(--card)",
           border: "1px solid var(--border)"

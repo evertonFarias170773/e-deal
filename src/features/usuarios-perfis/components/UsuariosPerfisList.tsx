@@ -7,13 +7,15 @@ import {
   Filter, 
   UserCog,
   RefreshCw,
-  KeyRound
+  KeyRound,
+  LogOut
 } from "lucide-react";
 import type { PerfilDoCatalogo, UsuarioComPerfil, FiltrosUsuariosPerfis } from "../types";
 import { listUsuariosComPerfil, listPerfisDoCatalogo, updatePerfilUsuario } from "../services/usuarios-perfis.service";
 import { resolvePerfilEfetivo } from "../utils/resolution";
 import { AlterarPerfilModal } from "./AlterarPerfilModal";
 import { DefinirSenhaProvisoriaModal } from "./DefinirSenhaProvisoriaModal";
+import { DesconectarTodosModal } from "./DesconectarTodosModal";
 import { useAppToast } from "@/components/common/AppToast";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { hasPermissao } from "@/features/auth/usuarios.service";
@@ -45,6 +47,8 @@ export function UsuariosPerfisList() {
   // Estados do Modal
   const [selectedUser, setSelectedUser] = useState<UsuarioComPerfil | null>(null);
   const [senhaUser, setSenhaUser] = useState<UsuarioComPerfil | null>(null);
+  // "Desconectar todos": só Super Admin (a rota confere de novo no servidor).
+  const [desconectarAberto, setDesconectarAberto] = useState(false);
 
   // Filtros na URL: sobrevivem ao F5, ao histórico do navegador e a um link
   // copiado. O usuário selecionado continua local — é um detalhe de edição, não
@@ -219,15 +223,27 @@ export function UsuariosPerfisList() {
           <h2 className="text-xl font-bold text-foreground">Gestão de Perfis de Usuários</h2>
           <p className="text-xs text-muted-foreground">Vincule perfis oficiais e audite fallbacks de privilégios</p>
         </div>
-        <button
-          onClick={handleRefresh}
-          disabled={isRefreshing}
-          className="flex h-9 w-9 items-center justify-center rounded-xl border transition hover:bg-neutral-100 dark:hover:bg-neutral-800 text-foreground"
-          style={{ borderColor: "var(--border)" }}
-          title="Recarregar dados"
-        >
-          <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
-        </button>
+        <div className="flex items-center gap-2">
+          {canDefinirSenha && (
+            <button
+              onClick={() => setDesconectarAberto(true)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-red-200 px-3 text-xs font-semibold text-red-700 transition hover:bg-red-50 dark:border-red-900/50 dark:text-red-400 dark:hover:bg-red-950/30"
+              title="Encerrar a sessão de todos os usuários"
+            >
+              <LogOut className="h-4 w-4" />
+              Desconectar todos
+            </button>
+          )}
+          <button
+            onClick={handleRefresh}
+            disabled={isRefreshing}
+            className="flex h-9 w-9 items-center justify-center rounded-xl border transition hover:bg-neutral-100 dark:hover:bg-neutral-800 text-foreground"
+            style={{ borderColor: "var(--border)" }}
+            title="Recarregar dados"
+          >
+            <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
+          </button>
+        </div>
       </div>
 
       {errorMsg && (
@@ -530,6 +546,9 @@ export function UsuariosPerfisList() {
       )}
 
       {/* Modal de Senha Provisória (só Super Admin) */}
+      {desconectarAberto && canDefinirSenha && (
+        <DesconectarTodosModal onClose={() => setDesconectarAberto(false)} />
+      )}
       {senhaUser && canDefinirSenha && (
         <DefinirSenhaProvisoriaModal usuario={senhaUser} onClose={() => setSenhaUser(null)} />
       )}

@@ -253,6 +253,9 @@ function rotuloCobrancaNaTela(rotulo: string) {
     .join(" / ");
 }
 
+/** Card de Arte cuja contagem falhou (17/12/2026): aviso no lugar do numero, sem nova tentativa sozinha. */
+const AVISO_FALHA_CONTAGEM_DO_CARD = "Não foi possível contar. Atualize a página para tentar de novo.";
+
 const CARDS_FILTRO = ["ORCAMENTOS", "EM_ARTE", "ARTE_APROVADA", "LIBERADAS", "REVISAO_ATENDENTE", "EM_PRODUCAO"] as const;
 type CardFiltro = (typeof CARDS_FILTRO)[number] | null;
 const defaultStatusOrder = [
@@ -719,57 +722,70 @@ export function OrcamentosListPageReal() {
     }),
     [queryFilters, search, status, modelo, vendedor, produtoFiltro]
   );
-  const [baseCardEmArte, setBaseCardEmArte] = useState<OrcamentoListItem[]>([]);
+  /**
+   * QUANDO AS BASES DOS CARDS SAO LIDAS (17/12/2026): uma vez por leitura da
+   * lista, depois que ela chega. Antes o efeito dependia do objeto `user` e do
+   * objeto dos filtros: o login republica o usuario (mesmo conteudo, objeto
+   * novo) ao montar a tela e a cada volta da aba, e cada vez as tres bases eram
+   * relidas inteiras — quatro rodadas so para abrir a lista. Com a base do Arte
+   * Aprovada respondendo 400, isso virou uma chuva de erros no banco.
+   * Agora a chave e o CONTEUDO dos filtros, o escopo vem do `user` na tela, e a
+   * leitura espera a lista (`isLoading`) para rodar junto com ela, nao antes.
+   * Em falha a base fica `null`, o card mostra o aviso e nada e repetido sozinho:
+   * a proxima leitura e a da proxima mudanca de filtro ou acao na lista.
+   */
+  const chaveFiltrosDosCards = JSON.stringify(filtrosDoCardEmArte);
+  const filtrosDosCardsEstaveis = useMemo(
+    () => JSON.parse(chaveFiltrosDosCards) as typeof filtrosDoCardEmArte,
+    [chaveFiltrosDosCards]
+  );
+  type BaseDoCard = OrcamentoListItem[] | null | undefined; // undefined = ainda nao chegou; null = falhou
+  const [basesDosCards, setBasesDosCards] = useState<{ emArte: BaseDoCard; status: BaseDoCard; arteAprovada: BaseDoCard }>({
+    emArte: undefined,
+    status: undefined,
+    arteAprovada: undefined
+  });
+
+  useEffect(() => {
+    if (isLoading) return;
+    let ativo = true;
+    void (async () => {
+      const [emArte, status, arteAprovada] = await Promise.all([
+        listarPropostasDoCardEmArte(periodo, filtrosDosCardsEstaveis),
+        listarPropostasDaBaseDosCards(periodo, filtrosDosCardsEstaveis),
+        listarPropostasDoCardArteAprovada(periodo, filtrosDosCardsEstaveis)
+      ]);
+      if (!ativo) return;
+      setBasesDosCards({ emArte, status, arteAprovada });
+    })();
+    return () => {
+      ativo = false;
+    };
+  }, [periodo, filtrosDosCardsEstaveis, rawPropostas, isLoading]);
+
+  /** Card de Arte cuja base falhou: mostra o aviso em vez de um zero falso. */
+  const falhaBaseEmArte = basesDosCards.emArte === null;
+  const falhaBaseArteAprovada = basesDosCards.arteAprovada === null;
+  const baseCardEmArte = useMemo(() => filtrarPeloEscopo(basesDosCards.emArte ?? [], user), [basesDosCards.emArte, user]);
   /**
    * Base dos cards PEDIDOS, LIBERADAS, REVISAO ATENDENTE e EM PRODUCAO (11/10/2026):
    * o periodo inteiro, com os MESMOS filtros das bases de Arte (os que a lista tera
    * depois do clique em um card). `null` enquanto nao chegou ou se a leitura falhou:
    * ai os cards contam as linhas da pagina, como antes, em vez de zerar.
    */
-  const [baseCardsDeStatus, setBaseCardsDeStatus] = useState<OrcamentoListItem[] | null>(null);
-
-  useEffect(() => {
-    let ativo = true;
-    void (async () => {
-      const itens = await listarPropostasDoCardEmArte(periodo, filtrosDoCardEmArte);
-      if (!ativo) return;
-      setBaseCardEmArte(filtrarPeloEscopo(itens ?? [], user));
-    })();
-    return () => {
-      ativo = false;
-    };
-  }, [periodo, filtrosDoCardEmArte, rawPropostas, user]);
-
-  useEffect(() => {
-    let ativo = true;
-    void (async () => {
-      const itens = await listarPropostasDaBaseDosCards(periodo, filtrosDoCardEmArte);
-      if (!ativo) return;
-      setBaseCardsDeStatus(itens === null ? null : filtrarPeloEscopo(itens, user));
-    })();
-    return () => {
-      ativo = false;
-    };
-  }, [periodo, filtrosDoCardEmArte, rawPropostas, user]);
-
+  const baseCardsDeStatus = useMemo(
+    () => (basesDosCards.status ? filtrarPeloEscopo(basesDosCards.status, user) : null),
+    [basesDosCards.status, user]
+  );
   /**
    * Base do card "Arte Aprovada" (27/09/2026): o periodo inteiro, com os MESMOS
    * filtros da base do EM ARTE (os que a lista tera depois do clique) — assim o
    * numero do card e o total da lista filtrada saem do mesmo criterio e periodo.
    */
-  const [baseCardArteAprovada, setBaseCardArteAprovada] = useState<OrcamentoListItem[]>([]);
-
-  useEffect(() => {
-    let ativo = true;
-    void (async () => {
-      const itens = await listarPropostasDoCardArteAprovada(periodo, filtrosDoCardEmArte);
-      if (!ativo) return;
-      setBaseCardArteAprovada(filtrarPeloEscopo(itens ?? [], user));
-    })();
-    return () => {
-      ativo = false;
-    };
-  }, [periodo, filtrosDoCardEmArte, rawPropostas, user]);
+  const baseCardArteAprovada = useMemo(
+    () => filtrarPeloEscopo(basesDosCards.arteAprovada ?? [], user),
+    [basesDosCards.arteAprovada, user]
+  );
 
   const [chatResumos, setChatResumos] = useState<Record<number, PropostaChatResumo>>({});
 
@@ -2148,12 +2164,16 @@ Ela volta a aparecer nas listas operacionais.`
           <div onClick={() => setFilters({ card: activeCard === "EM_ARTE" ? null : "EM_ARTE", status: statusAoLigarCard })} className={`cursor-pointer transition rounded-3xl ${activeCard === "EM_ARTE" ? "ring-4 ring-teal-500 scale-[1.02]" : "hover:scale-[1.02]"}`}>
             <SummaryCard
               title="Em arte"
-              value={cardsSummary.emArte.count.toString()}
+              value={falhaBaseEmArte ? "—" : cardsSummary.emArte.count.toString()}
               description={
+                falhaBaseEmArte ? (
+                  <span role="alert" className="font-semibold text-red-700">{AVISO_FALHA_CONTAGEM_DO_CARD}</span>
+                ) : (
                 <span>
                   Soma em {periodoSelecionadoLabel}:{" "}
                   <strong className="text-base font-bold text-slate-900">{formatCurrency(cardsSummary.emArte.total)}</strong>
                 </span>
+                )
               }
               tone={cardsSummary.emArte.temPendencia ? "warning" : activeCard === "EM_ARTE" ? "info" : "neutral"}
               icon={Palette}
@@ -2162,12 +2182,16 @@ Ela volta a aparecer nas listas operacionais.`
           <div onClick={() => setFilters({ card: activeCard === "ARTE_APROVADA" ? null : "ARTE_APROVADA", status: statusAoLigarCard })} className={`cursor-pointer transition rounded-3xl ${activeCard === "ARTE_APROVADA" ? "ring-4 ring-teal-500 scale-[1.02]" : "hover:scale-[1.02]"}`}>
             <SummaryCard
               title="Arte Aprovada"
-              value={cardsSummary.arteAprovada.count.toString()}
+              value={falhaBaseArteAprovada ? "—" : cardsSummary.arteAprovada.count.toString()}
               description={
+                falhaBaseArteAprovada ? (
+                  <span role="alert" className="font-semibold text-red-700">{AVISO_FALHA_CONTAGEM_DO_CARD}</span>
+                ) : (
                 <span>
                   Soma em {periodoSelecionadoLabel}:{" "}
                   <strong className="text-base font-bold text-slate-900">{formatCurrency(cardsSummary.arteAprovada.total)}</strong>
                 </span>
+                )
               }
               tone={activeCard === "ARTE_APROVADA" ? "success" : "neutral"}
               icon={BadgeCheck}
@@ -2329,8 +2353,13 @@ Ela volta a aparecer nas listas operacionais.`
           const tab = proposta.isAvulsoRaw === true ? "pagamentos" : "produtos";
           router.push(`/orcamentos/${proposta.id_int}/editar?tab=${tab}`);
         }}
-        emptyTitle="Nenhuma proposta encontrada"
-        emptyDescription="Ajuste os filtros ou crie uma nova proposta para comecar."
+        // Leitura com erro nao e "nenhuma proposta" (17/12/2026): o aviso diz que falhou.
+        emptyTitle={errorMessage ? "Não foi possível carregar os pedidos" : "Nenhuma proposta encontrada"}
+        emptyDescription={
+          errorMessage
+            ? "A lista não tenta de novo sozinha. Atualize a página ou mude um filtro para tentar de novo."
+            : "Ajuste os filtros ou crie uma nova proposta para comecar."
+        }
         // Retrabalho (17/10/2026): contorno por cima do destaque de status, que continua valendo.
         getRowOutline={(proposta) => (proposta.destaqueRetrabalho ? COR_RETRABALHO : null)}
         getRowHighlight={(proposta) => {

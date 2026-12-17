@@ -163,7 +163,8 @@ export async function POST(request: Request) {
   const tomador: ParticipanteAzul = { ...ctx.emitente, Tipo: "Tomador" };
   const payload: Record<string, unknown> = {
     FormaPagamento: "PX",
-    ContaCorrente: config.contaCnpj,
+    // Conta corrente da empresa do pedido (= emitente da NF-e, conferido no contexto), 17/12/2026.
+    ContaCorrente: ctx.emitente.CnpjCpf,
     TipoEntrega: tipoEntrega,
     TaxaColeta: TAXA_COLETA_AZUL,
     SiglaServico: servico,

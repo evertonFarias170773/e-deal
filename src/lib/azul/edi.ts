@@ -8,7 +8,8 @@ import { NATUREZA_PADRAO_AZUL } from "@/features/expedicao/lib/azul-awb";
  *   AZUL_EDI_EMAIL, AZUL_EDI_SENHA        credenciais do usuario EDI
  *   AZUL_EDI_AMBIENTE                     "sandbox" (padrao) | "producao"
  *   AZUL_EDI_BASE_URL                     opcional; sem ela, a do ambiente
- *   AZUL_EDI_CONTA_CNPJ                   CNPJ da conta corrente da Ideal (PX)
+ *   (AZUL_EDI_CONTA_CNPJ nao e mais lida desde 17/12/2026: a conta corrente PX
+ *    da AWB e o CNPJ da empresa do pedido, ver EMPRESAS_AZUL_LIBERADAS)
  *   AZUL_EDI_UNIDADE_ORIGEM               sigla da base de origem
  *   AZUL_EDI_SEGURO_PROPRIO               "1" (seguro cadastrado na Azul) | "0"
  *   AZUL_EDI_SEGURO_APOLICE               apolice, obrigatoria quando "1"
@@ -43,7 +44,6 @@ export type ConfigAzul = {
   senha: string;
   ambiente: "sandbox" | "producao";
   baseUrl: string;
-  contaCnpj: string;
   unidadeOrigem: string;
   seguroProprio: "0" | "1";
   seguroApolice: string | null;
@@ -64,7 +64,6 @@ export function lerConfigAzul(): ResultadoConfigAzul {
   const faltando: string[] = [];
   if (!env("AZUL_EDI_EMAIL")) faltando.push("AZUL_EDI_EMAIL");
   if (!env("AZUL_EDI_SENHA")) faltando.push("AZUL_EDI_SENHA");
-  if (!env("AZUL_EDI_CONTA_CNPJ")) faltando.push("AZUL_EDI_CONTA_CNPJ");
   if (!env("AZUL_EDI_UNIDADE_ORIGEM")) faltando.push("AZUL_EDI_UNIDADE_ORIGEM");
   if (seguro !== "0" && seguro !== "1") faltando.push("AZUL_EDI_SEGURO_PROPRIO (0 ou 1)");
   if (seguro === "1" && !apolice) faltando.push("AZUL_EDI_SEGURO_APOLICE");
@@ -97,7 +96,6 @@ export function lerConfigAzul(): ResultadoConfigAzul {
       senha: env("AZUL_EDI_SENHA"),
       ambiente,
       baseUrl,
-      contaCnpj: env("AZUL_EDI_CONTA_CNPJ").replace(/\D/g, ""),
       unidadeOrigem: env("AZUL_EDI_UNIDADE_ORIGEM"),
       seguroProprio: seguro as "0" | "1",
       seguroApolice: seguro === "1" ? apolice : null

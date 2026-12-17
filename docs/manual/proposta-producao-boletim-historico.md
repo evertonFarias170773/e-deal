@@ -87,7 +87,7 @@ As instruções de entrega não são copiadas quando o pedido é duplicado nem q
 
 É o mesmo campo do fim do bloco **4. Dados para nota fiscal**, na aba Geral: editar num lugar muda o outro. Embaixo do campo, a tela mostra o tamanho em cada nota (NF-e até 5.000 caracteres contando o "Pedido N"; NFS-e até 2.000) e fica vermelha se passar.
 
-O texto vai para as **Informações Complementares** da NF-e (rascunho criado pelo **Faturar**, na linha de baixo do "Pedido N") e da NFS-e (a janela **NFS-e · Pedido** abre com ele), sem apagar o que já sai. Quem fatura revisa antes de emitir e vê o selo **Obs. para a NF** na Fila de faturamento. Nota já emitida não muda. As **Observações e Condições** da aba Geral (bloco 10) continuam internas e não vão para a nota. Detalhes em [Notas Fiscais](notas-fiscais.md) e [Notas Fiscais: NFS-e](notas-fiscais-nfse.md).
+O texto vai para as **Informações Complementares** da NF-e (rascunho criado pelo **Emitir NF-e (produto)**, na linha de baixo do "Pedido N") e da NFS-e (a janela **NFS-e · Pedido** abre com ele), sem apagar o que já sai. Quem fatura revisa antes de emitir e vê o selo **Obs. para a NF** na Fila de faturamento. Nota já emitida não muda. As **Observações e Condições** da aba Geral (bloco 10) continuam internas e não vão para a nota. Detalhes em [Notas Fiscais](notas-fiscais.md) e [Notas Fiscais: NFS-e](notas-fiscais-nfse.md).
 
 ### Saber quando o pedido chega em REVISAO ATENDENTE
 

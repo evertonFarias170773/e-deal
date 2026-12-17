@@ -1,6 +1,6 @@
 # Pedidos (lista)
 
-> **Última revisão:** 14/12/2026 (ação **Gerar nota de remessa (antes da venda)** no menu da linha, para quem emite NF-e). 17/11/2026 (Chave Pix na troca de forma de pagamento; antes, 14/11/2026: Liberar para Produção exige contato do ChatGuru no pedido; antes, 13/11/2026: Registrar devolução e cancelar pedido; link do aviso Pedido em Produção com #arte no final; antes, 12/11/2026: filtro Cobrança com todas as formas de pagamento, sem o corte que escondia parte dos pedidos com PIX e cartão, e respeitando o período com páginas normais)
+> **Última revisão:** 17/12/2026 (card **Arte Aprovada** volta a contar: a contagem falhava e mostrava 0; falha de contagem ou da lista mostra aviso e não repete sozinha). 14/12/2026 (ação **Gerar nota de remessa (antes da venda)** no menu da linha, para quem emite NF-e). 17/11/2026 (Chave Pix na troca de forma de pagamento; antes, 14/11/2026: Liberar para Produção exige contato do ChatGuru no pedido; antes, 13/11/2026: Registrar devolução e cancelar pedido; link do aviso Pedido em Produção com #arte no final; antes, 12/11/2026: filtro Cobrança com todas as formas de pagamento, sem o corte que escondia parte dos pedidos com PIX e cartão, e respeitando o período com páginas normais)
 > **Caminho no menu:** Pedidos (item direto do menu lateral, sem submenu; é o segundo, logo abaixo de Conferência)
 > **Endereço:** `/orcamentos`
 
@@ -78,9 +78,9 @@ Nomes exatamente como aparecem na tela, inclusive maiúsculas, acentos e erros d
 | **Rastrear objeto** | Menu da linha | Abre o rastreio dos Correios do pedido. |
 | **Encerrar teste** | Menu da linha | Marca o pedido como teste encerrado e o tira das listas operacionais. |
 | **Reabrir (desfazer encerramento de teste)** | Menu da linha | Devolve o pedido de teste às listas operacionais. |
-| **Liberar nota antecipada (Fila de Faturamento)** | Menu da linha, só em pedido AGUARDANDO fora da fila e da produção, sem a marca de sistema antigo | Para o cliente que só paga mediante a nota: põe o pedido na Fila de Faturamento antes do pagamento, e a NF-e sai pelo **Faturar** em Notas fiscais. Não muda status, produção nem cobranças; quem liberou fica na linha do tempo. O servidor recusa se já houver NF-e de venda autorizada ou em processamento. |
+| **Liberar nota antecipada (Fila de Faturamento)** | Menu da linha, só em pedido AGUARDANDO fora da fila e da produção, sem a marca de sistema antigo | Para o cliente que só paga mediante a nota: põe o pedido na Fila de Faturamento antes do pagamento, e a NF-e sai pelo **Emitir NF-e (produto)** em Notas fiscais. Não muda status, produção nem cobranças; quem liberou fica na linha do tempo. O servidor recusa se já houver NF-e de venda autorizada ou em processamento. |
 | **Desfazer nota antecipada** | Menu da linha, só em pedido AGUARDANDO liberado por nota antecipada | Tira o pedido da Fila de Faturamento. Recusado se já houver NF-e de venda, inclusive rascunho. |
-| **Gerar nota de remessa (antes da venda)** | Menu da linha, só para quem emite NF-e, em pedido (não orçamento NOVO nem cancelado) sem NF-e de venda autorizada | Cria (ou reabre) o rascunho da nota de remessa para quem recebe, no endereço de entrega, e abre a nota em Notas fiscais para conferir e emitir. Recusa quando já há remessa autorizada ou em transmissão. A venda continua pelo **Faturar**. Detalhes em [Notas fiscais](notas-fiscais.md). |
+| **Gerar nota de remessa (antes da venda)** | Menu da linha, só para quem emite NF-e, em pedido (não orçamento NOVO nem cancelado) sem NF-e de venda autorizada | Cria (ou reabre) o rascunho da nota de remessa para quem recebe, no endereço de entrega, e abre a nota em Notas fiscais para conferir e emitir. Recusa quando já há remessa autorizada ou em transmissão. A venda continua pelo **Emitir NF-e (produto)**. Detalhes em [Notas fiscais](notas-fiscais.md). |
 | **Voltar para a Fila de Faturamento (desfazer nota no sistema antigo)** | Menu da linha | Remove a marca "faturado no sistema antigo". O pedido volta à Fila de Faturamento quando estiver liberado para nota. |
 | **Marcar como entregue** | Menu da linha, antes de **Retirar da Produção** | Só administrador (do cadastro), em pedido Liberado (inclusive o APROVADO sem produção, OS nem nota emitida) ou em pedido que foi só à Fila de Faturamento. Abre uma confirmação e, ao confirmar, muda o status para ENTREGUE e grava a data de entrega de hoje. Paliativo para pedido que terminou no sistema antigo. |
 | **Retirar da Produção** | Menu da linha, último item, só em pedido em REVISAO PRODUCAO | Abre uma confirmação e, ao confirmar, devolve o pedido ao atendente: sai da fila de Produção e o status volta para REVISAO ATENDENTE. Não vale de EM PRODUCAO em diante nem com OS (aí a devolução é da produção). Em pedido com nota fiscal emitida fica desligado, como **Retirar da Produção (nota emitida)**. |
@@ -108,6 +108,8 @@ Cada card mostra uma quantidade e, embaixo, "Soma em" seguido do período e do v
 6. **Em produção**: pedidos em REVISAO PRODUCAO, EM PRODUCAO, EM IMPRESSAO ou EM ACABAMENTO (com ou sem "/ PENDENTE").
 
 Os seis cards contam o período inteiro do filtro, e não só as 100 linhas da página: a quantidade e a soma são as mesmas em qualquer página e não mudam com a ordem da lista. Respeitam os filtros de modelo, vendedor e tipo de cobrança e o status **Ativos**. Escolher um status específico no filtro **Status** não muda os cards (é o mesmo que acontece ao clicar num card, que zera o status). Ao abrir a tela ou trocar um filtro, os cards mostram primeiro o número da página carregada e se acertam em alguns segundos, quando a leitura do período inteiro termina. Com texto na busca ou com modelo, vendedor ou produto escolhido, o período deixa de valer e cada leitura traz no máximo 100 pedidos: nesse caso os cards contam no máximo 100. O card **Liberadas** conta também os pedidos que aparecem como "Liberado" por serem do status antigo APROVADO, mas ao clicar nele a lista traz só os que estão gravados como LIBERADO.
+
+Se a contagem do card **Em arte** ou do **Arte Aprovada** falhar, o card mostra **—** e o aviso "Não foi possível contar. Atualize a página para tentar de novo." no lugar do número. Se a própria lista falhar, ela mostra **Não foi possível carregar os pedidos** em vez de "Nenhuma proposta encontrada". Em nenhum dos dois casos a tela tenta de novo sozinha: a nova leitura acontece quando você atualiza a página, muda um filtro ou faz uma ação na lista.
 
 ### Procurar um pedido
 
@@ -227,7 +229,7 @@ Regras do aviso, as mesmas do aviso de pedido pronto da Expedição:
 Para o cliente que só paga mediante a nota. Só administrador, Super Administrador ou quem tem a permissão "Liberar para Nota Fiscal"; o servidor confere a mesma permissão.
 
 1. No menu da linha do pedido em AGUARDANDO — fora da fila e da produção, sem a marca de sistema antigo —, clique em **Liberar nota antecipada (Fila de Faturamento)**.
-2. O pedido entra na Fila de Faturamento antes do pagamento, e a NF-e sai pelo **Faturar**, em Notas fiscais. Status, produção e cobranças ficam como estavam; quem liberou fica na linha do tempo.
+2. O pedido entra na Fila de Faturamento antes do pagamento, e a NF-e sai pelo **Emitir NF-e (produto)**, em Notas fiscais. Status, produção e cobranças ficam como estavam; quem liberou fica na linha do tempo.
 3. Para tirar da fila, clique em **Desfazer nota antecipada**, no mesmo menu.
 4. Quando a nota antecipada já saiu no sistema antigo, a marca é feita na **Fila de Faturamento**, pela ação **Nota emitida no sistema antigo** da linha do pedido, que pede o **Número da nota no sistema antigo \*** — não há mais essa ação neste menu. Para marcar um pedido em AGUARDANDO, ele precisa estar na fila antes: é o **Liberar nota antecipada (Fila de Faturamento)** que o põe lá. O passo a passo está em [Notas fiscais](notas-fiscais.md). Para desfazer, volte a este menu e clique em **Voltar para a Fila de Faturamento (desfazer nota no sistema antigo)**.
 
@@ -412,6 +414,8 @@ Arquivos de código de onde esta ficha saiu. O `scripts/checar-manual.mjs` lê e
 - `src/features/orcamentos/lib/retirar-producao.ts`
 - `src/features/orcamentos/services/retirar-producao.server.ts`
 - `src/features/orcamentos/components/RetirarProducaoModal.tsx`
+
+> **Mudança desta revisão:** 17/12/2026 — o card **Arte Aprovada** mostrava 0 e cada abertura da lista gerava dezenas de erros no banco: a contagem mandava ao banco os números de mais de 3 mil pedidos com arte aprovada, e o banco recusava. Agora o número sai certo (com o filtro do André Toniazzo, 10 pedidos, conferido no banco). As leituras dos cards rodam uma vez por carga da lista, e não mais a cada vez que a janela volta ao Vibe. Em falha, card e lista mostram o aviso e não tentam de novo sozinhos. A regra de cada card e os filtros não mudaram.
 
 > **Mudança desta revisão:** 05/11/2026 — no **Cancelar só a cobrança**, a recusa por nota fiscal autorizada de um PIX da Ideal Gráfica ou da E3 Brindes oferece **Trocar forma de pagamento** (caso 24692).
 >

@@ -7,6 +7,7 @@ import type { MockUser } from "@/lib/types";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { fetchUsuarioEnriquecido } from "@/features/auth/usuarios.service";
 import { temSenhaProvisoria } from "@/features/auth/senha-provisoria";
+import { lerClaimsDoToken, sessaoCortada, type CorteDeSessoes } from "@/features/auth/corte-sessoes";
 import { usePathname } from "next/navigation";
 
 function mapSessionToUser(session: Session | null): MockUser | null {
@@ -177,6 +178,73 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       subscription.subscription.unsubscribe();
     };
   }, [pathname]);
+
+  /**
+   * "Desconectar todos" (Super Admin, 17/12/2026): esta aba sai na hora para o
+   * login quando a sessão dela foi iniciada antes do corte e não é a de quem
+   * clicou. Custo: 1 leitura pela chave de public.sessoes_corte_atual ao entrar
+   * e ao a aba voltar a ficar visível, mais 1 assinatura Realtime da mesma linha.
+   * Nada por requisição.
+   */
+  const usuarioLogadoId = authState.user?.id ?? null;
+  useEffect(() => {
+    if (!usuarioLogadoId) return;
+    const client = getSupabaseClient();
+    if (!client) return;
+
+    let ativo = true;
+    let saindo = false;
+
+    const sairSeCortada = async (corte: CorteDeSessoes | null) => {
+      if (!ativo || saindo || !corte?.corte_em) return;
+      const { data } = await client.auth.getSession();
+      const claims = lerClaimsDoToken(data.session?.access_token);
+      if (!sessaoCortada(claims, corte)) return;
+      saindo = true;
+      console.warn("[AuthProvider] Sessão encerrada pelo Super Admin (Desconectar todos). Voltando ao login.");
+      // local: a sessão já não existe no Auth; só limpa este navegador.
+      await client.auth.signOut({ scope: "local" }).catch(() => undefined);
+      window.location.replace("/login");
+    };
+
+    const conferir = async () => {
+      const { data, error } = await client
+        .from("sessoes_corte_atual")
+        .select("corte_em, sessao_preservada")
+        .eq("id", 1)
+        .maybeSingle();
+      if (error) return;
+      await sairSeCortada(data as CorteDeSessoes | null);
+    };
+
+    void conferir();
+
+    // Tópico único por montagem: o realtime-js devolve o canal EXISTENTE quando o
+    // tópico se repete, e ao passar do login para o sistema o AuthProvider é
+    // remontado; o novo pegaria o canal que o antigo está removendo e ficaria
+    // sem assinatura (visto na prova de 17/12/2026).
+    const canal = client
+      .channel(`sessoes_corte_${usuarioLogadoId}_${Math.random().toString(36).slice(2, 10)}`)
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "sessoes_corte_atual" },
+        (payload) => {
+          void sairSeCortada(payload.new as CorteDeSessoes);
+        }
+      )
+      .subscribe();
+
+    const aoFicarVisivel = () => {
+      if (document.visibilityState === "visible") void conferir();
+    };
+    document.addEventListener("visibilitychange", aoFicarVisivel);
+
+    return () => {
+      ativo = false;
+      document.removeEventListener("visibilitychange", aoFicarVisivel);
+      void client.removeChannel(canal);
+    };
+  }, [usuarioLogadoId]);
 
   const login = useCallback(async (email: string, password: string) => {
     if (!email || !password) {

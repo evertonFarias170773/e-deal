@@ -173,9 +173,18 @@ export async function carregarContextoAzul(supabase: SupabaseClient, idInt: numb
   if (!nota || chave.length !== 44) {
     return falha(422, "A AWB exige NF-e autorizada (com chave de acesso) neste pedido.", "SEM_NFE");
   }
-  // A NF-e de outra empresa tambem nao passa: a AWB sairia na conta da Ideal.
+  // A AWB sai na conta corrente da empresa do pedido (17/12/2026), com o CNPJ da
+  // empresa que emitiu a NF-e: as duas tem de ser a mesma, senao a cobranca da Azul
+  // cairia na conta de outra empresa.
   if (!empresaLiberadaParaAzul(Number(nota.id_empresa))) {
     return falha(403, avisoAzulNaoLiberada(Number(nota.id_empresa)), "EMPRESA_NAO_LIBERADA");
+  }
+  if (Number(nota.id_empresa) !== empresaPedido) {
+    return falha(
+      422,
+      "A NF-e deste pedido foi emitida por outra empresa. A AWB sai na conta da empresa do pedido: confira a empresa do pedido ou a nota antes de emitir.",
+      "NOTA_DE_OUTRA_EMPRESA"
+    );
   }
   const valorTotal = Number(nota.valor_total_nf);
   if (!Number.isFinite(valorTotal) || valorTotal <= 0) return falha(422, "A NF-e do pedido está sem valor total.", "SEM_VALOR");

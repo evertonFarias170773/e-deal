@@ -154,7 +154,7 @@ Use quando a nota precisa levar um texto do pedido, por exemplo o nome do projet
 
 O que acontece depois:
 
-- **NF-e:** o rascunho criado pelo **Faturar** nasce com "Pedido N" e, na linha de baixo, a observação, nas **Informações Complementares (Impresso na DANFE)**. O faturamento revisa antes de emitir. Rascunho que já existia antes de você escrever não muda sozinho: a tela da nota mostra o texto e o botão **Incluir nas Informações Complementares**.
+- **NF-e:** o rascunho criado pelo **Emitir NF-e (produto)** nasce com "Pedido N" e, na linha de baixo, a observação, nas **Informações Complementares (Impresso na DANFE)**. O faturamento revisa antes de emitir. Rascunho que já existia antes de você escrever não muda sozinho: a tela da nota mostra o texto e o botão **Incluir nas Informações Complementares**.
 - **NFS-e:** a janela **NFS-e · Pedido** abre com a observação nas **Informações complementares**, para revisar antes de criar o rascunho.
 - **Fila de faturamento:** o pedido ganha o selo roxo **Obs. para a NF**.
 - Nota já emitida não muda.

@@ -1019,20 +1019,22 @@ async function fetchPropostaRows(
         ? grafiasDoFiltroCobranca(filters.filterTipoCobranca)
         : null;
 
-    // Card "Arte Aprovada": mesma mecanica do EM_ARTE — os id_int vem de
-    // `pedidos_artes` e dobram no `.in`.
-    let idsCardArteAprovada: number[] | null = null;
+    // Card "Arte Aprovada": os id_int vem de `pedidos_artes`, como no EM_ARTE.
+    // Mas eles NAO vao para a URL (17/12/2026): sao mais de 3 mil pedidos com arte
+    // aprovada, a URL passava de 26 mil caracteres e o banco respondia 400 em toda
+    // contagem. A lista de ids fica aqui e e cruzada, mais abaixo, com os
+    // candidatos que o servidor ja filtra (ver `idsCardArteAprovada`).
+    let artesDoCardArteAprovada: Set<number> | null = null;
     if (filters?.activeCard === "ARTE_APROVADA") {
       const artesAprovadas = await lerStatusDasArtesDosCards(client, "ARTE_APROVADA");
-      idsCardArteAprovada = Array.from(
-        new Set(
-          (artesAprovadas || [])
-            .filter((linha) => statusArteEntraNoCardArteAprovada(linha.status))
-            .map((linha) => Number(linha.id_int))
-            .filter((id) => Number.isFinite(id) && id > 0)
-        )
+      artesDoCardArteAprovada = new Set(
+        (artesAprovadas || [])
+          .filter((linha) => statusArteEntraNoCardArteAprovada(linha.status))
+          .map((linha) => Number(linha.id_int))
+          .filter((id) => Number.isFinite(id) && id > 0)
       );
     }
+    let idsCardArteAprovada: number[] | null = null;
 
     /**
      * GRUPOS DA CONFERENCIA (26/09/2026): "Aguardando financeiro" e "Pago / A
@@ -1081,7 +1083,9 @@ async function fetchPropostaRows(
     // candidatos; `idsCobranca` e o lote de numeros desta chamada (padrao: todos).
     const consultaFiltrada = (
       opcoes?: { count: "exact"; head?: boolean },
-      recorte?: { colunas?: string; idsCobranca?: number[] | null }
+      // `semIdsDoCard` (17/12/2026): a leitura dos candidatos do card "Arte
+      // Aprovada" roda antes de os ids do card existirem.
+      recorte?: { colunas?: string; idsCobranca?: number[] | null; semIdsDoCard?: boolean }
     ) => {
       // A VIEW, nao a tabela: e `propostas` + `status_alterado_em`, com
       // security_invoker — a RLS e a de `propostas` para quem consulta.
@@ -1140,7 +1144,9 @@ async function fetchPropostaRows(
         if (card === "EM_ARTE") {
           query = query.in("id_int", idsCardEmArte && idsCardEmArte.length > 0 ? idsCardEmArte : [-1]);
         } else if (card === "ARTE_APROVADA") {
-          query = query.in("id_int", idsCardArteAprovada && idsCardArteAprovada.length > 0 ? idsCardArteAprovada : [-1]);
+          if (!recorte?.semIdsDoCard) {
+            query = query.in("id_int", idsCardArteAprovada && idsCardArteAprovada.length > 0 ? idsCardArteAprovada : [-1]);
+          }
           // Mesmo criterio de `pedidoEntraNoCardArteAprovada`. `not.in` sozinho
           // descartaria o status vazio (NULL), que entra no card.
           query = query.or("is_prd_aprovado.is.null,is_prd_aprovado.eq.false");
@@ -1180,6 +1186,26 @@ async function fetchPropostaRows(
 
       return query;
     };
+
+    // ── Card "Arte Aprovada" (17/12/2026): os candidatos vem do servidor com todos
+    //    os filtros da barra e do card (sem arte em producao, nao cancelado...),
+    //    lendo so o id_int, e o cruzamento com as artes aprovadas e feito aqui. So
+    //    o resultado (dezenas de pedidos) vai para a URL das contagens e da lista.
+    let erroCardArteAprovada: { message: string } | null = null;
+    if (artesDoCardArteAprovada) {
+      const artes = artesDoCardArteAprovada;
+      const candidatos = await lerTodas(
+        () => consultaFiltrada(undefined, { colunas: "id_int", semIdsDoCard: true }) as unknown as ConsultaPaginavel<{ id_int: number }>,
+        { chave: "id_int" }
+      );
+      if (candidatos.error || !candidatos.completo) {
+        erroCardArteAprovada = { message: `Card Arte Aprovada: não foi possível ler as propostas (${candidatos.error?.message ?? "leitura incompleta"}).` };
+      } else {
+        idsCardArteAprovada = Array.from(
+          new Set(candidatos.data.map((linha) => Number(linha.id_int)).filter((id) => artes.has(id)))
+        );
+      }
+    }
 
     // ── Filtro Cobranca (12/11/2026, lib/filtro-cobranca-leitura): candidatos com
     //    os outros filtros, cobrancas ATIVAS do tipo so entre eles, sem corte.
@@ -1254,7 +1280,7 @@ async function fetchPropostaRows(
       )
     );
     let error: { message: string } | null =
-      erroFiltroCobranca ?? contagensPorLote.flat().find((c) => c.error)?.error ?? null;
+      erroCardArteAprovada ?? erroFiltroCobranca ?? contagensPorLote.flat().find((c) => c.error)?.error ?? null;
     const porGrupoELote = contagensPorLote.map((doGrupo) => doGrupo.map((c) => c.count ?? 0));
     const porGrupo = porGrupoELote.map((doGrupo) => doGrupo.reduce((soma, n) => soma + n, 0));
     const totalCount = porGrupo.reduce((soma, n) => soma + n, 0);

@@ -123,18 +123,19 @@ export const TAXA_COLETA_AZUL = false;
 
 /**
  * Empresas com a AWB Azul liberada. LISTA FECHADA NO CODIGO, no modelo de
- * `EMPRESAS_NFSE_LIBERADAS` (decisao do Everton, 09/12/2026). 1 = Ideal Grafica.
+ * `EMPRESAS_NFSE_LIBERADAS` (decisao do Everton, 09/12/2026).
+ * 1 = Ideal Grafica, 2 = Ideal Biro, 3 = E3 Brindes. DSEG (4) fica fora.
  *
- * Por que: o usuario de API da Azul so tem o CNPJ da Ideal (BuscarFaturas de
- * 09/12: Biro e E3 recusadas com 403) e a conta corrente configurada
- * (AZUL_EDI_CONTA_CNPJ) e a da Ideal. Num pedido da Biro ou da E3 a AWB sairia
- * cobrada na conta da Ideal. Biro (2) e E3 (3) entram aqui quando a Azul liberar
- * os CNPJs delas (pedido enviado por e-mail em 09/12/2026).
+ * Historico: ate 17/12/2026 so a Ideal (o usuario de API da Azul recusava Biro e
+ * E3 com 403). A Azul vinculou os dois CNPJs ao mesmo usuario em 17/12/2026, e o
+ * BuscarFaturas passou a aceitar os tres. Cada empresa emite pela propria conta
+ * corrente: a ContaCorrente da AWB e o CNPJ da empresa do pedido (que tem de ser a
+ * mesma da NF-e), nao mais um CNPJ fixo de variavel de ambiente.
  *
  * Vale na tela (a secao do Despachar nao oferece emitir e a etiqueta fica na
  * 10x15) e no servidor (preparar, emitir e etiqueta recusam antes de chamar a Azul).
  */
-export const EMPRESAS_AZUL_LIBERADAS: readonly number[] = [1];
+export const EMPRESAS_AZUL_LIBERADAS: readonly number[] = [1, 2, 3];
 
 const NOMES_EMPRESA_AZUL: Record<number, string> = { 1: "Ideal Gráfica", 2: "Ideal Birô", 3: "E3 Brindes", 4: "DSEG Impressos" };
 
