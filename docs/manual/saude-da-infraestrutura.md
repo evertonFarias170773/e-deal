@@ -142,7 +142,7 @@ Quanto das consultas o banco responde sem ir ao disco. Abaixo de 99% as telas co
 - Os 100 GB de arquivos valem para a conta toda da Supabase e o cartão soma só os arquivos deste sistema. Se a conta tiver outros projetos, o espaço real pode acabar antes.
 - A previsão de meses do Maestro supõe que o ritmo dos últimos 30 dias continua igual e não desconta o que foi apagado nesse período.
 
-### Limpeza semanal de arquivos
+#### Limpeza semanal de arquivos
 
 - Roda sozinha aos domingos, às 3h30 (Brasília). Cada rodada fica registrada, com a lista dos arquivos, e o cartão **Última limpeza** mostra a mais recente.
 - Toda regra começa em **simulação**: conta, mas não apaga. Ela só passa a apagar depois que o dono aprova o relatório da simulação.
