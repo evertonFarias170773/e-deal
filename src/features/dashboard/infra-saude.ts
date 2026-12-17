@@ -40,7 +40,25 @@ export type BucketSaude = {
   bytes30d: number;
 };
 
+/** Uma regra da última execução da limpeza semanal (limpeza_arquivos_execucoes). */
+export type LimpezaRegra = {
+  regra: string;
+  modo: "simulacao" | "apagar";
+  situacao: "simulacao" | "apagou" | "nada_a_apagar" | "parada_no_limite" | "erro";
+  arquivos: number;
+  bytes: number;
+  erro: string | null;
+};
+
+export type UltimaLimpeza = {
+  iniciadaEm: string;
+  origem: "agendada" | "manual";
+  regras: LimpezaRegra[];
+};
+
 export type InfraSaude = {
+  /** Última execução da limpeza semanal de arquivos; null se ainda não houve. */
+  limpeza?: UltimaLimpeza | null;
   geradoEm: string;
   /** Até quando o servidor reaproveita esta leitura. */
   validoAte: string;

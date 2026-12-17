@@ -20,7 +20,7 @@
  * conferir que o usuário é administrador.
  */
 
-import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
   LIMITES_SAUDE,
   avaliarNivel,
@@ -28,10 +28,44 @@ import {
   type AmostraSwap,
   type BucketSaude,
   type InfraSaude,
-  type MetricaSaude
+  type LimpezaRegra,
+  type MetricaSaude,
+  type UltimaLimpeza
 } from "./infra-saude";
 
 const VALIDADE_MS = 10 * 60 * 1000;
+
+/**
+ * Última execução da limpeza semanal de arquivos (Edge Function limpeza-arquivos,
+ * 17/12/2026): as linhas do lote mais recente. Sem tabela ou sem execução: null,
+ * sem aviso — o resto do painel não depende disto.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- cliente sem tipos gerados, como o resto deste arquivo
+async function lerUltimaLimpeza(admin: SupabaseClient<any>): Promise<UltimaLimpeza | null> {
+  const { data: ultima, error } = await admin
+    .from("limpeza_arquivos_execucoes")
+    .select("lote, origem, iniciada_em")
+    .order("iniciada_em", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error || !ultima) return null;
+  const linha = ultima as { lote: string; origem: UltimaLimpeza["origem"]; iniciada_em: string };
+  const { data: regras, error: erroRegras } = await admin
+    .from("limpeza_arquivos_execucoes")
+    .select("regra, modo, situacao, arquivos, bytes, erro")
+    .eq("lote", linha.lote)
+    .order("regra");
+  if (erroRegras) return null;
+  return {
+    iniciadaEm: linha.iniciada_em,
+    origem: linha.origem,
+    regras: ((regras ?? []) as LimpezaRegra[]).map((r) => ({
+      ...r,
+      arquivos: Number(r.arquivos) || 0,
+      bytes: Number(r.bytes) || 0
+    }))
+  };
+}
 let cache: { expiraEm: number; dados: InfraSaude } | null = null;
 
 /**
@@ -110,6 +144,7 @@ async function montar(url: string, serviceKey: string): Promise<InfraSaude> {
   // A consulta ao banco corre durante a espera entre as duas leituras do swap.
   const admin = createSupabaseClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const resumoPromise = admin.rpc("infra_saude_resumo");
+  const limpezaPromise = lerUltimaLimpeza(admin).catch(() => null);
 
   let amostras: Amostra[] = [];
   let swapAntes: AmostraSwap | null = null;
@@ -298,6 +333,7 @@ async function montar(url: string, serviceKey: string): Promise<InfraSaude> {
 
   const agora = Date.now();
   return {
+    limpeza: await limpezaPromise,
     geradoEm: new Date(agora).toISOString(),
     validoAte: new Date(agora + VALIDADE_MS).toISOString(),
     metricas,

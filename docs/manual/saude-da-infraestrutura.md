@@ -1,6 +1,6 @@
 # Saúde da infraestrutura
 
-> **Última revisão:** 03/10/2026
+> **Última revisão:** 17/12/2026
 > **Caminho no menu:** Dashboard → seção Saúde da infraestrutura (no fim da página)
 > **Endereço:** `/dashboard`
 > **Acesso:** somente administradores
@@ -26,6 +26,7 @@ A seção não tem botões: é só leitura. Para ver números novos, recarregue 
 | **Saúde da infraestrutura** | Dashboard, fim da página | Os cartões de medida, cada um com valor, selo de cor, faixas de amarelo e vermelho e uma explicação curta. |
 | **Onde estão os arquivos** | Abaixo dos cartões, à esquerda | As pastas que mais ocupam espaço, com as colunas **Pasta**, **Arquivos**, **Tamanho** e **Novos em 30 dias**. "(aberta)" ao lado do nome quer dizer que qualquer pessoa com o link abre o arquivo. |
 | **Histórico de alterações por mês** | Abaixo dos cartões, à direita | Quanto espaço o registro de quem mudou o quê ocupou em cada mês. |
+| **Última limpeza** | Abaixo das duas tabelas | A última vez que a limpeza semanal de arquivos rodou e, para cada regra, o resultado (**Simulação**, **Apagou**, **Nada a apagar**, **Parou na trava** ou **Erro**), quantos arquivos e quanto espaço. |
 
 ## Passo a passo
 
@@ -47,6 +48,18 @@ A seção não tem botões: é só leitura. Para ver números novos, recarregue 
 
 1. Na tabela **Onde estão os arquivos**, olhe a coluna **Novos em 30 dias**. A pasta com o maior valor é a que mais cresce.
 2. Compare com a coluna **Tamanho** para saber se ela é grande por acumular há muito tempo ou por estar crescendo agora.
+
+### Conferir a limpeza semanal de arquivos
+
+1. Na seção **Saúde da infraestrutura**, olhe o cartão **Última limpeza**, abaixo das duas tabelas.
+2. Leia a data e a hora da última rodada. A limpeza roda sozinha aos domingos, às 3h30 (horário de Brasília).
+3. Veja o resultado de cada regra:
+   - **Simulação:** a regra só contou o que apagaria e não apagou nada. Os números mostram quantos arquivos e quanto espaço sairiam.
+   - **Apagou:** os arquivos mostrados foram apagados.
+   - **Nada a apagar:** não havia arquivo que a regra pudesse tirar.
+   - **Parou na trava:** a regra encontrou mais de 500 arquivos ou mais de 2 GB de uma vez. Não apagou nada, só registrou. Avise o desenvolvedor.
+   - **Erro:** a rodada falhou naquela regra e nada foi apagado. Avise o desenvolvedor.
+4. Se aparecer "A limpeza semanal de arquivos ainda não rodou", ainda não houve nenhuma rodada.
 
 ## O que fazer em cada alerta
 
@@ -129,6 +142,16 @@ Quanto das consultas o banco responde sem ir ao disco. Abaixo de 99% as telas co
 - Os 100 GB de arquivos valem para a conta toda da Supabase e o cartão soma só os arquivos deste sistema. Se a conta tiver outros projetos, o espaço real pode acabar antes.
 - A previsão de meses do Maestro supõe que o ritmo dos últimos 30 dias continua igual e não desconta o que foi apagado nesse período.
 
+### Limpeza semanal de arquivos
+
+- Roda sozinha aos domingos, às 3h30 (Brasília). Cada rodada fica registrada, com a lista dos arquivos, e o cartão **Última limpeza** mostra a mais recente.
+- Toda regra começa em **simulação**: conta, mas não apaga. Ela só passa a apagar depois que o dono aprova o relatório da simulação.
+- **Trava:** se uma regra encontrar mais de 500 arquivos ou mais de 2 GB numa rodada, ela para e só registra, mesmo fora da simulação.
+- Regra **Instaladores antigos** (pastas dos instaladores do agente de impressão): guarda sempre os 2 instaladores oficiais mais novos, o instalador de teste mais novo, o que os arquivos de versão (.json) apontam e toda versão usada por um agente visto nos últimos 30 dias. Nunca mexe nos modelos de recorte (.onnx).
+- Regra **Amostras sem uso** (pasta das amostras de arte): só cópias repetidas e versões antigas que nenhum pedido, proposta ou arte cita, criadas há mais de 30 dias.
+- Arquivos de pedidos cancelados não entram na limpeza.
+- Só o Super Admin vê o registro completo das rodadas no banco. O cartão aparece para os administradores que veem a seção.
+
 ## O que não confundir
 
 - **Memória livre** (quanto sobra de memória) e **Memória de emergência em atividade** (se o servidor está usando o disco no lugar da memória) são medidas diferentes. As duas ruins ao mesmo tempo é o caso mais sério.
@@ -155,3 +178,7 @@ Quanto das consultas o banco responde sem ir ao disco. Abaixo de 99% as telas co
 - `src/features/dashboard/infra-saude.ts`
 - `src/app/api/admin/infra-saude/route.ts`
 - `src/features/maestro/core/agent/maestro-agent-infra.server.ts`
+- `src/features/dashboard/infra-saude.server.ts`
+- `supabase/functions/limpeza-arquivos/index.ts`
+- `supabase/functions/limpeza-arquivos/logica.ts`
+- `supabase/migrations/20261217b_limpeza_arquivos_semanal.sql`

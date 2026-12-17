@@ -9,8 +9,10 @@ import {
   formatarBytes,
   formatarValorSaude,
   type InfraSaude,
+  type LimpezaRegra,
   type MetricaSaude,
-  type NivelSaude
+  type NivelSaude,
+  type UltimaLimpeza
 } from "@/features/dashboard/infra-saude";
 
 const ESTILO_NIVEL: Record<NivelSaude, { rotulo: string; selo: string; barra: string }> = {
@@ -85,6 +87,74 @@ function CartaoMetrica({ m }: { m: MetricaSaude }) {
       <p className="text-xs leading-5" style={{ color: "var(--muted-subtle)" }}>
         {m.explicacao}
       </p>
+    </div>
+  );
+}
+
+const NOME_DA_REGRA: Record<string, string> = {
+  instaladores: "Instaladores dos agentes",
+  amostras_sem_uso: "Amostras sem uso"
+};
+
+const SITUACAO_DA_LIMPEZA: Record<LimpezaRegra["situacao"], { texto: string; selo: string }> = {
+  simulacao: { texto: "Simulação", selo: ESTILO_NIVEL.indisponivel.selo },
+  apagou: { texto: "Apagou", selo: ESTILO_NIVEL.ok.selo },
+  nada_a_apagar: { texto: "Nada a apagar", selo: ESTILO_NIVEL.ok.selo },
+  parada_no_limite: { texto: "Parou na trava", selo: ESTILO_NIVEL.atencao.selo },
+  erro: { texto: "Erro", selo: ESTILO_NIVEL.critico.selo }
+};
+
+function dataHoraCurta(iso: string) {
+  return new Date(iso).toLocaleString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "America/Sao_Paulo"
+  });
+}
+
+/** Cartão "Última limpeza": a execução mais recente da limpeza semanal de arquivos. */
+function CartaoUltimaLimpeza({ limpeza }: { limpeza: UltimaLimpeza | null }) {
+  return (
+    <div className="mt-5 rounded-2xl border p-4" style={{ borderColor: "var(--border)" }} data-ultima-limpeza>
+      <p className="text-sm font-semibold" style={{ color: "var(--foreground)" }}>
+        Última limpeza
+      </p>
+      {!limpeza ? (
+        <p className="text-xs" style={{ color: "var(--muted)" }}>
+          A limpeza semanal de arquivos ainda não rodou. Ela roda aos domingos, às 3h30.
+        </p>
+      ) : (
+        <>
+          <p className="mb-3 text-xs" style={{ color: "var(--muted)" }}>
+            {limpeza.origem === "agendada" ? "Execução agendada" : "Execução manual"} de {dataHoraCurta(limpeza.iniciadaEm)}.
+            Em &quot;Simulação&quot; a regra só mostra o que apagaria. &quot;Parou na trava&quot;: passaria de 500 arquivos
+            ou 2 GB de uma vez, e nada foi apagado.
+          </p>
+          <ul className="space-y-2">
+            {limpeza.regras.map((r) => {
+              const s = SITUACAO_DA_LIMPEZA[r.situacao] ?? SITUACAO_DA_LIMPEZA.erro;
+              const verbo = r.situacao === "apagou" ? "apagados" : "apagaria";
+              return (
+                <li key={r.regra} className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="font-medium" style={{ color: "var(--foreground)" }}>
+                    {NOME_DA_REGRA[r.regra] ?? r.regra}
+                  </span>
+                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${s.selo}`}>{s.texto}</span>
+                  <span className="text-xs" style={{ color: "var(--muted)" }}>
+                    {r.situacao === "erro"
+                      ? r.erro ?? "Falhou."
+                      : r.situacao === "nada_a_apagar"
+                        ? "Nenhum arquivo."
+                        : `${r.arquivos.toLocaleString("pt-BR")} arquivos (${formatarBytes(r.bytes)}) ${verbo}`}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
     </div>
   );
 }
@@ -235,6 +305,8 @@ export function InfraSaudeSection() {
             </ul>
           </div>
         </div>
+
+        <CartaoUltimaLimpeza limpeza={carga.data.limpeza ?? null} />
       </article>
     </section>
   );
