@@ -57,6 +57,18 @@ export type CorpoPedidoLisiton = {
   transportadora?: { cnpj?: unknown; codigo?: unknown };
   itens?: Array<{ produto?: unknown; cores?: Array<{ cor?: unknown; quantidade?: unknown }> }>;
   observacao?: unknown;
+  /**
+   * Opcional (19/12/2026): orientação técnica de produção (cor, numeração, corte,
+   * acabamento). Vai para `propostas.obs_tecnica`, a da aba Produção, do Bloco 2
+   * do boletim e dos PDFs da OS. Quebras de linha mantidas; até LIMITE_TEXTO_PEDIDO.
+   */
+  orientacao_producao?: unknown;
+  /**
+   * Opcional (19/12/2026): instruções de entrega (horário, contato, referência).
+   * Vai para `propostas.obs_entrega`, a dos cards da Expedição, do Despachar, do
+   * boletim e da OS. Quebras de linha mantidas; até LIMITE_TEXTO_PEDIDO.
+   */
+  instrucoes_entrega?: unknown;
   /** Opcional (30/11/2026): link https, de domínio permitido, com a nota e a etiqueta/minuta do pedido. */
   url_documentos?: unknown;
 };
@@ -91,8 +103,38 @@ export function hashDoPedido(corpo: CorpoPedidoLisiton): string {
 
 type ItemValidado = { produto: ProdutoLisiton; lotes: Array<{ cor: string; quantidade: number }>; quantidade: number };
 
+/**
+ * Limite de `orientacao_producao` e `instrucoes_entrega` (19/12/2026). As colunas
+ * de destino (obs_tecnica, obs_entrega) são `text` sem limite, e a tela também não
+ * limita: vale o mesmo teto do `observacao` da API, 1.000 caracteres (o maior
+ * texto já gravado nas duas tem 288).
+ */
+export const LIMITE_TEXTO_PEDIDO = 1000;
+
+/**
+ * Texto livre com as quebras de linha mantidas (19/12/2026): CRLF e CR viram LF,
+ * caracteres de controle (menos LF e tab) saem e as pontas são aparadas. Ausente,
+ * null ou só espaço = "". Não texto ou acima do limite = recusa 422, nada gravado.
+ */
+export function textoComQuebras(valor: unknown, campo: string): { ok: true; texto: string } | Recusa {
+  if (valor === undefined || valor === null) return { ok: true, texto: "" };
+  if (typeof valor !== "string") return recusa(`${campo} precisa ser texto.`);
+  const texto = valor
+    .replace(/\r\n?/g, "\n")
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, "")
+    .trim();
+  const tamanho = Array.from(texto).length;
+  if (tamanho > LIMITE_TEXTO_PEDIDO) {
+    return recusa(`${campo} tem ${tamanho.toLocaleString("pt-BR")} caracteres; o limite é ${LIMITE_TEXTO_PEDIDO.toLocaleString("pt-BR")}. Nada foi gravado.`);
+  }
+  return { ok: true, texto };
+}
+
 /** Confere o corpo e devolve os itens já com as cores no nome exato do Vibe. */
-export function validarCorpo(corpo: CorpoPedidoLisiton): { ok: true; itens: ItemValidado[]; chave: string } | Recusa {
+export function validarCorpo(
+  corpo: CorpoPedidoLisiton
+): { ok: true; itens: ItemValidado[]; chave: string; orientacaoProducao: string; instrucoesEntrega: string } | Recusa {
   const chave = txt(corpo.chave_idempotencia, 200);
   if (chave.length < 8 || chave.length > 100) return recusa("chave_idempotencia é obrigatória (8 a 100 caracteres).", "chave_invalida", 400);
 
@@ -143,7 +185,11 @@ export function validarCorpo(corpo: CorpoPedidoLisiton): { ok: true; itens: Item
     }
     itens.push({ produto, lotes, quantidade: lotes.reduce((s, l) => s + l.quantidade, 0) });
   }
-  return { ok: true, itens, chave };
+  const orientacao = textoComQuebras(corpo.orientacao_producao, "orientacao_producao");
+  if (!orientacao.ok) return orientacao;
+  const entrega = textoComQuebras(corpo.instrucoes_entrega, "instrucoes_entrega");
+  if (!entrega.ok) return entrega;
+  return { ok: true, itens, chave, orientacaoProducao: orientacao.texto, instrucoesEntrega: entrega.texto };
 }
 
 /** Lê o que falta no banco e monta o payload de `lisiton_criar_pedido`. */
@@ -312,7 +358,10 @@ export async function montarPedidoLisiton(service: SupabaseClient, corpo: CorpoP
         obs_proposta:
           `Pedido criado pela Integração Lisiton (chave ${validado.chave}).` + (observacao ? `\nObservação da Lisiton: ${observacao}` : ""),
         contato: contatoNome,
-        id_contato: contatoDaPrincipal ? String(contatoDaPrincipal.id) : null
+        id_contato: contatoDaPrincipal ? String(contatoDaPrincipal.id) : null,
+        // 19/12/2026: só entram quando vieram; sem eles a função grava '' (como antes).
+        ...(validado.orientacaoProducao ? { obs_tecnica: validado.orientacaoProducao } : {}),
+        ...(validado.instrucoesEntrega ? { obs_entrega: validado.instrucoesEntrega } : {})
       },
       itens: itensPayload,
       // Prazo como o Salvar: "Imediato" no balcão, "A combinar" em FOB sem card.

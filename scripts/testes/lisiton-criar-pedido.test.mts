@@ -5,7 +5,7 @@
  */
 import { readFileSync } from "node:fs";
 import { CORES_TRIBAND, PRODUTOS_LISITON, resolverCor, produtoLisiton } from "../../src/features/integracoes/lisiton/catalogo.ts";
-import { hashDoPedido, validarCorpo } from "../../src/features/integracoes/lisiton/montar-pedido.server.ts";
+import { LIMITE_TEXTO_PEDIDO, hashDoPedido, textoComQuebras, validarCorpo } from "../../src/features/integracoes/lisiton/montar-pedido.server.ts";
 import { dominiosDoTexto, itemDocumentos, validarUrlDocumentos } from "../../src/features/integracoes/lisiton/url-documentos.ts";
 import { selecaoDoAvisoPronto } from "../../src/features/expedicao/lib/aviso-pronto-lisiton.ts";
 import { idDestinatarioEtiquetaVigente, nomeDestinatarioVigente, telefoneComReserva } from "../../src/features/expedicao/lib/destinatario-etiqueta.ts";
@@ -59,6 +59,27 @@ checar("transportadora vazia", (validarCorpo({ ...base, transportadora: {} }) as
 checar("outro código", (validarCorpo({ ...base, transportadora: { codigo: "CORREIOS" } }) as { erro?: string }).erro, "dados_invalidos");
 checar("RETIRA no lugar do CNPJ", validarCorpo({ ...base, transportadora: { codigo: "RETIRA" } }).ok, true);
 checar("RETIRA com CNPJ junto", (validarCorpo({ ...base, transportadora: { cnpj: "15.165.312/0001-22", codigo: "RETIRA" } }) as { erro?: string }).erro, "dados_invalidos");
+
+// orientacao_producao e instrucoes_entrega (19/12/2026)
+{
+  const sem = validarCorpo(base);
+  checar("sem os campos novos: vazios", sem.ok ? [sem.orientacaoProducao, sem.instrucoesEntrega] : null, ["", ""]);
+  checar("sem os campos novos: hash igual ao de antes (campos ausentes não entram)", hashDoPedido(base), hashDoPedido({ ...base }));
+  const com = validarCorpo({ ...base, orientacao_producao: "  Cor: Verde Flúor\r\nNumeração 001 a 300\rCorte reto  ", instrucoes_entrega: "Entregar das 8h às 12h\nFalar com Joana\n\nAo lado da farmácia" });
+  checar("quebras de linha mantidas (CRLF e CR viram LF), pontas aparadas",
+    com.ok ? [com.orientacaoProducao, com.instrucoesEntrega] : null,
+    ["Cor: Verde Flúor\nNumeração 001 a 300\nCorte reto", "Entregar das 8h às 12h\nFalar com Joana\n\nAo lado da farmácia"]);
+  checar("null e só espaço viram vazio", (() => { const r = validarCorpo({ ...base, orientacao_producao: null, instrucoes_entrega: " \n " }); return r.ok ? [r.orientacaoProducao, r.instrucoesEntrega] : null; })(), ["", ""]);
+  checar("caractere de controle sai, tab fica", textoComQuebras("a\u0007b\tc", "x"), { ok: true, texto: "ab\tc" });
+  checar("exatamente no limite passa", textoComQuebras("é".repeat(LIMITE_TEXTO_PEDIDO), "x").ok, true);
+  checar("acima do limite: 422 com o campo e o tamanho",
+    validarCorpo({ ...base, instrucoes_entrega: "a".repeat(LIMITE_TEXTO_PEDIDO + 1) }),
+    { ok: false, status: 422, erro: "dados_invalidos", mensagem: "instrucoes_entrega tem 1.001 caracteres; o limite é 1.000. Nada foi gravado." });
+  checar("orientacao_producao acima do limite: 422", (validarCorpo({ ...base, orientacao_producao: "b".repeat(1500) }) as { status?: number; mensagem?: string }).mensagem, "orientacao_producao tem 1.500 caracteres; o limite é 1.000. Nada foi gravado.");
+  checar("não texto: 422", (validarCorpo({ ...base, orientacao_producao: 123 }) as { status?: number; mensagem?: string }), { ok: false, status: 422, erro: "dados_invalidos", mensagem: "orientacao_producao precisa ser texto." });
+  checar("emoji conta como 1 caractere", textoComQuebras("👍".repeat(LIMITE_TEXTO_PEDIDO), "x").ok, true);
+  checar("campo novo muda o hash (mesma chave com outro texto = 409)", hashDoPedido(base) === hashDoPedido({ ...base, instrucoes_entrega: "x" }), false);
+}
 
 // Etiqueta: pagador = cliente = 8469, sem escolha gravada no despacho -> o nome
 // sai do recebedor do endereço de entrega, que a API grava com o cliente final.

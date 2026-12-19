@@ -13,9 +13,15 @@
 --   5. pg_cron 'limpeza-arquivos-semanal': domingo 06:30 UTC = 03:30 Brasília.
 --
 -- Quem apaga é a Edge Function, pela API de arquivos (apagar a linha de
--- storage.objects pelo SQL deixaria o arquivo no disco). As duas regras nascem
--- em 'simulacao': registram o que apagariam e não apagam nada até o Everton
--- aprovar o relatório e a regra passar para 'apagar'.
+-- storage.objects pelo SQL deixaria o arquivo no disco). Só a regra
+-- 'instaladores' fica ligada, em 'simulacao': registra o que apagaria e não
+-- apaga nada até o Everton aprovar o relatório e a regra passar para 'apagar'.
+--
+-- Arquivos do parceiro Imposition (pedido de 17/12/2026): nenhuma regra toca
+-- nas pastas artes, tracedraw-backups e amostras_renderizadas sem nova
+-- aprovação do Everton. 'amostras_sem_uso' nasce desligada (com trava no banco)
+-- e a avaliação dela foi retirada desta função; a Edge Function também recusa
+-- qualquer item dessas três pastas, mesmo em simulação.
 --
 -- Trava (por regra): mais de limite_arquivos (500) ou limite_bytes (2 GB) ->
 -- não apaga nada daquela regra; registra 'parada_no_limite' com a lista.
@@ -51,9 +57,14 @@ insert into public.limpeza_arquivos_regras (codigo, descricao, ativa, modo, apro
    'Instaladores dos agentes (agent-releases e agent-releases-historico-privado). Mantém os 2 Oficiais mais recentes, o último de Teste, o que cada manifesto .json aponta, toda versão usada por agente visto nos últimos 30 dias e, no histórico, o .msi mais recente. Não toca em .json nem em modelos/*.onnx.',
    true, 'simulacao', 'Everton', now()),
   ('amostras_sem_uso',
-   'Amostras (amostras_renderizadas) repetidas ou de versão antiga que nenhuma tabela cita, criadas há mais de 30 dias.',
-   true, 'simulacao', 'Everton', now())
+   'DESLIGADA (17/12/2026): o parceiro Imposition pediu que nada deles seja apagado até definirem os critérios de retenção (versões antigas do portal e do TraceDraw são reaproveitadas). Não entra nem na simulação. Religar exige nova aprovação do Everton e migration própria.',
+   false, 'simulacao', null, null)
 on conflict (codigo) do nothing;
+
+-- Trava no banco: a regra das amostras não pode ser ligada sem nova migration.
+alter table public.limpeza_arquivos_regras drop constraint if exists limpeza_regras_amostras_desligada;
+alter table public.limpeza_arquivos_regras add constraint limpeza_regras_amostras_desligada
+  check (codigo <> 'amostras_sem_uso' or ativa = false);
 
 -- 2. Execuções ----------------------------------------------------------------
 create table if not exists public.limpeza_arquivos_execucoes (
@@ -151,65 +162,6 @@ begin
          and not (ord.canal = 'historico' and ord.n <= 1)
          and not (ord.name = any (coalesce(p_protegidos, '{}')))
          and ord.ver not in (select u.v from usadas u where u.v is not null)
-    )
-    select jsonb_build_object(
-             'arquivos', count(*),
-             'bytes', coalesce(sum(bytes), 0),
-             'resumo', coalesce((select jsonb_object_agg(k, jsonb_build_object('arquivos', n, 'bytes', b))
-                                   from (select motivo k, count(*) n, sum(bytes) b from cand group by 1) r), '{}'::jsonb),
-             'itens', coalesce((select jsonb_agg(to_jsonb(x) order by x.bytes desc, x.nome)
-                                  from (select * from cand order by bytes desc, nome limit p_max) x), '[]'::jsonb))
-      into v
-      from cand;
-
-  elsif p_regra = 'amostras_sem_uso' then
-    with refs as (
-      select distinct regexp_replace(m[1], '\?.*$', '') p from (
-        select regexp_matches(x, 'amostras_renderizadas/([^"''\s,\\]+)', 'g') m from (
-          select pm.amostra_arte_base64 x from public.pedidos_modelos pm where pm.amostra_arte_base64 like '%amostras_renderizadas/%'
-          union all select pm.verso_amostra_arte_base64 from public.pedidos_modelos pm where pm.verso_amostra_arte_base64 like '%amostras_renderizadas/%'
-          union all select pp.amostra_arte_base64 from public.produtos_proposta pp where pp.amostra_arte_base64 like '%amostras_renderizadas/%'
-          union all select r::text from public.imposition_tracedraw_revisoes r where r::text like '%amostras_renderizadas/%'
-          union all select pa::text from public.pedidos_artes pa where pa::text like '%amostras_renderizadas/%'
-        ) a
-      ) b
-    ),
-    o as (
-      select ob.name, coalesce((ob.metadata->>'size')::bigint, 0) sz, ob.created_at, ob.metadata->>'eTag' etag
-        from storage.objects ob where ob.bucket_id = 'amostras_renderizadas'
-    ),
-    -- Repetida: mesmo conteúdo e tamanho; a cópia mais nova fica.
-    dup as (
-      select d.name from (
-        select o.name, row_number() over (partition by o.etag, o.sz order by o.created_at desc) rn,
-               count(*) over (partition by o.etag, o.sz) c
-          from o where o.etag is not null) d
-       where d.c > 1 and d.rn > 1
-    ),
-    -- Versão antiga: TraceDraw (pasta de versão que não é a última do modelo)
-    -- e Vibe (não é a última do mesmo pedido, modelo e lado).
-    td as (select o.name, split_part(o.name, '/', 5) modelo, split_part(o.name, '/', 6) ver, o.created_at from o where o.name like 'tracedraw/%'),
-    tdl as (select distinct on (td.modelo) td.modelo, td.ver from td order by td.modelo, td.created_at desc),
-    fl as (
-      select f.name from (
-        select o.name, row_number() over (
-                 partition by substring(o.name from '^amostra_(frente|verso)_'),
-                              substring(o.name from '_vibe_(\d+)_'),
-                              substring(o.name from '_vibe_\d+_(\d+)_')
-                 order by o.created_at desc) rn
-          from o where o.name ~ '^amostra_(frente|verso)_vibe_\d+_\d+_') f
-       where f.rn > 1
-    ),
-    ant as (select td.name from td join tdl using (modelo) where td.ver <> tdl.ver union select fl.name from fl),
-    cand as (
-      select 'amostras_renderizadas'::text bucket, o.name nome, o.sz bytes, o.created_at criado_em,
-             case when o.name in (select name from dup) and o.name in (select name from ant) then 'repetida e versão antiga'
-                  when o.name in (select name from dup) then 'repetida'
-                  else 'versão antiga' end motivo
-        from o
-       where (o.name in (select name from dup) or o.name in (select name from ant))
-         and o.created_at < now() - interval '30 days'
-         and o.name not in (select r.p from refs r where r.p is not null)
     )
     select jsonb_build_object(
              'arquivos', count(*),

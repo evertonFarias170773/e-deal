@@ -17,10 +17,15 @@
  *   4. modo 'apagar' -> apaga pela API de arquivos, em lotes de 100;
  *   5. grava uma linha em public.limpeza_arquivos_execucoes.
  * Uma regra com erro não impede as outras.
+ *
+ * Pastas do parceiro Imposition (artes, tracedraw-backups,
+ * amostras_renderizadas): nenhuma regra toca nelas sem nova aprovação do
+ * Everton (17/12/2026). conferirPastas recusa a regra sem pastas liberadas e
+ * qualquer item nessas pastas, antes da trava e também na simulação.
  */
 
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
-import { arquivosDosManifestos, decidir, emLotes, type Regra, type Situacao } from "./logica.ts";
+import { arquivosDosManifestos, conferirPastas, decidir, emLotes, type Regra, type Situacao } from "./logica.ts";
 
 type Item = { bucket: string; nome: string; bytes: number; criado_em: string; motivo: string };
 type Avaliacao = { arquivos: number; bytes: number; resumo: Record<string, unknown>; itens: Item[] };
@@ -57,6 +62,7 @@ async function rodarRegra(
   const linha: Record<string, unknown> = { lote, origem, regra: regra.codigo, modo, iniciada_em: iniciadaEm };
 
   try {
+    conferirPastas(regra.codigo);
     const protegidos = regra.codigo === "instaladores" ? await protegidosDosManifestos(db) : [];
     const { data, error } = await db.rpc("limpeza_arquivos_avaliar", {
       p_regra: regra.codigo,
@@ -65,6 +71,7 @@ async function rodarRegra(
     });
     if (error) throw new Error(`Avaliação falhou: ${error.message}`);
     const av = data as Avaliacao;
+    conferirPastas(regra.codigo, av.itens ?? []);
     const situacao: Situacao = decidir(regra, av, forcarSimulacao);
 
     let itensDaLista = av.itens;

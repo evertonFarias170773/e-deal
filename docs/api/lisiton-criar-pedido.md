@@ -77,6 +77,8 @@ x-api-key: <sua-chave-de-criacao>
     { "produto": 201, "cores": [{ "cor": "Branca", "quantidade": 1 }] }
   ],
   "observacao": "Evento de 10/12",
+  "orientacao_producao": "Numerar de 001 a 300\nPacotes de 50, separados por cor",
+  "instrucoes_entrega": "Entregar das 8h às 12h\nFalar com Joana (51) 98888-0000\nPortão lateral, ao lado da farmácia",
   "url_documentos": "https://documentos.exemplo.com.br/pedido/LST-2026-000123"
 }
 ```
@@ -98,7 +100,9 @@ x-api-key: <sua-chave-de-criacao>
 | `itens[].produto` | sim | Um dos 6 códigos da tabela abaixo. |
 | `itens[].cores[].cor` | sim | Uma cor da lista do produto (abaixo). Maiúscula, minúscula e acento não importam. |
 | `itens[].cores[].quantidade` | sim | Inteiro maior que zero, na unidade de venda do produto (a mesma do orçamento do Vibe). |
-| `observacao` | não | Texto livre, até 1.000 caracteres. Fica registrado no pedido. |
+| `observacao` | não | Texto livre, até 1.000 caracteres. Fica registrado no pedido, numa linha só, e não chega à produção. Veja "Observação, produção e entrega". |
+| `orientacao_producao` | não | Orientação técnica de produção: cor, numeração, corte, acabamento. Texto, até 1.000 caracteres, com as quebras de linha mantidas. Sai na ordem de serviço da produção. |
+| `instrucoes_entrega` | não | Instruções de entrega: horário, pessoa de contato, ponto de referência. Texto, até 1.000 caracteres, com as quebras de linha mantidas. Aparece para a expedição na hora de despachar. |
 | `url_documentos` | não | Link fixo da página com a nota fiscal e a etiqueta/minuta deste pedido. Só https e só de domínio permitido. Veja "Link dos documentos". |
 
 Quando o cliente final já tem cadastro no Vibe, a API só **completa o que está vazio**: o telefone, se o cadastro não tiver nenhum, e o e-mail, se não tiver e-mail. Um telefone ou e-mail já preenchido nunca é trocado. O nome, o documento, os endereços já cadastrados e os demais dados ficam como estão.
@@ -114,6 +118,32 @@ Envie **exatamente um** dos dois campos da transportadora. Os dois juntos, ou ne
 | Retirada no balcão | `"transportadora": { "codigo": "RETIRA" }` | Retirada, frete zero, sem transportadora (o mesmo que a opção RETIRA da tela do Vibe) |
 
 Na retirada, o endereço do cliente final continua obrigatório e fica registrado no pedido.
+
+### Observação, produção e entrega
+
+Os três campos de texto são opcionais e vão para lugares diferentes do pedido. Mande cada informação no campo dela: a produção não lê a `observacao`, e a expedição só lê as `instrucoes_entrega`.
+
+| Campo | Para quê | Onde a Ideal vê | Quebra de linha | Limite |
+|---|---|---|---|---|
+| `observacao` | Registro geral do pedido | Observações internas do pedido. Não sai na ordem de serviço nem no despacho. | Não: as linhas viram uma só | 1.000 caracteres; o que passar é cortado |
+| `orientacao_producao` | Como fabricar: cor, numeração, corte, acabamento | Orientação técnica de produção do pedido: ordem de serviço (impressa) e boletim da produção | Sim | 1.000 caracteres; acima disso, `422` |
+| `instrucoes_entrega` | Como entregar: horário, contato, ponto de referência | Instruções de entrega do pedido: painel e janela de despacho da expedição, ordem de serviço e boletim | Sim | 1.000 caracteres; acima disso, `422` |
+
+- No JSON, a quebra de linha é `\n`. `\r\n` também é aceito e vira uma quebra só.
+- Espaços nas pontas são tirados. Um texto vazio, só com espaços ou `null` é o mesmo que não mandar o campo.
+- O limite conta caracteres, depois de juntar o `\r\n`. Um emoji conta como um.
+- Acima do limite, ou com um valor que não é texto (número, lista, objeto), a resposta é `422 dados_invalidos` e **nada é gravado**. A `mensagem` diz o campo e o tamanho:
+
+```json
+{
+  "erro": "dados_invalidos",
+  "mensagem": "instrucoes_entrega tem 1.240 caracteres; o limite é 1.000. Nada foi gravado."
+}
+```
+
+- Os dois textos **não saem na etiqueta** de envio.
+- Eles fazem parte do conteúdo do pedido: repetir a `chave_idempotencia` com outro texto é recusado com `409 chave_reusada`. Depois de criado o pedido, a correção é feita pela Ideal no Vibe.
+- Quem não manda os campos novos não precisa mudar nada: o pedido sai como antes.
 
 ### Link dos documentos
 

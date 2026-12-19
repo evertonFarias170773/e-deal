@@ -48,6 +48,32 @@ export function arquivosDosManifestos(manifestos: { nome: string; texto: string 
   return [...nomes];
 }
 
+/**
+ * Pastas do parceiro Imposition: nenhuma regra toca nelas sem nova aprovação
+ * do Everton (pedido do parceiro, 17/12/2026, até definirem a retenção).
+ */
+export const PASTAS_PROTEGIDAS = ["artes", "tracedraw-backups", "amostras_renderizadas"] as const;
+
+/** Onde cada regra pode mexer. Regra fora desta lista não roda. */
+export const PASTAS_DA_REGRA: Record<string, readonly string[]> = {
+  instaladores: ["agent-releases", "agent-releases-historico-privado"]
+};
+
+/**
+ * Confere a regra e a lista antes de qualquer decisão (vale também na
+ * simulação): regra sem pastas definidas, item em pasta protegida ou fora das
+ * pastas da regra -> erro, nada é apagado.
+ */
+export function conferirPastas(codigo: string, itens: { bucket: string }[] = []): void {
+  const permitidas = PASTAS_DA_REGRA[codigo];
+  if (!permitidas) throw new Error(`Regra ${codigo} sem pastas liberadas; não roda.`);
+  for (const it of itens) {
+    if ((PASTAS_PROTEGIDAS as readonly string[]).includes(it.bucket))
+      throw new Error(`Item na pasta protegida ${it.bucket}; nada apagado.`);
+    if (!permitidas.includes(it.bucket)) throw new Error(`Item fora das pastas da regra ${codigo} (${it.bucket}); nada apagado.`);
+  }
+}
+
 /** Divide em lotes para a API de arquivos (remove aceita uma lista por pasta). */
 export function emLotes<T>(itens: T[], tamanho: number): T[][] {
   const lotes: T[][] = [];

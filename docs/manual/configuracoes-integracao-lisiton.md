@@ -1,6 +1,6 @@
 # Integração Lisiton
 
-> **Última revisão:** 30/11/2026
+> **Última revisão:** 19/12/2026
 > **Caminho no menu:** Configurações → Integração Lisiton
 > **Endereço:** `/configuracoes/integracao-lisiton`
 
@@ -54,6 +54,15 @@ O sistema da Lisiton (cliente 8469) cria pedidos direto no Vibe, pela API, e man
   - com as conversas da Lisiton no ChatGuru, a da Lisiane como principal.
 - Os produtos aceitos são só os de prateleira da Lisiton (9000, 9002, 9003, 9004, 201 e 202). Por isso, depois do PIX pago e conferido, o pedido vai sozinho para REVISAO PRODUCAO, sem passar pela revisão do atendente.
 - Na proposta, o pedido criado pela API aparece com "Pedido criado pela Integração Lisiton" na observação e no chat.
+- Os textos que a Lisiton manda chegam em três lugares diferentes da proposta:
+
+| O que a Lisiton manda | Onde a Ideal vê |
+|---|---|
+| Observação | Aba Geral, bloco **Observações e Condições**, depois de "Observação da Lisiton:". Fica numa linha só e não chega à produção. |
+| Orientação de produção (cor, numeração, corte, acabamento) | Aba Produção, **Orientação técnica de produção**. Sai também no Bloco 2 do boletim e nos dois PDFs da OS. |
+| Instruções de entrega (horário, contato, ponto de referência) | Aba Produção, **Instruções de entrega**. Sai também nos cards da Expedição, na janela **Despachar**, no boletim e nos PDFs da OS. Não sai na etiqueta. |
+
+  A orientação e as instruções chegam com as quebras de linha que a Lisiton mandou e vão até 1.000 caracteres cada uma; acima disso, a API recusa o pedido inteiro. Depois de criado o pedido, os dois textos se corrigem na aba Produção ou no boletim, como em qualquer pedido.
 
 - A API não cancela pedidos. Para cancelar um pedido da Lisiton, cancele pelo Vibe, como qualquer pedido.
 
@@ -86,5 +95,6 @@ O sistema da Lisiton (cliente 8469) cria pedidos direto no Vibe, pela API, e man
 - `supabase/migrations/20261127c_lisiton_sem_vinculo_cliente_final.sql`
 - `supabase/migrations/20261127d_lisiton_completa_contato_cliente_final.sql`
 - `supabase/migrations/20261130i_lisiton_url_documentos.sql`
+- `supabase/migrations/20261219a_lisiton_orientacao_producao.sql`
 - `src/features/expedicao/lib/cliente-final-integracao.server.ts`
 - `src/app/api/expedicao/documentos-lisiton/route.ts`

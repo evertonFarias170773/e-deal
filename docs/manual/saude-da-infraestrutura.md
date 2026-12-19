@@ -148,7 +148,8 @@ Quanto das consultas o banco responde sem ir ao disco. Abaixo de 99% as telas co
 - Toda regra começa em **simulação**: conta, mas não apaga. Ela só passa a apagar depois que o dono aprova o relatório da simulação.
 - **Trava:** se uma regra encontrar mais de 500 arquivos ou mais de 2 GB numa rodada, ela para e só registra, mesmo fora da simulação.
 - Regra **Instaladores antigos** (pastas dos instaladores do agente de impressão): guarda sempre os 2 instaladores oficiais mais novos, o instalador de teste mais novo, o que os arquivos de versão (.json) apontam e toda versão usada por um agente visto nos últimos 30 dias. Nunca mexe nos modelos de recorte (.onnx).
-- Regra **Amostras sem uso** (pasta das amostras de arte): só cópias repetidas e versões antigas que nenhum pedido, proposta ou arte cita, criadas há mais de 30 dias.
+- Hoje só a regra **Instaladores antigos** está ligada. A regra **Amostras sem uso** está desligada e não entra nem na simulação.
+- As pastas de artes, de backups do TraceDraw e de amostras de arte são do parceiro Imposition, que usa versões antigas (o portal reaproveita a mesma arte em outros pedidos e o TraceDraw restaura e confere versões). Nenhuma regra mexe nelas sem nova aprovação do dono, e o sistema recusa qualquer arquivo dessas pastas, mesmo na simulação.
 - Arquivos de pedidos cancelados não entram na limpeza.
 - Só o Super Admin vê o registro completo das rodadas no banco. O cartão aparece para os administradores que veem a seção.
 

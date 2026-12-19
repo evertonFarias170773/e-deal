@@ -1,6 +1,6 @@
 // node --experimental-strip-types scripts/testes/limpeza-arquivos.test.mts
 import assert from "node:assert/strict";
-import { arquivosDosManifestos, decidir, emLotes } from "../../supabase/functions/limpeza-arquivos/logica.ts";
+import { arquivosDosManifestos, conferirPastas, decidir, emLotes } from "../../supabase/functions/limpeza-arquivos/logica.ts";
 
 let n = 0;
 const ok = (nome: string, fn: () => void) => {
@@ -34,5 +34,13 @@ ok("manifestos: nome do arquivo da url", () =>
 ok("manifesto ilegível recusa", () => assert.throws(() => arquivosDosManifestos([{ nome: "a.json", texto: "{" }]), /ilegível/));
 ok("manifesto sem url recusa", () => assert.throws(() => arquivosDosManifestos([{ nome: "a.json", texto: "{}" }]), /sem url/));
 ok("lotes de 100", () => assert.deepEqual(emLotes([...Array(250).keys()], 100).map((l) => l.length), [100, 100, 50]));
+
+// Pastas do parceiro Imposition (17/12/2026): nenhuma regra toca nelas.
+ok("amostras_sem_uso não roda (sem pastas liberadas)", () => assert.throws(() => conferirPastas("amostras_sem_uso"), /sem pastas liberadas/));
+ok("regra desconhecida não roda", () => assert.throws(() => conferirPastas("qualquer"), /sem pastas liberadas/));
+for (const pasta of ["artes", "tracedraw-backups", "amostras_renderizadas"])
+  ok(`item em ${pasta} recusa, mesmo na regra dos instaladores`, () => assert.throws(() => conferirPastas("instaladores", [{ bucket: pasta }]), /pasta protegida/));
+ok("item fora das pastas da regra recusa", () => assert.throws(() => conferirPastas("instaladores", [{ bucket: "boletos" }]), /fora das pastas/));
+ok("instaladores nas pastas deles passa", () => conferirPastas("instaladores", [{ bucket: "agent-releases" }, { bucket: "agent-releases-historico-privado" }]));
 
 console.log(`${n} verificações`);
