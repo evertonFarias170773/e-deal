@@ -22,6 +22,10 @@ export type LinhaDaCotacao = {
   escolhido?: boolean | null;
   peso?: number | string | null;
   origem?: string | null;
+  /** Frete "Preservado" com o peso antigo (19/12/2026). Ver `PropostaFrete.desatualizado`. */
+  desatualizado?: boolean | null;
+  /** Por que ficou desatualizado, com os pesos; só rastreio (19/12/2026). */
+  observacao?: string | null;
 };
 
 /** Linha de `cotacao_frete` -> card da proposta. Única leitura (frete.service usa esta). */
@@ -39,6 +43,7 @@ export function mapCotacaoRowToPropostaFrete(row: LinhaDaCotacao): PropostaFrete
     escolhido: Boolean(row.escolhido),
     pesoUsado: Number(row.peso || 0),
     origem,
+    ...(row.desatualizado === true ? { desatualizado: true } : {}),
     // Card calculado relido: o valor gravado E o do card (ele nao se edita).
     ...(origem === "COTACAO" ? { valorCotado: Number(row.valor || 0) } : {})
   };

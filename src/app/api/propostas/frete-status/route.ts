@@ -10,14 +10,13 @@
  *
  * Somente leitura: nenhuma escrita, em nenhuma tabela.
  *
- * Regras em features/orcamentos/services/frete-desatualizado.ts.
+ * Regras em features/orcamentos/services/frete-desatualizado.ts; a leitura
+ * em situacao-frete-pedido.ts, a mesma da área do cliente e da liberação
+ * para produção (19/12/2026).
  */
 import { NextResponse } from "next/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
-import { avaliarFreteParaCobranca, mensagemFreteDesatualizado } from "@/features/orcamentos/services/frete-desatualizado";
-
-type CotacaoRow = { peso: number | null; valor: number | null; servico: string | null };
-type ItemPesoRow = { peso_total: number | null };
+import { lerSituacaoFretePedido } from "@/features/orcamentos/services/situacao-frete-pedido";
 
 export async function GET(request: Request) {
   const idInt = Number(new URL(request.url).searchParams.get("idInt"));
@@ -48,87 +47,15 @@ export async function GET(request: Request) {
     return NextResponse.json({ success: false, error: "Sessao invalida." }, { status: 401 });
   }
 
-  const { data: cotacao, error: erroCotacao } = await supabase
-    .from("cotacao_frete")
-    .select("peso, valor, servico")
-    .eq("id_int", idInt)
-    .eq("escolhido", true)
-    .maybeSingle<CotacaoRow>();
-
-  if (erroCotacao) {
-    return NextResponse.json(
-      { success: false, error: `Nao foi possivel ler a cotacao de frete: ${erroCotacao.message}` },
-      { status: 500 }
-    );
+  const leitura = await lerSituacaoFretePedido(supabase, idInt);
+  if (!leitura.ok) {
+    return NextResponse.json({ success: false, error: leitura.erro }, { status: 500 });
   }
-
-  // Item cancelado continua com peso_total > 0 no banco (é coluna gerada), e
-  // por isso precisa sair da soma — é o mesmo recorte que a tela faz para
-  // calcular o peso da proposta.
-  const { data: itens, error: erroItens } = await supabase
-    .from("produtos_proposta")
-    .select("peso_total")
-    .eq("id_int", idInt)
-    .or("status_item.is.null,status_item.neq.CANCELADO")
-    .returns<ItemPesoRow[]>();
-
-  if (erroItens) {
-    return NextResponse.json(
-      { success: false, error: `Nao foi possivel ler o peso da proposta: ${erroItens.message}` },
-      { status: 500 }
-    );
-  }
-
-  const itensAtivos = itens || [];
-  const pesoAtualGramas = itensAtivos.reduce((soma, item) => soma + (Number(item.peso_total) || 0), 0);
-
-  // PEDIDO COMPLEMENTAR: o vínculo e a linha VIGENTE do ledger (a mais recente
-  // por `aplicado_em`). A linha é lida mesmo sem vínculo, porque desvincular
-  // pode limpar a coluna e o carimbo de desvinculação continua valendo.
-  const [{ data: vinculo, error: erroVinculo }, { data: freteComplementar, error: erroLedger }] = await Promise.all([
-    supabase
-      .from("propostas")
-      .select("id_int_pedido_principal, modalidade_frete")
-      .eq("id_int", idInt)
-      .maybeSingle<{ id_int_pedido_principal: number | null; modalidade_frete: string | null }>(),
-    supabase
-      .from("complementos_frete")
-      .select("id, desvinculado_em")
-      .eq("id_int_complemento", idInt)
-      .order("aplicado_em", { ascending: false })
-      .limit(1)
-      .maybeSingle<{ id: number; desvinculado_em: string | null }>()
-  ]);
-
-  if (erroVinculo || erroLedger) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: `Nao foi possivel ler o frete complementar: ${(erroVinculo ?? erroLedger)?.message}`
-      },
-      { status: 500 }
-    );
-  }
-
-  const situacao = avaliarFreteParaCobranca({
-    pesoCotadoGramas: cotacao?.peso ?? null,
-    pesoAtualGramas,
-    valorFrete: cotacao?.valor ?? null,
-    servico: cotacao?.servico ?? null,
-    temCotacao: Boolean(cotacao),
-    temItens: itensAtivos.length > 0,
-    complemento: {
-      vinculado: vinculo?.id_int_pedido_principal != null,
-      temFreteAplicado: Boolean(freteComplementar),
-      desvinculado: Boolean(freteComplementar?.desvinculado_em),
-      // A modalidade do complemento, herdada do original (a da tela).
-      modalidade: vinculo?.modalidade_frete ?? null
-    }
-  });
+  const { situacao } = leitura;
 
   return NextResponse.json({
     success: true,
     situacao,
-    mensagem: mensagemFreteDesatualizado(situacao)
+    mensagem: leitura.mensagem
   });
 }

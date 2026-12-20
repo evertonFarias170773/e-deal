@@ -42,6 +42,15 @@ export type MotivoFreteCobranca =
   | "SEM_ANCORA"
   | "SEM_ITENS"
   | "PESO_DIVERGENTE"
+  /**
+   * O frete escolhido ficou "Preservado" numa recotação por mudança de peso:
+   * o serviço escolhido não voltou e o card seguiu com o peso e o valor antigos
+   * (`cotacao_frete.desatualizado`, 19/12/2026, caso 26717). Bloqueia até o
+   * vendedor escolher um frete novo.
+   */
+  | "FRETE_DESATUALIZADO"
+  /** RETIRA ou FOB: não há frete cobrado, então o peso não muda o que o cliente paga. Não bloqueia. */
+  | "SEM_COBRANCA_DE_FRETE"
   /** Pedido complementar CIF sem frete complementar aplicado. Bloqueia. */
   | "FRETE_COMPLEMENTAR_PENDENTE"
   /**
@@ -55,7 +64,7 @@ export type MotivoFreteCobranca =
 
 export type SituacaoFreteCobranca = {
   /**
-   * Impede gerar cobrança? Impedem `PESO_DIVERGENTE` e, no pedido complementar (CIF),
+   * Impede gerar cobrança? Impedem `PESO_DIVERGENTE`, `FRETE_DESATUALIZADO` e, no pedido complementar (CIF),
    * `FRETE_COMPLEMENTAR_PENDENTE` e `FRETE_COMPLEMENTAR_INVALIDADO`.
    */
   bloqueia: boolean;
@@ -91,6 +100,17 @@ export function avaliarFreteParaCobranca(entrada: {
   servico?: string | null;
   /** Existe linha escolhida em `cotacao_frete`? */
   temCotacao: boolean;
+  /**
+   * `cotacao_frete.desatualizado` da linha escolhida: o card ficou "Preservado"
+   * com o peso antigo numa recotação (19/12/2026). Opcional: quem não informa
+   * segue a regra de antes.
+   */
+  marcadoDesatualizado?: boolean;
+  /**
+   * `propostas.modalidade_frete`. RETIRA e FOB não têm frete cobrado e não
+   * entram na trava (19/12/2026). Opcional, como o de cima.
+   */
+  modalidade?: string | null;
   /** A proposta tem ao menos um item ativo? Sem item não há peso a comparar. */
   temItens: boolean;
   /**
@@ -148,10 +168,24 @@ export function avaliarFreteParaCobranca(entrada: {
     return { ...base, bloqueia: false, motivo: "SEM_COTACAO" };
   }
 
+  // RETIRA e FOB: o cliente busca ou contrata o transporte. Não há frete
+  // cobrado a defender (a regra do valor zero abaixo já cobria quase todos;
+  // aqui fica explícito, também para a liberação para produção).
+  const modalidade = String(entrada.modalidade ?? "").trim().toUpperCase();
+  if (modalidade === "RETIRA" || modalidade === "FOB") {
+    return { ...base, bloqueia: false, motivo: "SEM_COBRANCA_DE_FRETE" };
+  }
+
   // Frete sem custo (retirada no balcão, incluso, por conta da empresa): o
   // peso não muda o que o cliente paga.
   if (valorFrete === 0) {
     return { ...base, bloqueia: false, motivo: "FRETE_SEM_CUSTO" };
+  }
+
+  // Card "Preservado" com o peso antigo: vale mesmo que o peso tenha voltado,
+  // porque ninguém escolheu um frete novo depois da recotação (caso 26717).
+  if (entrada.marcadoDesatualizado === true) {
+    return { ...base, bloqueia: true, motivo: "FRETE_DESATUALIZADO" };
   }
 
   // Cotação anterior à gravação do peso cotado: não dá para saber se mudou.
@@ -190,6 +224,17 @@ export function mensagemFreteDesatualizado(situacao: SituacaoFreteCobranca): str
       "Ele passou a precisar de frete próprio: refaça o frete na aba Fretes antes de gerar a cobrança."
     );
   }
+  if (situacao.motivo === "FRETE_DESATUALIZADO") {
+    const servico = situacao.servico ? ` (${situacao.servico})` : "";
+    const pesos =
+      situacao.pesoCotadoGramas !== null && Math.abs(situacao.diferencaGramas) >= TOLERANCIA_GRAMAS
+        ? ` Foi cotado para ${formatarPesoGramas(situacao.pesoCotadoGramas)} e o pedido tem ${formatarPesoGramas(situacao.pesoAtualGramas)} agora.`
+        : "";
+    return (
+      `O frete escolhido${servico} está desatualizado: a recotação não trouxe o serviço de volta e ele ficou com o valor antigo.${pesos} ` +
+      "Escolha um frete novo na aba Fretes e salve antes de gerar a cobrança."
+    );
+  }
   if (situacao.motivo !== "PESO_DIVERGENTE" || situacao.pesoCotadoGramas === null) {
     return "";
   }
@@ -202,4 +247,44 @@ export function mensagemFreteDesatualizado(situacao: SituacaoFreteCobranca): str
     `O frete de R$ ${situacao.valorFrete.toFixed(2).replace(".", ",")}${servico} ` +
     "foi calculado para o peso antigo. Atualize o frete na aba Fretes antes de gerar a cobrança."
   );
+}
+
+/** Texto que o cliente vê na área do cliente quando o frete trava o pagamento (19/12/2026). */
+export const MENSAGEM_FRETE_AREA_CLIENTE = "O frete deste pedido precisa ser atualizado. Fale com o seu atendente.";
+
+/** Peso em kg, com até 3 casas: 366,7 g → "0,367 kg"; 19.705 g → "19,705 kg". */
+export function formatarPesoKg(gramas: number): string {
+  const kg = (Number(gramas) || 0) / 1000;
+  return `${kg.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 3 })} kg`;
+}
+
+export type VereditoFreteLiberacao = { bloqueia: boolean; mensagem: string };
+
+/**
+ * A trava da LIBERAÇÃO PARA PRODUÇÃO (19/12/2026, decisão do Everton depois do
+ * 26717: o pedido foi liberado com frete cotado para 366,7 g pesando 19,7 kg).
+ *
+ * Recusa, sem confirmação para passar por cima, quando:
+ *   - o frete está marcado como desatualizado (card "Preservado"); ou
+ *   - o peso dos itens está ACIMA do cotado além da tolerância (a mesma da
+ *     cobrança, 1 g). Peso menor não trava a liberação (o pedido
+ *     foi de peso ACIMA, como no 26717). A cobrança continua conferindo os
+ *     dois sentidos.
+ * RETIRA, FOB e frete sem custo não entram (saem de `avaliarFreteParaCobranca`
+ * como SEM_COBRANCA_DE_FRETE e FRETE_SEM_CUSTO). O pedido complementar também
+ * não: o frete dele é o complementar, com regra própria na cobrança.
+ */
+export function avaliarFreteParaLiberacao(situacao: SituacaoFreteCobranca): VereditoFreteLiberacao {
+  const acima = situacao.motivo === "PESO_DIVERGENTE" && situacao.diferencaGramas > 0;
+  if (situacao.motivo !== "FRETE_DESATUALIZADO" && !acima) return { bloqueia: false, mensagem: "" };
+  // Marcado sem diferença de peso (pesos iguais): não repete o mesmo peso duas vezes.
+  if (situacao.pesoCotadoGramas === null || Math.abs(situacao.diferencaGramas) < TOLERANCIA_GRAMAS) {
+    return { bloqueia: true, mensagem: "O frete deste pedido está desatualizado. Atualize o frete antes de liberar." };
+  }
+  return {
+    bloqueia: true,
+    mensagem:
+      `O frete foi cotado para ${formatarPesoKg(situacao.pesoCotadoGramas)} e o pedido tem ${formatarPesoKg(situacao.pesoAtualGramas)}. ` +
+      "Atualize o frete antes de liberar."
+  };
 }

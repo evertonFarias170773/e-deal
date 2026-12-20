@@ -1845,6 +1845,24 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
   const isCotandoFrete = isQuotingSedex || isQuotingAzul || isQuotingTransp || isQuotingVeppo;
 
   /**
+   * FRETE DESATUALIZADO NA TELA (19/12/2026, caso 26717). O card escolhido ficou
+   * "Preservado" com o peso antigo, ou foi cotado para outro peso e a recotação
+   * já terminou sem trocá-lo. A mesma situação que, no servidor, trava a
+   * cobrança (vendedor e área do cliente) e a liberação para produção — aqui
+   * ela só aparece, com destaque, para o vendedor escolher um frete novo.
+   * RETIRA, FOB, frete sem custo, avulsa e complemento não entram.
+   */
+  const freteDesatualizadoNaTela = useMemo(() => {
+    if (form.isAvulso || ehComplemento) return null;
+    if (form.modalidadeFrete === "RETIRA" || form.modalidadeFrete === "FOB") return null;
+    const card = form.fretes.find((f) => f.id === form.freteEscolhidoId || f.escolhido);
+    if (!card || !(Number(card.valor) > 0)) return null;
+    const pesoDiverge = !isCotandoFrete && !isFreightOutdated && pesoDivergeDaCotacao(resumo.pesoTotal, card.pesoUsado);
+    if (card.desatualizado !== true && !pesoDiverge) return null;
+    return { card, pesoCotado: Number(card.pesoUsado) || 0, pesoAtual: resumo.pesoTotal };
+  }, [form.isAvulso, ehComplemento, form.modalidadeFrete, form.fretes, form.freteEscolhidoId, isCotandoFrete, isFreightOutdated, resumo.pesoTotal]);
+
+  /**
    * Existe cotação de frete a caminho — já em rede OU ainda no debounce.
    *
    * POR QUE UM REF, E POR QUE INCLUI O DEBOUNCE
@@ -2518,7 +2536,10 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
               escolhido: true,
               observacao: obs,
               pesoUsado: isRetirada ? resumo.pesoTotal : currentChosen.pesoUsado,
-              valor: isRetirada ? 0.00 : currentChosen.valor
+              valor: isRetirada ? 0.00 : currentChosen.valor,
+              // Preservado com o peso antigo = frete desatualizado (19/12/2026,
+              // caso 26717): trava cobrança e liberação até escolher outro.
+              desatualizado: !isRetirada && (currentChosen.desatualizado === true || pesoDivergeDaCotacao(resumo.pesoTotal, currentChosen.pesoUsado))
             }));
           } else {
             manualFretes.forEach((f) => {
@@ -4300,7 +4321,9 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
           escolhido: true,
           observacao: obs,
           pesoUsado: isRetirada ? resumo.pesoTotal : currentChosen.pesoUsado,
-          valor: isRetirada ? 0.00 : currentChosen.valor
+          valor: isRetirada ? 0.00 : currentChosen.valor,
+          // Preservado com o peso antigo = frete desatualizado (19/12/2026).
+          desatualizado: !isRetirada && (currentChosen.desatualizado === true || pesoDivergeDaCotacao(resumo.pesoTotal, currentChosen.pesoUsado))
         }));
       } else {
         manualFretes.forEach((f) => {
@@ -6756,6 +6779,31 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
           </div>
       )}
 
+      {freteDesatualizadoNaTela ? (
+        <div
+          role="alert"
+          className="mb-4 flex flex-wrap items-start justify-between gap-3 rounded-2xl border-2 border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+        >
+          <div className="min-w-0">
+            <p className="font-bold">Frete desatualizado</p>
+            <p className="mt-1">
+              O frete escolhido ({freteDesatualizadoNaTela.card.servico || freteDesatualizadoNaTela.card.transportadora}, {formatCurrency(freteDesatualizadoNaTela.card.valor)}) foi cotado para{" "}
+              {formatWeightFromGrams(freteDesatualizadoNaTela.pesoCotado)} e o pedido tem {formatWeightFromGrams(freteDesatualizadoNaTela.pesoAtual)}.
+              Escolha um frete novo na aba Fretes e salve. Até lá não sai cobrança, nem pelo link do cliente, e o pedido não pode ser liberado para produção.
+            </p>
+          </div>
+          {activeFormTab !== "fretes" ? (
+            <button
+              type="button"
+              onClick={() => setActiveFormTab("fretes")}
+              className="flex-shrink-0 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-red-500"
+            >
+              Ir para Fretes
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {/* Tarefas da equipe ligadas a este pedido (spec 2026-09-30-tarefas-equipe-design.md). */}
       {proposta?.id_int && form.id_int !== "NOVO" ? (
         <TarefasDoPedido idInt={proposta.id_int} idCliente={proposta.cliente?.idCliente ?? null} />
@@ -8497,6 +8545,11 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
                           )}
                         </div>
                       </div>
+                      {frete.desatualizado === true ? (
+                        <p className="mt-2 rounded-xl border border-red-200 bg-red-50 p-2 text-xs font-semibold text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200">
+                          Desatualizado: cotado para {formatWeightFromGrams(frete.pesoUsado)}. Escolha um frete novo.
+                        </p>
+                      ) : null}
                       {frete.observacao ? (
                         <p className="mt-2 text-xs italic text-slate-500 bg-slate-100/50 p-2 rounded-xl border border-slate-200/40">
                           {frete.observacao}

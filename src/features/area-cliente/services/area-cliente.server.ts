@@ -14,6 +14,8 @@ import { gravarMarcaVibePelaAreaCliente } from "@/features/cobrancas/lib/sistema
 import { calcularTotaisPelaRegraDaTela } from "@/features/orcamentos/services/totais-proposta.server";
 import { recusaDoGatilhoNoErro } from "@/features/cobrancas/lib/tipo-x-retrabalho";
 import { MENSAGEM_CARTAO_SEM_CELULAR, resolverTelefonePagador } from "@/lib/telefone/telefone-br";
+import { lerSituacaoFretePedido } from "@/features/orcamentos/services/situacao-frete-pedido";
+import { MENSAGEM_FRETE_AREA_CLIENTE, type SituacaoFreteCobranca } from "@/features/orcamentos/services/frete-desatualizado";
 
 /**
  * Fronteira server-only da área do cliente (/p/<token>).
@@ -317,6 +319,51 @@ function paraPublica(row: CobrancaRow): CobrancaAbertaPublica {
 }
 
 /**
+ * Avisa o vendedor, no chat do pedido, que a área do cliente recusou o
+ * pagamento por causa do frete (19/12/2026). Uma vez por situação: a mesma
+ * mensagem (mesmos pesos) não se repete a cada vez que o cliente abre o link.
+ * Nunca lança: o aviso não pode derrubar a página do cliente.
+ */
+async function avisarVendedorFreteNaAreaCliente(
+  service: SupabaseClient,
+  idInt: number,
+  idCliente: number | null,
+  situacao: SituacaoFreteCobranca,
+  detalhe: string
+): Promise<void> {
+  try {
+    const mensagem =
+      "Área do cliente: o cliente abriu o link de pagamento e não conseguiu pagar porque o frete precisa ser atualizado.\n" +
+      (detalhe || `Frete: ${situacao.servico ?? "sem serviço"}.`) +
+      "\nDepois de salvar o frete novo, o cliente paga pelo mesmo link.";
+    const { data: jaAvisado, error: erroLeitura } = await service
+      .from("propostas_chat")
+      .select("id")
+      .eq("id_int", idInt)
+      .eq("tipo", "SISTEMA")
+      .eq("mensagem", mensagem)
+      .limit(1);
+    if (erroLeitura) throw new Error(erroLeitura.message);
+    if ((jaAvisado ?? []).length > 0) return;
+    const { error } = await service.from("propostas_chat").insert([
+      {
+        id_int: idInt,
+        id_cliente: idCliente,
+        mensagem,
+        tipo: "SISTEMA",
+        autor_nome: "Sistema",
+        setor: "Comercial",
+        visivel_externo: false,
+        anexos: null
+      }
+    ]);
+    if (error) throw new Error(error.message);
+  } catch (erro) {
+    console.error(`[area-cliente] aviso de frete da proposta ${idInt} nao gravado:`, erro instanceof Error ? erro.message : erro);
+  }
+}
+
+/**
  * Tudo que a página mostra. Calculado aqui, com service role, a partir da
  * mesma regra da engine de status: total = `propostas.valor_total`; pago =
  * PAID, ou A_VENCER confirmado; comparação em centavos.
@@ -406,6 +453,24 @@ export async function montarSituacaoAreaCliente(
     motivoBloqueio = "O cadastro do pagador está sem CPF/CNPJ. Fale com seu atendente.";
   else if (!idEmpresa || (!metodos.pix && !metodos.cartao))
     motivoBloqueio = "Pagamento online indisponível para esta empresa. Fale com seu atendente.";
+
+  // FRETE (19/12/2026, caso 26717): a mesma conferência do painel do vendedor
+  // (/api/propostas/frete-status, mesma regra e mesma tolerância). O cliente
+  // gerou o PIX de um pedido de 19,7 kg com o frete cotado para 366,7 g porque
+  // esta página não conferia. Frete cotado para outro peso, ou marcado como
+  // desatualizado, não deixa pagar — nem reaproveitar a cobrança aberta, que
+  // carrega o frete antigo — e o vendedor é avisado no chat do pedido. Falha de
+  // leitura também não deixa: pagar sem conferir é o que deixou o 26717 passar.
+  if (motivoBloqueio === null) {
+    const frete = await lerSituacaoFretePedido(service, idInt);
+    if (!frete.ok) {
+      console.error(`[area-cliente] frete da proposta ${idInt} nao conferido:`, frete.erro);
+      motivoBloqueio = "Não foi possível conferir o frete deste pedido agora. Tente de novo em instantes.";
+    } else if (frete.situacao.bloqueia) {
+      motivoBloqueio = MENSAGEM_FRETE_AREA_CLIENTE;
+      await avisarVendedorFreteNaAreaCliente(service, idInt, proposta.id_cliente, frete.situacao, frete.mensagem);
+    }
+  }
 
   const podePagar = motivoBloqueio === null;
 

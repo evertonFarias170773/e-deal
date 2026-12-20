@@ -158,6 +158,13 @@ export type PropostaFrete = {
   idTransportadoraCotada?: number | null;
   /** Valor cobrado digitado no card do motoboy interno (997); no banco, `propostas.frete_valor_digitado`. */
   valorDigitado?: boolean;
+  /**
+   * Frete "Preservado" com o peso antigo: a recotação por mudança de peso não
+   * trouxe o serviço escolhido de volta (19/12/2026, caso 26717). No banco,
+   * `cotacao_frete.desatualizado`. Trava a cobrança (vendedor e área do
+   * cliente) e a liberação para produção até o vendedor escolher um frete novo.
+   */
+  desatualizado?: boolean;
 };
 
 export type PropostaResumo = {

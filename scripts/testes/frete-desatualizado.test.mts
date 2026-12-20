@@ -9,7 +9,9 @@
  */
 import {
   avaliarFreteParaCobranca,
+  avaliarFreteParaLiberacao,
   formatarPesoGramas,
+  formatarPesoKg,
   mensagemFreteDesatualizado
 } from "../../src/features/orcamentos/services/frete-desatualizado.ts";
 
@@ -169,6 +171,40 @@ checar("complemento CIF sem frete aplicado: continua bloqueado", [complemento("C
 checar("complemento sem modalidade declarada: continua bloqueado", [complemento(null).bloqueia, complemento(null).motivo], [true, "FRETE_COMPLEMENTAR_PENDENTE"]);
 checar("complemento RETIRA desvinculado: continua invalidado", [complemento("RETIRA", { desvinculado: true }).bloqueia, complemento("RETIRA", { desvinculado: true }).motivo], [true, "FRETE_COMPLEMENTAR_INVALIDADO"]);
 checar("herdado nao tem mensagem de bloqueio", mensagemFreteDesatualizado(complemento("RETIRA")), "");
+
+// — 19/12/2026, caso 26717: frete "Preservado", RETIRA/FOB e a liberação para produção —
+const caso26717 = cotado({ pesoCotadoGramas: 366.7, pesoAtualGramas: 19705, valorFrete: 140.28, servico: "AZUL EXPRESSO" });
+checar("26717: peso acima do cotado bloqueia a cobranca", [avaliarFreteParaCobranca(caso26717).bloqueia, avaliarFreteParaCobranca(caso26717).motivo], [true, "PESO_DIVERGENTE"]);
+checar(
+  "26717: liberacao recusada com o texto pedido",
+  avaliarFreteParaLiberacao(avaliarFreteParaCobranca(caso26717)),
+  { bloqueia: true, mensagem: "O frete foi cotado para 0,367 kg e o pedido tem 19,705 kg. Atualize o frete antes de liberar." }
+);
+const marcado = cotado({ marcadoDesatualizado: true });
+checar("marcado desatualizado com peso igual: bloqueia a cobranca", [avaliarFreteParaCobranca(marcado).bloqueia, avaliarFreteParaCobranca(marcado).motivo], [true, "FRETE_DESATUALIZADO"]);
+checar("marcado desatualizado: bloqueia a liberacao", avaliarFreteParaLiberacao(avaliarFreteParaCobranca(marcado)).bloqueia, true);
+checar("marcado desatualizado: mensagem fala do frete novo", mensagemFreteDesatualizado(avaliarFreteParaCobranca(marcado)).includes("Escolha um frete novo"), true);
+checar("sem marca e peso igual: liberacao passa", avaliarFreteParaLiberacao(avaliarFreteParaCobranca(cotado())), { bloqueia: false, mensagem: "" });
+checar("marca ausente (quem nao informa): regra de antes", avaliarFreteParaCobranca(cotado({ marcadoDesatualizado: undefined })).motivo, "EM_DIA");
+const abaixoDoCotado = avaliarFreteParaCobranca(cotado({ pesoAtualGramas: 8000 }));
+checar("peso abaixo do cotado: cobranca continua bloqueada", abaixoDoCotado.bloqueia, true);
+checar("peso abaixo do cotado: liberacao nao trava", avaliarFreteParaLiberacao(abaixoDoCotado).bloqueia, false);
+checar("dentro da tolerancia (0,5 g acima): liberacao passa", avaliarFreteParaLiberacao(avaliarFreteParaCobranca(cotado({ pesoAtualGramas: 10000.5 }))).bloqueia, false);
+checar("2 g acima: liberacao recusa", avaliarFreteParaLiberacao(avaliarFreteParaCobranca(cotado({ pesoAtualGramas: 10002 }))).bloqueia, true);
+for (const modalidade of ["RETIRA", "FOB", " fob "]) {
+  const v = avaliarFreteParaCobranca({ ...caso26717, modalidade, marcadoDesatualizado: true });
+  checar(`${modalidade.trim()}: fora da trava (cobranca)`, [v.bloqueia, v.motivo], [false, "SEM_COBRANCA_DE_FRETE"]);
+  checar(`${modalidade.trim()}: fora da trava (liberacao)`, avaliarFreteParaLiberacao(v).bloqueia, false);
+}
+checar("CIF segue a trava", avaliarFreteParaCobranca({ ...caso26717, modalidade: "CIF" }).bloqueia, true);
+const semCusto = avaliarFreteParaCobranca(cotado({ valorFrete: 0, marcadoDesatualizado: true, pesoAtualGramas: 50000 }));
+checar("frete sem custo marcado: fora da trava", [semCusto.bloqueia, avaliarFreteParaLiberacao(semCusto).bloqueia], [false, false]);
+const complementoPendente = avaliarFreteParaCobranca({
+  pesoCotadoGramas: null, pesoAtualGramas: 300, valorFrete: null, temCotacao: false, temItens: true,
+  complemento: { vinculado: true, temFreteAplicado: false, desvinculado: false, modalidade: "CIF" }
+});
+checar("complemento pendente: liberacao nao usa esta trava", avaliarFreteParaLiberacao(complementoPendente).bloqueia, false);
+checar("kg com ate 3 casas", [formatarPesoKg(366.7), formatarPesoKg(19705), formatarPesoKg(20000)], ["0,367 kg", "19,705 kg", "20 kg"]);
 
 console.log(falhas === 0 ? "\nTODOS OS TESTES PASSARAM" : `\n${falhas} TESTE(S) FALHARAM`);
 process.exitCode = falhas === 0 ? 0 : 1;

@@ -80,6 +80,8 @@ import { listVariacoesGlobais } from "@/features/produtos/services/produto-varia
 import { buildPropostaInformalText, formatVariacoesItem, getClienteBonusPercent, isItemPrateleira, pesoUnitarioSemVariacoes, STATUS_INICIAL_MODELO } from "@/features/orcamentos/orcamento-utils";
 import { listarCotacoesFrete } from "@/features/orcamentos/services/frete.service";
 import { freteDoTextoGravado } from "@/features/orcamentos/lib/frete-do-texto";
+import { lerSituacaoFretePedido } from "@/features/orcamentos/services/situacao-frete-pedido";
+import { avaliarFreteParaLiberacao, formatarPesoGramas } from "@/features/orcamentos/services/frete-desatualizado";
 import { parseCurrencyBR } from "@/lib/formatters/currency";
 import type { Cadastro, CadastroEndereco } from "@/features/cadastros/types";
 import type { Produto } from "@/features/produtos/types";
@@ -3849,6 +3851,12 @@ export async function saveProposta(
       return { success: false, errorMessage: "Selecione ou informe o frete antes de salvar o orçamento." };
     }
 
+    const freteDesatualizadoParaGravar =
+      !formState.isAvulso &&
+      modalidadeVigente !== "RETIRA" &&
+      modalidadeVigente !== "FOB" &&
+      chosenFrete?.desatualizado === true;
+
     // Linha que o Salvar grava em `cotacao_frete` (o INSERT mais abaixo usa esta).
     // O frete do texto do box 9 sai dela, relido como o banco o devolve.
     const linhaDaCotacao = {
@@ -3884,7 +3892,16 @@ export async function saveProposta(
       // que é justamente o valor que desliga qualquer comparação.
       peso: formState.isAvulso ? 0 : (chosenFrete?.pesoUsado || resumo.pesoTotal || null),
       // COTACAO (card calculado, so leitura) ou MANUAL; nulo fora de CIF e no antigo.
-      origem: origemParaGravar(chosenFrete, { modalidade: modalidadeVigente, isAvulso: formState.isAvulso === true })
+      origem: origemParaGravar(chosenFrete, { modalidade: modalidadeVigente, isAvulso: formState.isAvulso === true }),
+      // Frete "Preservado" com o peso antigo (19/12/2026, caso 26717): a marca vai
+      // para o banco, com o porquê, e trava cobrança e liberação até o vendedor
+      // escolher um frete novo. RETIRA, FOB e avulsa nunca levam a marca.
+      desatualizado: freteDesatualizadoParaGravar,
+      observacao: freteDesatualizadoParaGravar
+        ? `Desatualizado (Preservado): a recotação por mudança de peso não trouxe o serviço escolhido. ` +
+          `Cotado para ${formatarPesoGramas(Number(chosenFrete?.pesoUsado) || 0)}; o pedido tinha ${formatarPesoGramas(resumo.pesoTotal)} ` +
+          `no Salvar de ${new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}.`
+        : null
     };
 
     // Generate informal WhatsApp text
@@ -5986,7 +6003,7 @@ export type ResultadoLiberacao = {
    * contato do ChatGuru (14/11/2026). `COBERTURA_INCOMPLETA`: as cobranças
    * conferidas não cobrem o total ao centavo (08/12/2026, caso 26226).
    */
-  code?: "LOTES_DIVERGENTES" | "SEM_CONTATO_CHATGURU" | typeof CODIGO_COBERTURA_INCOMPLETA;
+  code?: "LOTES_DIVERGENTES" | "SEM_CONTATO_CHATGURU" | "FRETE_DESATUALIZADO" | typeof CODIGO_COBERTURA_INCOMPLETA;
   /** Cada item cuja quantidade vendida não bate com a soma dos lotes. */
   divergencias?: DivergenciaDeLote[];
 };
@@ -6144,6 +6161,21 @@ export async function liberarPropostaParaProducao(
       divergencias,
       errorMessage: mensagemDasDivergencias(divergencias)
     };
+  }
+
+  // 4b. Frete cotado para o peso de agora (19/12/2026, decisão do Everton,
+  //     caso 26717: liberado com frete de 366,7 g e o pedido pesando 19,7 kg).
+  //     Peso dos itens ACIMA do cotado, ou frete marcado como desatualizado
+  //     (card "Preservado" numa recotação), recusa — sem confirmação para
+  //     passar por cima. Vale para "Liberar e enviar", "Liberar sem enviar" e a
+  //     liberação automática de prateleira, que passam todos por aqui. RETIRA,
+  //     FOB e frete sem custo não entram (regra em frete-desatualizado.ts).
+  //     Falha de leitura recusa, como as conferências acima.
+  const leituraFrete = await lerSituacaoFretePedido(client, idInt);
+  if (!leituraFrete.ok) return { success: false, errorMessage: "Erro ao conferir o frete do pedido." };
+  const vereditoFrete = avaliarFreteParaLiberacao(leituraFrete.situacao);
+  if (vereditoFrete.bloqueia) {
+    return { success: false, code: "FRETE_DESATUALIZADO", errorMessage: vereditoFrete.mensagem };
   }
 
   // 5. Efetivar liberação

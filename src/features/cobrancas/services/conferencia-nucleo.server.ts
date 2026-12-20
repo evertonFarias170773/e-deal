@@ -282,6 +282,25 @@ export async function liberarPrateleiraAutomaticamente(
           id_cliente: null
         });
       }
+      // Frete cotado para outro peso ou desatualizado (19/12/2026, caso 26717):
+      // mesmo aviso no chat, mesmo status.
+      if (liberacao.code === "FRETE_DESATUALIZADO") {
+        await sendPropostaChatMessage({
+          id_int: idInt,
+          mensagem:
+            "Liberação automática para Produção RECUSADA: o frete precisa ser atualizado.\n" +
+            `${liberacao.errorMessage}\nA proposta segue em [REVISAO ATENDENTE]. Escolha um frete novo na aba Fretes, salve e libere pelo botão de sempre.`,
+          tipo: "SISTEMA",
+          autor_uid: usuario.uid || null,
+          autor_nome: LIBERADOR_AUTOMATICO,
+          autor_email: usuario.email || null,
+          setor: "AUTO_FINANCEIRO",
+          avatar: null,
+          visivel_externo: false,
+          anexos: null,
+          id_cliente: null
+        });
+      }
       // Sem contato do ChatGuru (14/11/2026): mesmo aviso no chat, mesmo status.
       if (liberacao.code === "SEM_CONTATO_CHATGURU") {
         await sendPropostaChatMessage({
