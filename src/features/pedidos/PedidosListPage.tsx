@@ -42,6 +42,7 @@ import { dataLimitePorPrazosOuNulo } from "./prazo-producao";
 import { urlDownloadXmlNfe } from "@/lib/fiscal/download-xml-nfe";
 import { abrirLinkDeDocumentoFiscal } from "@/lib/fiscal/documento-nota";
 import { horaPorCategoriaFrete } from "./hora-entrega";
+import { carregarHorasDeCorte } from "./hora-corte.service";
 
 import type { PropostaOperacionalListItem, SetorDoPedido } from "./types";
 import { useRouter } from "next/navigation";
@@ -271,6 +272,7 @@ export function PedidosListPage() {
         proposta.prazosDosProdutos,
         proposta.liberadoProducaoEm
       );
+      await carregarHorasDeCorte();
       const criacao = await criarPedidoParaBoletim({
         id_int: proposta.id_int,
         descricao: `${proposta.clienteNome} - Boletim de entrada`,

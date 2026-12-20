@@ -177,7 +177,8 @@ for (const [arq, marco] of [
 ] as const) {
   confere(`${arq.split("/").slice(-3, -1).join("/")}: manda o pedido para o corte`, ler(arq).includes(marco));
 }
-confere("tela: as três cotações VEPPO mandam o número do pedido", (form0().match(/id_int: idIntParaCorteVeppo\(form\.id_int\)/g) || []).length === 3);
+// 20/12/2026: as três cotações da Azul também mandam o pedido (margem da época), então são 6.
+confere("tela: as três cotações VEPPO (e as três da Azul) mandam o número do pedido", (form0().match(/id_int: idIntParaCorteVeppo\(form\.id_int\)/g) || []).length === 6);
 const motor = ler("src/features/maestro/core/simple/maestro-simple-engine.ts");
 confere("Maestro simples repassa o card da VEPPO", motor.includes("}).then((r) => r.fretes) : Promise.resolve([])"));
 const rota = ler("src/app/api/frete/veppo/route.ts");
@@ -188,8 +189,11 @@ console.log("== D. o card da tela");
 const form = ler("src/features/orcamentos/OrcamentoFormPage.tsx");
 confere(
   "card VEPPO com original mostra \"Original: R$ ... (+20%)\"; card relido do banco (sem original) não",
-  form.includes('(frete.transportadora || "").toUpperCase() === "VEPPO" && frete.valorOriginal !== undefined && (') &&
-    form.includes("Original: {formatCurrency(frete.valorOriginal)} ({rotuloMargemVeppo()})")
+  // 20/12/2026: o rótulo vem da margem do card (Configurações → Fretes); sem ela, +20% como antes.
+  form.includes('(frete.transportadora || "").toUpperCase() === "VEPPO") &&') &&
+    form.includes("frete.valorOriginal !== undefined &&") &&
+    form.includes("Original: {formatCurrency(frete.valorOriginal)} ({rotuloMargemDoCard(frete)})") &&
+    form.includes('return frete.transportadora === "Azul Cargo" ? rotuloMargemAzul(frete.servico) : rotuloMargemVeppo();')
 );
 
 console.log(falhas === 0 ? "\nTudo certo." : `\n${falhas} falha(s).`);

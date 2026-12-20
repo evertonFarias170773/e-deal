@@ -17,6 +17,13 @@ import {
 import { servicosAzulDaCidade, type UnidadeAzul } from "@/features/orcamentos/lib/unidades-azul";
 import { cardsDaRespostaSedex } from "@/features/orcamentos/lib/cotacao-sedex";
 import { CotacaoSemValorError, valorCotadoValido, veppoDeviaTerCotado } from "@/features/orcamentos/lib/cotacao-sem-valor";
+import {
+  CHAVE_POR_SERVICO_AZUL,
+  filtrarServicosDesligados,
+  margemQueVale,
+  servicoFreteAtivo
+} from "@/features/orcamentos/lib/config-frete";
+import { carregarConfigFrete, lerCotacaoEscolhidaDoPedido } from "@/features/orcamentos/services/config-frete.service";
 
 /**
  * Linha de public.cotacao_frete -> card da proposta. A regra mora em
@@ -34,7 +41,14 @@ export async function solicitarCotacaoSedex(input: {
   vol: number;
   cep: string;
   id_int?: number | string;
-}, opcoes: { aoDescartarSemValor?: (servicos: string[]) => void } = {}): Promise<PropostaFrete[]> {
+}, opcoes: {
+  aoDescartarSemValor?: (servicos: string[]) => void;
+  /** Client que lê a configuração (Configurações → Fretes). Ausente = o da sessão. */
+  supabase?: SupabaseClient;
+} = {}): Promise<PropostaFrete[]> {
+  // Configuração (20/12/2026): SEDEX e PAC desligados = nem chama o webhook.
+  const config = await carregarConfigFrete(opcoes.supabase ?? getSupabaseClient());
+  if (!servicoFreteAtivo(config, "correios.sedex") && !servicoFreteAtivo(config, "correios.pac")) return [];
   const cleanCep = input.cep.replace(/\D/g, "");
   
   let finalPeso = input.peso;
@@ -67,7 +81,10 @@ export async function solicitarCotacaoSedex(input: {
   // Item sem valor não vira card; nenhum com valor lança CotacaoSemValorError
   // (lib/cotacao-sedex, 11/11/2026, caso 25058).
   const data: unknown = await response.json();
-  return cardsDaRespostaSedex(data, { peso: input.peso, id_int: input.id_int, volumes: finalVol }, opcoes.aoDescartarSemValor);
+  return filtrarServicosDesligados(
+    config,
+    cardsDaRespostaSedex(data, { peso: input.peso, id_int: input.id_int, volumes: finalVol }, opcoes.aoDescartarSemValor)
+  );
 }
 
 /**
@@ -217,6 +234,8 @@ async function cotarGrupoAzul(
     pesoGramas: number;
     servicosPermitidos: readonly string[] | null;
     aoDescartarSemValor: (servico: string) => void;
+    margemPercentualDe: (servicoGravado: string) => number;
+    servicoAtivo: (servicoGravado: string) => boolean;
   }
 ): Promise<PropostaFrete[]> {
   const response = await fetch(URL_COTACAO_AZUL, {
@@ -239,7 +258,9 @@ async function cotarGrupoAzul(
     pesoGramas: input.pesoGramas,
     plano,
     servicosPermitidos: input.servicosPermitidos,
-    aoDescartarSemValor: input.aoDescartarSemValor
+    aoDescartarSemValor: input.aoDescartarSemValor,
+    margemPercentualDe: input.margemPercentualDe,
+    servicoAtivo: input.servicoAtivo
   });
 }
 
@@ -256,6 +277,19 @@ export async function solicitarCotacaoAzulCargo(
   },
   opcoes: { supabase?: SupabaseClient; aoDescartarSemValor?: (servicos: string[]) => void } = {}
 ): Promise<PropostaFrete[]> {
+  // Configuração (20/12/2026): serviços desligados e margem. O pedido que já
+  // tem um serviço da Azul escolhido cota esse serviço com a margem da época.
+  const clientConfig = opcoes.supabase ?? getSupabaseClient();
+  const config = await carregarConfigFrete(clientConfig);
+  const chaveAzul = (servicoGravado: string) => CHAVE_POR_SERVICO_AZUL[String(servicoGravado ?? "").trim().toUpperCase()] ?? null;
+  const servicoAtivo = (servicoGravado: string) => servicoFreteAtivo(config, chaveAzul(servicoGravado));
+  if (!["ECOMM", "AZUL STANDARD", "AZUL EXPRESSO", "AZUL PREMIUM"].some(servicoAtivo)) return [];
+  const escolhida = input.id_int ? await lerCotacaoEscolhidaDoPedido(clientConfig, input.id_int) : null;
+  const margemPercentualDe = (servicoGravado: string) => {
+    const chave = chaveAzul(servicoGravado);
+    return chave ? margemQueVale(config, chave, escolhida).percentual : 0;
+  };
+
   let servicosPermitidos: readonly string[] | null = null;
   if (input.verificarUnidade) {
     const client = opcoes.supabase ?? getSupabaseClient();
@@ -283,10 +317,14 @@ export async function solicitarCotacaoAzulCargo(
     servicosPermitidos,
     aoDescartarSemValor: (servico: string) => {
       semValor.push(servico);
-    }
+    },
+    margemPercentualDe,
+    servicoAtivo
   };
   const pesoTotalKg = input.peso / 1000;
-  const grupos: GrupoCotacaoAzul[] = ["ECOMM", "DEMAIS"];
+  const grupos: GrupoCotacaoAzul[] = (["ECOMM", "DEMAIS"] as GrupoCotacaoAzul[]).filter((g) =>
+    g === "ECOMM" ? servicoAtivo("ECOMM") : ["AZUL STANDARD", "AZUL EXPRESSO", "AZUL PREMIUM"].some(servicoAtivo)
+  );
 
   const resultados = await Promise.allSettled(
     grupos.map((grupo) => cotarGrupoAzul(planejarCotacaoAzul(pesoTotalKg, grupo), ctx))
@@ -392,9 +430,11 @@ export async function solicitarCotacaoTransportadoras(
 
   const results: PropostaFrete[] = [];
   const idIntNum = typeof input.id_int === "number" ? input.id_int : (Number(input.id_int) || 0);
+  // Configuração (20/12/2026): cada uma liga e desliga em Configurações → Fretes.
+  const config = await carregarConfigFrete(client);
 
   // sm = Transportadora São Miguel
-  if (row.sm !== undefined && row.sm > 0) {
+  if (servicoFreteAtivo(config, "sao_miguel") && row.sm !== undefined && row.sm > 0) {
     results.push({
       id: "frete_transp_sm",
       id_int: idIntNum,
@@ -416,9 +456,25 @@ export async function solicitarCotacaoTransportadoras(
   // fazia a Unesul aparecer sempre como a opção mais barata da lista).
   // O histórico segue legível: `normalizarTipoFrete` continua reconhecendo
   // "UNESUL" para as 35 cotações e 5 escolhas já gravadas.
+  // 20/12/2026: a decisão foi para Configurações → Fretes, onde a Unesul nasce
+  // DESLIGADA. Ligada lá, ela volta com o valor que a RPC devolver (as tarifas
+  // da tabela `transportadoras` não mudaram: conferir antes de ligar).
+  if (servicoFreteAtivo(config, "unesul") && row.un !== undefined && row.un > 0) {
+    results.push({
+      id: "frete_transp_un",
+      id_int: idIntNum,
+      transportadora: "Transportadora Unesul",
+      servico: "UNESUL",
+      valor: Number(row.un),
+      prazo: "Sob consulta",
+      observacao: "Cotação via transportadora",
+      escolhido: false,
+      pesoUsado: input.peso
+    });
+  }
 
   // mb = Motoboy
-  if (row.mb !== undefined && row.mb > 0) {
+  if (servicoFreteAtivo(config, "motoboy") && row.mb !== undefined && row.mb > 0) {
     results.push({
       id: "frete_transp_mb",
       id_int: idIntNum,

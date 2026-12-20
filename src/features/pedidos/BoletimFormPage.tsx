@@ -29,6 +29,7 @@ import {
   maiorPrazoDiasUteis
 } from "./prazo-producao";
 import { horaPorCategoriaFrete } from "./hora-entrega";
+import { carregarHorasDeCorte } from "./hora-corte.service";
 import { GerarPdfBoletimModal } from "./components/GerarPdfBoletimModal";
 import {
   listarPropostasLiberadasParaBoletim,
@@ -669,6 +670,7 @@ export function BoletimFormPage() {
       }
 
       if (boletins.length === 0) {
+        await carregarHorasDeCorte();
         const hora = horaPorCategoriaFrete(base.categoriaFrete);
         if (hora) setBoletimHora(hora);
       }
@@ -1380,6 +1382,7 @@ export function BoletimFormPage() {
         setDataPrevistaEntrega(
           (await calcularDataLimitePorProdutos(itensAtivos, baseDoPrazo.liberadoProducaoEm)) ?? ""
         );
+        await carregarHorasDeCorte();
         setBoletimHora(horaPorCategoriaFrete(baseDoPrazo.categoriaFrete) ?? "");
         
         setObsImpressao("");

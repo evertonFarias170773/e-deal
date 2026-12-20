@@ -45,6 +45,8 @@ export interface OpcaoFrete {
   prazo: string;
   /** Subtotal dos itens + valor desta opção (calculado no servidor) */
   totalComFrete?: number;
+  /** Margem em % já aplicada no valor (Configurações → Fretes); gravada na cotação. Só o servidor usa. */
+  margemPercentual?: number;
 }
 
 export interface CotacaoFreteResult {
@@ -131,6 +133,7 @@ function mapearOpcao(f: PropostaFrete): OpcaoFrete | null {
     servico: f.servico || '',
     valor: Number(valor.toFixed(2)),
     prazo: f.prazo || 'Sob consulta',
+    ...(typeof f.margemPercentual === 'number' ? { margemPercentual: f.margemPercentual } : {}),
   };
 }
 
@@ -191,7 +194,7 @@ export async function cotarOpcoesFretePorEndereco(
       porFonte('SEDEX', () =>
         solicitarCotacaoSedex(
           { peso: pesoGramas, vol: volumes, cep: endereco.cep },
-          { aoDescartarSemValor: semValor('SEDEX') },
+          { supabase: params.supabase, aoDescartarSemValor: semValor('SEDEX') },
         ),
       ),
     ];
@@ -205,6 +208,8 @@ export async function cotarOpcoesFretePorEndereco(
               valorTotal: params.valorTotal,
               destino: { cidade: endereco.cidade, uf: endereco.uf },
               verificarUnidade: params.verificarUnidadeAzul === true,
+              // Recotação: a margem da época (Configurações → Fretes, 20/12/2026).
+              id_int: params.idIntPedido,
             },
             { supabase: params.supabase, aoDescartarSemValor: semValor('AZUL') },
           ),

@@ -234,7 +234,8 @@ export const CATALOGO_PERMISSOES: Record<string, PermissionDefinition[]> = {
     { key: "config.view",        label: "Acessar Configurações",      desc: "Permite acessar o hub de Configurações do sistema.",                                   critica: false },
     { key: "config.empresas",    label: "Gerenciar Empresas",         desc: "Permite cadastrar e editar empresas e filiais do grupo.",                              critica: true  },
     { key: "config.integracoes", label: "Configurar Integrações",     desc: "Permite configurar integrações externas (N8N, gateways de pagamento, etc.).",          critica: true  },
-    { key: "config.faturamento", label: "Configurar Faturamento",     desc: "Permite configurar parâmetros de cobrança, vencimentos e meios de pagamento.",         critica: true  }
+    { key: "config.faturamento", label: "Configurar Faturamento",     desc: "Permite configurar parâmetros de cobrança, vencimentos e meios de pagamento.",         critica: true  },
+    { key: "fretes.configurar",  label: "Configurar Fretes",          desc: "Permite mudar margem, ligar e desligar fontes de frete, cidades da VEPPO, unidades da Azul e hora de corte (Configurações → Fretes).", critica: true  }
   ]
 };
 

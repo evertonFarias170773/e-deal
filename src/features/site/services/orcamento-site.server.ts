@@ -206,7 +206,8 @@ function freteDaProposta(cartao: OpcaoFrete, pesoGramas: number): PropostaFrete 
     prazo: cartao.prazo,
     observacao: "",
     escolhido: true,
-    pesoUsado: pesoGramas
+    pesoUsado: pesoGramas,
+    margemPercentual: typeof cartao.margemPercentual === "number" ? cartao.margemPercentual : null
   };
 }
 

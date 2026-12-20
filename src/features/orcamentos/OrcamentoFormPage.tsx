@@ -103,6 +103,7 @@ import { solicitarCotacaoSedex, solicitarCotacaoAzulCargo, solicitarCotacaoTrans
 import { rotuloMargemAzul } from "@/features/orcamentos/lib/cotacao-azul";
 import { fontesQueNaoCotaram, type ResultadoDaFonte } from "@/features/orcamentos/lib/cotacao-sem-valor";
 import { idIntParaCorteVeppo, rotuloMargemVeppo } from "@/features/orcamentos/lib/cotacao-veppo";
+import { rotuloDaMargem } from "@/features/orcamentos/lib/config-frete";
 import {
   resolverTransportadoraParceira,
   transportadoraPrecisaCorrecao,
@@ -248,6 +249,12 @@ const normalizeFreteKey = (f: { transportadora: string; servico: string }): stri
 
   return `${trans}|${serv}`.trim();
 };
+
+/** Rótulo da margem do card ("+15%"): a gravada no card; sem ela, a regra de antes. */
+function rotuloMargemDoCard(frete: PropostaFrete): string | null {
+  if (typeof frete.margemPercentual === "number") return rotuloDaMargem(frete.margemPercentual);
+  return frete.transportadora === "Azul Cargo" ? rotuloMargemAzul(frete.servico) : rotuloMargemVeppo();
+}
 
 const areFreightsEqual = (f1: PropostaFrete, f2: PropostaFrete) => {
   return normalizeFreteKey(f1) === normalizeFreteKey(f2);
@@ -2434,6 +2441,8 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
               valorTotal: resumo.subtotalProdutos,
               // Azul só onde há unidade de retirada (lib/unidades-azul).
               destino: { cidade, uf },
+              // Pedido já cotado recota com a margem da época (Configurações → Fretes).
+              id_int: idIntParaCorteVeppo(form.id_int),
               verificarUnidade: true
             }, { aoDescartarSemValor: (s) => { azulFonte.descartados = s; } });
           } catch (err) {
@@ -4049,6 +4058,8 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
             cep,
             valorTotal: resumo.subtotalProdutos,
             destino: { cidade, uf },
+            // Pedido já cotado recota com a margem da época (Configurações → Fretes).
+            id_int: idIntParaCorteVeppo(form.id_int),
             verificarUnidade: true
           }, { aoDescartarSemValor: (s) => { azulFonte.descartados = s; } }).catch(anotarErro(azulFonte))
       ).finally(() => setIsQuotingAzul(false)),
@@ -4226,6 +4237,8 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
             valorTotal: resumo.subtotalProdutos,
             // Azul só onde há unidade de retirada (lib/unidades-azul).
             destino: { cidade, uf },
+            // Pedido já cotado recota com a margem da época (Configurações → Fretes).
+            id_int: idIntParaCorteVeppo(form.id_int),
             verificarUnidade: true
           }, { aoDescartarSemValor: (s) => { azulFonte.descartados = s; } });
         } catch (err) {
@@ -8476,16 +8489,14 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
                               {formatCurrency(frete.valor)}
                             </p>
                           )}
-                          {/* Margem por serviço (lib/cotacao-azul): só o ECOMM leva +15%; sem margem, sem linha. */}
-                          {frete.transportadora === "Azul Cargo" && frete.valorOriginal !== undefined && rotuloMargemAzul(frete.servico) !== null && (
+                          {/* Margem da Azul e da VEPPO (Configurações → Fretes, 20/12/2026): a do card
+                              (a da configuração, ou a da época na recotação). Sem margem, sem linha. Só card
+                              cotado agora traz o original; card relido do banco, não. */}
+                          {(frete.transportadora === "Azul Cargo" || (frete.transportadora || "").toUpperCase() === "VEPPO") &&
+                            frete.valorOriginal !== undefined &&
+                            rotuloMargemDoCard(frete) !== null && (
                             <p className="text-xs font-medium text-slate-500 mt-0.5">
-                              Original: {formatCurrency(frete.valorOriginal)} ({rotuloMargemAzul(frete.servico)})
-                            </p>
-                          )}
-                          {/* VEPPO +20% (lib/cotacao-veppo): só card cotado agora traz o original; card relido do banco, não. */}
-                          {(frete.transportadora || "").toUpperCase() === "VEPPO" && frete.valorOriginal !== undefined && (
-                            <p className="text-xs font-medium text-slate-500 mt-0.5">
-                              Original: {formatCurrency(frete.valorOriginal)} ({rotuloMargemVeppo()})
+                              Original: {formatCurrency(frete.valorOriginal)} ({rotuloMargemDoCard(frete)})
                             </p>
                           )}
                         </div>

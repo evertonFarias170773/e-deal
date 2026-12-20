@@ -12,7 +12,8 @@ import {
   ArrowRight,
   ShieldCheck,
   PackageCheck,
-  Landmark
+  Landmark,
+  Truck
 } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { hasPermissao } from "@/features/auth/usuarios.service";
@@ -113,8 +114,9 @@ export default function ConfiguracoesHubPage() {
   const podeIntegracaoLisiton = user.isSuperAdmin || user.isAdmin || hasPermissao(user, "config.integracoes");
   // Contas a Pagar (10/12/2026): so "Administrar Contas a Pagar", sem o atalho de isAdmin (regra do banco).
   const podeContasPagar = hasPermissao(user, "contas_pagar.admin");
+  const podeFretes = hasPermissao(user, "fretes.configurar");
 
-  if (!isAuthorized && !podeEmpresas && !podeIntegracaoLisiton && !podeContasPagar) {
+  if (!isAuthorized && !podeEmpresas && !podeIntegracaoLisiton && !podeContasPagar && !podeFretes) {
     return (
       <div className="max-w-7xl mx-auto py-6 px-4">
         <AcessoNegado />
@@ -189,6 +191,14 @@ export default function ConfiguracoesHubPage() {
             description="Contas bancárias de onde as empresas pagam (uso e saldo inicial) e as categorias das despesas, em árvore."
             href="/configuracoes/contas-a-pagar"
             icon={Landmark}
+          />
+        ) : null}
+        {podeFretes ? (
+          <ConfigHubCard
+            title="Fretes"
+            description="Margem por transportadora e serviço, fontes ligadas, cidades da VEPPO, unidades da Azul, hora de corte e quem pode editar o valor do frete, com o histórico."
+            href="/configuracoes/fretes"
+            icon={Truck}
           />
         ) : null}
         <ConfigHubCard

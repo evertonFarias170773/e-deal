@@ -279,6 +279,8 @@ export const navigationSections: NavigationSection[] = [
       // Contas a Pagar, P2 (10/12/2026): contas bancarias de pagamento e categorias. Mesma regra da
       // tela e do banco: so "Administrar Contas a Pagar" (hoje so o Super Administrador).
       { label: "Contas a Pagar", href: "/configuracoes/contas-a-pagar", icon: Landmark, requiresPermissao: "contas_pagar.admin", abreSecaoConfig: true },
+      // Configuração de frete pela diretoria (20/12/2026): só "Configurar Fretes".
+      { label: "Fretes", href: "/configuracoes/fretes", icon: Truck, requiresPermissao: "fretes.configurar", abreSecaoConfig: true },
       { label: "Integrações", href: "/configuracoes/integracoes", icon: Blocks, disabled: true },
       { label: "Faturamento e Cobranças", href: "/configuracoes/faturamento", icon: Receipt, disabled: true },
       { label: "Parâmetros Fiscais", href: "/configuracoes/fiscal", icon: SlidersHorizontal, disabled: true }

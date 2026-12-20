@@ -103,6 +103,7 @@ export type PlanoGravacaoFrete = {
     origem: "COTACAO";
     cep: string;
     escolhido: true;
+    margem_percentual: number | null;
   };
 };
 
@@ -111,7 +112,7 @@ export type PlanoGravacaoFrete = {
  * (frete CIF a zero sem o cliente poder editar o frete).
  */
 export function planoDaGravacao(args: {
-  cartao: { id: string; transportadora: string; servico: string; valor: number; prazo: string };
+  cartao: { id: string; transportadora: string; servico: string; valor: number; prazo: string; margemPercentual?: number | null };
   pesoGramas: number;
   cep: string;
   idTransportadoraAtual: number | null;
@@ -155,7 +156,9 @@ export function planoDaGravacao(args: {
       peso: args.pesoGramas,
       origem: "COTACAO",
       cep: args.cep,
-      escolhido: true
+      escolhido: true,
+      // Margem da época (Configurações → Fretes, 20/12/2026): a recotação usa esta.
+      margem_percentual: typeof cartao.margemPercentual === "number" ? cartao.margemPercentual : null
     }
   };
 }

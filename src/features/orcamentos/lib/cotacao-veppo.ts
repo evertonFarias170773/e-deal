@@ -55,9 +55,12 @@ export function idIntParaCorteVeppo(idIntDoFormulario: string | number | null | 
 /** Multiplicador do frete da VEPPO. 1,20 = +20%. */
 export const MARGEM_VEPPO = 1.2;
 
-/** Rótulo do acréscimo para o card ("+20%"). */
-export function rotuloMargemVeppo(): string {
-  return `+${Math.round((MARGEM_VEPPO - 1) * 100)}%`;
+/** Percentual de antes da configuração (20/12/2026): 20%. */
+export const MARGEM_VEPPO_PERCENTUAL = Math.round((MARGEM_VEPPO - 1) * 100);
+
+/** Rótulo do acréscimo para o card ("+20%"). Sem argumento = o de antes. */
+export function rotuloMargemVeppo(percentual: number = MARGEM_VEPPO_PERCENTUAL): string {
+  return `+${Number(percentual.toFixed(2))}%`;
 }
 
 /**
@@ -72,8 +75,13 @@ export function valorVeppoValido(valor: unknown): valor is number {
  * Valor do card a partir do valor do n8n: × 1,20, arredondado ao centavo mais
  * próximo. A conta é em centavos inteiros para 42,45 dar 50,94 e não 50,939999.
  */
-export function aplicarMargemVeppo(valorN8n: number): { valorOriginal: number; valorFinal: number } {
+export function aplicarMargemVeppo(
+  valorN8n: number,
+  percentual: number = MARGEM_VEPPO_PERCENTUAL
+): { valorOriginal: number; valorFinal: number } {
+  // 20/12/2026: o percentual vem de Configurações → Fretes (ou da cotação gravada,
+  // na recotação). Com 20 a conta é idêntica à de antes (× 120 / 100).
   const centavosOriginal = Math.round(valorN8n * 100);
-  const centavosFinal = Math.round((centavosOriginal * Math.round(MARGEM_VEPPO * 100)) / 100);
+  const centavosFinal = Math.round((centavosOriginal * Math.round((100 + percentual) * 100)) / 10000);
   return { valorOriginal: centavosOriginal / 100, valorFinal: centavosFinal / 100 };
 }

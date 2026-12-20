@@ -30,6 +30,8 @@ export type LinhaDaCotacao = {
   /** Lançamento do frete manual (20/12/2026), embutido pela leitura: `fretes_manuais` por `id_frete_manual`. */
   id_frete_manual?: number | null;
   frete_manual?: LinhaFreteManual | null;
+  /** Margem em % aplicada na cotação (20/12/2026, Configurações → Fretes); null = gravada antes. */
+  margem_percentual?: number | string | null;
 };
 
 /** Linha de `cotacao_frete` -> card da proposta. Única leitura (frete.service usa esta). */
@@ -50,6 +52,10 @@ export function mapCotacaoRowToPropostaFrete(row: LinhaDaCotacao): PropostaFrete
     ...(row.desatualizado === true ? { desatualizado: true } : {}),
     // Frete manual com rastreio (20/12/2026): contato, cotação, anexo e autor voltam com o card.
     ...(row.frete_manual ? { freteManual: dadosDaLinhaFreteManual(row.frete_manual) } : {}),
+    // Margem da época (20/12/2026): relida como gravada; null = cotação de antes da tela.
+    ...(row.margem_percentual !== undefined
+      ? { margemPercentual: row.margem_percentual === null || row.margem_percentual === "" ? null : Number(row.margem_percentual) }
+      : {}),
     // Card calculado relido: o valor gravado E o do card (ele nao se edita).
     ...(origem === "COTACAO" ? { valorCotado: Number(row.valor || 0) } : {})
   };

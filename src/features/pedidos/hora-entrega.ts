@@ -37,13 +37,35 @@ export const HORA_POR_CATEGORIA_FRETE: Readonly<Record<string, string>> = {
 };
 
 /**
+ * Desde 20/12/2026 a diretoria muda as horas em Configurações → Fretes
+ * (`fretes_config_hora_corte`). A tabela acima e a reserva: vale enquanto a
+ * configuracao nao foi lida (ou nao pode ser lida). Quem le e
+ * `carregarHorasDeCorte` (hora-corte.service), que chama `definirHorasDeCorte`.
+ */
+let horasVigentes: Readonly<Record<string, string>> = HORA_POR_CATEGORIA_FRETE;
+
+/** Troca a tabela vigente. Categoria ausente na tabela nova fica com a reserva. */
+export function definirHorasDeCorte(tabela: Readonly<Record<string, string>> | null): void {
+  horasVigentes = tabela ? { ...HORA_POR_CATEGORIA_FRETE, ...tabela } : HORA_POR_CATEGORIA_FRETE;
+}
+
+/** "14:00:00" (time do Postgres) -> "14:00". Fora do formato: null. */
+export function horaDoBanco(valor: unknown): string | null {
+  const m = /^(\d{2}):(\d{2})/.exec(String(valor ?? ""));
+  return m ? `${m[1]}:${m[2]}` : null;
+}
+
+/**
  * A hora de corte da categoria, ou `null` quando nao ha uma definida.
  *
- * Funcao pura: normaliza espaco e caixa, e nao inventa nada para o que nao
- * estiver na tabela.
+ * Funcao pura sobre a tabela vigente (ou a passada): normaliza espaco e caixa,
+ * e nao inventa nada para o que nao estiver na tabela.
  */
-export function horaPorCategoriaFrete(categoria: string | null | undefined): string | null {
+export function horaPorCategoriaFrete(
+  categoria: string | null | undefined,
+  tabela: Readonly<Record<string, string>> = horasVigentes
+): string | null {
   const chave = String(categoria ?? "").trim().toUpperCase();
   if (!chave) return null;
-  return HORA_POR_CATEGORIA_FRETE[chave] ?? null;
+  return tabela[chave] ?? null;
 }

@@ -1,6 +1,7 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import { PROPOSTA_STATUS_GROUP_ATIVO_CLIENTE } from "@/features/orcamentos/constants";
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { margemParaGravar } from "@/features/orcamentos/services/config-frete.service";
 import {
   categoriaDerivadaDaEscolha,
   categoriaEfetiva,
@@ -3871,9 +3872,20 @@ export async function saveProposta(
       modalidadeVigente !== "FOB" &&
       chosenFrete?.desatualizado === true;
 
+    // Margem aplicada no card escolhido (Configurações → Fretes, 20/12/2026): vai
+    // para a cotação, e a recotação do pedido usa esta (a "margem da época").
+    const margemPercentualParaGravar = formState.isAvulso
+      ? null
+      : await margemParaGravar(
+          client,
+          chosenFrete,
+          origemParaGravar(chosenFrete, { modalidade: modalidadeVigente, isAvulso: false }) === "COTACAO"
+        );
+
     // Linha que o Salvar grava em `cotacao_frete` (o INSERT mais abaixo usa esta).
     // O frete do texto do box 9 sai dela, relido como o banco o devolve.
     const linhaDaCotacao = {
+      margem_percentual: margemPercentualParaGravar,
       // Sem card (RETIRA/FOB), `freteNome` é a decisão real: a transportadora
       // declarada em FOB — ou "Motoboy" — e "RETIRADA" no balcão. É o mesmo
       // texto que vai para `propostas.frete_escolhido`, então as duas pontas

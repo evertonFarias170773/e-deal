@@ -227,6 +227,13 @@ export function mapearCotacoesAzul(
     servicosPermitidos?: readonly string[] | null;
     /** Serviço que veio sem valor (Total vazio ou zero): não vira card (11/11/2026). */
     aoDescartarSemValor?: (servico: string) => void;
+    /**
+     * Margem em % do serviço gravado (20/12/2026, Configurações → Fretes, ou a
+     * margem da época do pedido). Ausente = a regra antiga (`margemDoServicoAzul`).
+     */
+    margemPercentualDe?: (servicoGravado: string) => number;
+    /** Serviço desligado na configuração não vira card (20/12/2026). Ausente = todos. */
+    servicoAtivo?: (servicoGravado: string) => boolean;
   }
 ): PropostaFrete[] {
   const { plano, servicosPermitidos } = input;
@@ -238,6 +245,7 @@ export function mapearCotacoesAzul(
     const servico = nomeServicoAzul(nomeApi);
     if (servico === null) continue;
     if (servicosPermitidos && !servicosPermitidos.includes(nomeApi)) continue;
+    if (input.servicoAtivo && !input.servicoAtivo(servico)) continue;
 
     const prazo = item.Prazo as number | undefined;
     // d envios ECOMM = d cotações iguais; o n8n só repassa o Total, então é só ele.
@@ -247,7 +255,11 @@ export function mapearCotacoesAzul(
       input.aoDescartarSemValor?.(servico);
       continue;
     }
-    const margem = margemDoServicoAzul(servico);
+    const margemPercentual = input.margemPercentualDe
+      ? input.margemPercentualDe(servico)
+      : Math.round((margemDoServicoAzul(servico) - 1) * 10000) / 100;
+    // (100 + %) / 100: com 15% dá exatamente o 1,15 de antes.
+    const margem = (100 + margemPercentual) / 100;
     const valorFinal = total * margem;
     const prazoText = prazo ? (prazo === 1 ? "1 dia útil" : `${prazo} dias úteis`) : "Sob consulta";
     const idCotacao = item.ID_Cotacao !== undefined ? Number(item.ID_Cotacao) : undefined;
@@ -268,6 +280,7 @@ export function mapearCotacoesAzul(
       pesoUsado: input.pesoGramas,
       valorOriginal: total,
       valorMargem: valorFinal,
+      margemPercentual,
       volumes: volumesTotais,
       pesoKg: plano.pesoTotalKg,
       id_cotacao: idCotacao

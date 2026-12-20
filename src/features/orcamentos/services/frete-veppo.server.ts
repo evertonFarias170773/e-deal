@@ -10,6 +10,10 @@
  * Desde 03/11/2026 o valor do n8n leva +20% aqui, uma vez só (lib/cotacao-veppo),
  * exceto no pedido que já tinha a VEPPO escolhida antes disso (corte por pedido).
  *
+ * 20/12/2026: liga/desliga e a margem vêm de Configurações → Fretes
+ * (`fretes_config_servicos`, chave "veppo"). Pedido que já tem a VEPPO
+ * escolhida recota com a margem gravada naquela cotação (a da época).
+ *
  * Só leitura no banco; nada é gravado.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -26,6 +30,8 @@ import {
   rotuloMargemVeppo,
   valorVeppoValido
 } from "@/features/orcamentos/lib/cotacao-veppo";
+import { margemQueVale, servicoFreteAtivo } from "@/features/orcamentos/lib/config-frete";
+import { carregarConfigFrete, lerCotacaoEscolhidaDoPedido } from "@/features/orcamentos/services/config-frete.service";
 
 export const WEBHOOK_VEPPO = "https://10074.hostoo.net.br/webhook/coordenadas";
 
@@ -86,6 +92,10 @@ export async function cotarVeppoNoServidor(
   // 1. Regra de sempre: fora dela, nenhuma cotação, como hoje.
   if (!regraAtualPermiteVeppo(input.uf, input.cidade)) return { status: "FORA_DA_REGRA", fretes: [] };
 
+  // 1b. Configuração: VEPPO desligada some de todo lugar.
+  const config = await carregarConfigFrete(deps.clienteServico());
+  if (!servicoFreteAtivo(config, "veppo")) return { status: "DESLIGADA", fretes: [] };
+
   // 2. Lista de cidades atendidas.
   const atendidas = await lerCidadesAtendidas(deps.clienteServico);
   if (!atendidas) {
@@ -101,6 +111,14 @@ export async function cotarVeppoNoServidor(
   if (legada === null) {
     console.warn(`[frete-veppo] corte do acrescimo nao conferido para #${idIntNum}: VEPPO nao cotada`);
     return { status: "CORTE_NAO_CONFERIDO", fretes: [] };
+  }
+
+  // 3b. Margem: a da época quando o pedido já tem a VEPPO escolhida (gravada
+  //     na cotação; sem gravação = os 20% de antes), senão a da configuração.
+  let percentualMargem = 0;
+  if (!legada) {
+    const escolhida = idIntNum > 0 ? await lerCotacaoEscolhidaDoPedido(deps.clienteServico(), idIntNum) : null;
+    percentualMargem = margemQueVale(config, "veppo", escolhida).percentual;
   }
 
   // 4. Webhook, exatamente como antes.
@@ -131,8 +149,8 @@ export async function cotarVeppoNoServidor(
       return { status: "SEM_COTACAO", fretes: [] };
     }
 
-    // Pedido antigo: o card de antes de 03/11/2026, sem acréscimo e sem a linha "Original".
-    if (legada) {
+    // Pedido antigo (ou margem zero): o card de antes de 03/11/2026, sem acréscimo e sem a linha "Original".
+    if (legada || percentualMargem === 0) {
       return {
         status: "COTADA",
         fretes: [{
@@ -144,13 +162,14 @@ export async function cotarVeppoNoServidor(
           prazo: "Sob consulta",
           observacao: "Cotação via VEPPO",
           escolhido: false,
-          pesoUsado: input.peso
+          pesoUsado: input.peso,
+          margemPercentual: 0
         }]
       };
     }
 
     // +20% sobre o valor do n8n (lib/cotacao-veppo). Único ponto da conta.
-    const { valorOriginal, valorFinal } = aplicarMargemVeppo(data.valor_frete);
+    const { valorOriginal, valorFinal } = aplicarMargemVeppo(data.valor_frete, percentualMargem);
     const originalTexto = valorOriginal.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
     return {
@@ -162,11 +181,12 @@ export async function cotarVeppoNoServidor(
         servico: "VEPPO",
         valor: valorFinal,
         prazo: "Sob consulta",
-        observacao: `Cotação via VEPPO | Valor original: ${originalTexto} (${rotuloMargemVeppo()})`,
+        observacao: `Cotação via VEPPO | Valor original: ${originalTexto} (${rotuloMargemVeppo(percentualMargem)})`,
         escolhido: false,
         pesoUsado: input.peso,
         valorOriginal,
-        valorMargem: valorFinal
+        valorMargem: valorFinal,
+        margemPercentual: percentualMargem
       }]
     };
   } catch (error) {

@@ -147,6 +147,12 @@ export type PropostaFrete = {
   pesoUsado: number;
   valorOriginal?: number;
   valorMargem?: number;
+  /**
+   * Margem em % aplicada no valor (Azul, VEPPO; 20/12/2026). Vai para
+   * `cotacao_frete.margem_percentual` e é a "margem da época" na recotação.
+   * Ausente/nula = sem margem configurável ou cotação anterior a 20/12/2026.
+   */
+  margemPercentual?: number | null;
   volumes?: number;
   pesoKg?: number;
   id_cotacao?: number;
