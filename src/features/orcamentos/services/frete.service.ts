@@ -82,7 +82,8 @@ export async function listarCotacoesFrete(id_int: number): Promise<PropostaFrete
 
   const { data, error } = await client
     .from("cotacao_frete")
-    .select("*")
+    // O lançamento do frete manual vem junto (20/12/2026, fretes_manuais).
+    .select("*, frete_manual:fretes_manuais!id_frete_manual(*)")
     .eq("id_int", id_int)
     .order("id", { ascending: true });
 

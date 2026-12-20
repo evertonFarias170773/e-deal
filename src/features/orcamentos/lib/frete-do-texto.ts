@@ -1,5 +1,6 @@
 import type { PropostaFrete } from "@/features/orcamentos/types";
 import { transportadoraDoServicoGravado } from "@/features/orcamentos/lib/transportadoras-parceiras";
+import { dadosDaLinhaFreteManual, type LinhaFreteManual } from "@/features/orcamentos/lib/frete-manual";
 
 /**
  * O card de frete como o banco o devolve (14/11/2026).
@@ -26,6 +27,9 @@ export type LinhaDaCotacao = {
   desatualizado?: boolean | null;
   /** Por que ficou desatualizado, com os pesos; só rastreio (19/12/2026). */
   observacao?: string | null;
+  /** Lançamento do frete manual (20/12/2026), embutido pela leitura: `fretes_manuais` por `id_frete_manual`. */
+  id_frete_manual?: number | null;
+  frete_manual?: LinhaFreteManual | null;
 };
 
 /** Linha de `cotacao_frete` -> card da proposta. Única leitura (frete.service usa esta). */
@@ -44,6 +48,8 @@ export function mapCotacaoRowToPropostaFrete(row: LinhaDaCotacao): PropostaFrete
     pesoUsado: Number(row.peso || 0),
     origem,
     ...(row.desatualizado === true ? { desatualizado: true } : {}),
+    // Frete manual com rastreio (20/12/2026): contato, cotação, anexo e autor voltam com o card.
+    ...(row.frete_manual ? { freteManual: dadosDaLinhaFreteManual(row.frete_manual) } : {}),
     // Card calculado relido: o valor gravado E o do card (ele nao se edita).
     ...(origem === "COTACAO" ? { valorCotado: Number(row.valor || 0) } : {})
   };

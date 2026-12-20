@@ -4,6 +4,7 @@ import { contaCorrenteCreditos } from "./definicoes/conta-corrente-creditos";
 import { curvaAbcClientes } from "./definicoes/curva-abc-clientes";
 import { fretePorTransportadora } from "./definicoes/frete-por-transportadora";
 import { fretesDespachadosLista } from "./definicoes/fretes-despachados-lista";
+import { fretesManuais } from "./definicoes/fretes-manuais";
 import { notasFiscais } from "./definicoes/notas-fiscais";
 import { pagamentoComissao } from "./definicoes/pagamento-comissao";
 import { produtosPorCategoria } from "./definicoes/produtos-por-categoria";
@@ -21,6 +22,7 @@ export const RELATORIOS: RelatorioDef[] = [
   curvaAbcClientes,
   vendasPorCidade,
   pagamentoComissao,
+  fretesManuais,
   retrabalhos,
   contaCorrenteCreditos,
   conferenciaPagamentos,

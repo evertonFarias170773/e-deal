@@ -7,7 +7,7 @@ import { Fragment, useMemo, useState, useEffect, useRef, useCallback } from "rea
 import { useRouter, useSearchParams } from "next/navigation";
 import { useUrlFilters } from "@/hooks/useUrlFilters";
 import { codecs } from "@/lib/url-state";
-import { Copy, Search, Trash2, X, Edit2, AlertTriangle, AlertOctagon, Check, ExternalLink } from "lucide-react";
+import { Copy, Search, Trash2, X, Edit2, AlertTriangle, AlertOctagon, Check, ExternalLink, Paperclip, Truck } from "lucide-react";
 import { EnviarOrcamentoChatGuru } from "@/features/orcamentos/components/EnviarOrcamentoChatGuru";
 import { useAppToast } from "@/components/common/AppToast";
 import { ContactEditModal } from "@/features/orcamentos/components/ContactEditModal";
@@ -49,6 +49,7 @@ import type {
   PropostaFormState,
   PropostaItem,
   TipoDescontoProposta,
+  DadosFreteManual,
   PropostaFrete,
   PedidoModeloState
 } from "@/features/orcamentos/types";
@@ -143,16 +144,14 @@ import { podeVerRetirarDaProducao } from "@/features/orcamentos/lib/retirar-prod
 import { useNotasQueImpedemDevolucao } from "@/features/orcamentos/hooks/useNotasQueImpedemDevolucao";
 import { cepExibicao, semTraco, textoDoEndereco } from "@/features/orcamentos/lib/campos-do-endereco";
 import { CartaoEndereco } from "@/features/orcamentos/components/CartaoEndereco";
-import {
-  freteEhDoServico,
-  servicoDoFrete,
-  servicosDaTransportadora,
-  transportadoraTemEscolhaDeServico
-} from "@/features/orcamentos/lib/servicos-transportadora";
+import { FreteManualModal } from "@/features/orcamentos/components/FreteManualModal";
+import { fetchComSessao } from "@/lib/supabase/sessao";
+import { cardDoFreteManual, textoNumeroCotacao } from "@/features/orcamentos/lib/frete-manual";
 import { barreiraNfAutorizada, barreirasDaTrocaDeFrete } from "@/features/expedicao/services/corrigir-frete-simulacao";
 import {
   aplicarValorDigitado,
   atualizarCotadoDoDigitado,
+  ehFreteManual,
   freteTravadoPeloCard,
   limparValorDigitadoForaDe,
   marcarComoCotacao,
@@ -1214,6 +1213,8 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
    * efetivo. Substitui o modal do "+ Frete manual" (23/09/2026).
    */
   const [valorCobradoCifDraft, setValorCobradoCifDraft] = useState<string | null>(null);
+  /** Formulário "Frete manual" da aba Fretes aberto (20/12/2026). */
+  const [freteManualAberto, setFreteManualAberto] = useState(false);
 
   const [dbVendedores, setDbVendedores] = useState<UsuarioVendedor[]>([]);
   const [loadingVendedores, setLoadingVendedores] = useState(true);
@@ -1413,6 +1414,13 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
   /** Cliente com "Pode editar valor do frete" (clientes.pode_editar_frete, 27/10/2026). */
   const clientePodeEditarFrete = cliente?.podeEditarFrete === true;
   const valorTravadoNoCard = valorTravadoPeloCard(freteEscolhido, form.idTransportadoraCliente, clientePodeEditarFrete);
+  /**
+   * "Valor cobrado" em CIF (20/12/2026): some no card automático travado e no
+   * frete manual lançado pelo formulário (o valor é o do lançamento). Fica onde
+   * o valor do card é livre (997, cliente com "Pode editar valor do frete") e no
+   * frete manual ou linha antigos, sem lançamento.
+   */
+  const mostrarValorCobradoCif = Boolean(freteEscolhido) && !freteEscolhido?.freteManual && !valorTravadoNoCard;
 
   /**
    * MODALIDADE E TRANSPORTADORA SE TROCAM EM QUALQUER STATUS (23/09/2026).
@@ -4414,127 +4422,33 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
   }
 
   /**
-   * TRANSPORTADORA EM CIF, PELO DROPDOWN (23/09/2026).
+   * FRETE MANUAL EM CIF, PELO FORMULÁRIO (20/12/2026, decisão do Everton).
    *
-   * Substitui o "+ Frete manual". Parceira que tem card na lista é o card dela:
-   * a escolha passa por `selectFrete`, com a mesma barreira e o mesmo vínculo.
-   * Transportadora sem card vira um frete manual dela — o MESMO registro que o
-   * modal criava (`manual_<ts>`, "Cadastro manual"), que a recotação preserva
-   * como manual. Um frete manual anterior é substituído, não empilhado.
-   *
-   * O VALOR VEM JUNTO: o frete manual nasce com o frete efetivo de agora, e o
-   * usuário ajusta no campo "Valor cobrado". Nascer com zero faria um Salvar
-   * distraído tirar o frete do total — e, em proposta paga, virar crédito.
+   * Substitui o dropdown de transportadora e o de serviço (23/09 e 02/10/2026),
+   * que criavam o frete manual sem rastreio. O botão "Frete manual" abre o
+   * formulário (FreteManualModal); o card nasce aqui, MANUAL, com o peso
+   * considerado como peso cotado, e substitui um frete manual anterior. O Salvar
+   * grava o lançamento em `fretes_manuais` (lib/frete-manual). Cards automáticos
+   * não mudam: para trocar de serviço, escolhe-se outro card.
    */
-  function escolherTransportadoraCif(idTransportadora: number | null) {
-    // Card calculado escolhido (22/10/2026): a lista segue aberta, porque é a
-    // única porta do frete manual. Escolher uma transportadora troca o card por
-    // outro card ou por um frete manual; só "nenhuma" fica recusado, senão a
-    // transportadora divergiria do card e o Salvar recusaria.
-    if (freteTravadoNoCard && idTransportadora === null) return;
+  function lancarFreteManual(dados: DadosFreteManual) {
     if (bloqueioTrocaFrete) {
       showToast({ type: "warning", title: "Troca de frete bloqueada", description: bloqueioTrocaFrete });
       return;
     }
-    if (idTransportadora === null) {
-      updateField("idTransportadoraCliente", null);
-      return;
-    }
-    const cardDaParceira = form.fretes.find(
-      (f) => !ehFreteDeRetirada(f) && resolverTransportadoraParceira(f) === idTransportadora
-    );
-    if (cardDaParceira) {
-      void selectFrete(cardDaParceira.id);
-      return;
-    }
-    const cadastro = transportadoras.find((t) => t.id_cliente === idTransportadora);
-    const nome = (cadastro ? nomeTransportadoraCadastro(cadastro) : null) ?? `Transportadora #${idTransportadora}`;
-    const freteManual: PropostaFrete = {
-      id: `manual_${Date.now()}`,
-      id_int: Number(form.id_int) || 0,
-      transportadora: nome,
-      servico: nome,
-      valor: resumo.frete,
-      prazo: "A combinar",
-      observacao: "Cadastro manual",
-      escolhido: true,
-      pesoUsado: resumo.pesoTotal
-    };
+    const freteManual = cardDoFreteManual(dados, Number(form.id_int) || 0);
     setValorCobradoCifDraft(null);
+    setFreteManualAberto(false);
     setForm((current) => ({
       ...current,
       fretes: [
         ...limparValorDigitadoForaDe(current.fretes, freteManual.id)
-          .filter((f) => !(f.id.startsWith("manual_") || f.observacao === "Cadastro manual"))
+          .filter((f) => !ehFreteManual(f))
           .map((f) => ({ ...f, escolhido: false })),
         freteManual
       ],
       freteEscolhidoId: freteManual.id,
-      idTransportadoraCliente: idTransportadora
-    }));
-  }
-
-  /**
-   * SERVIÇO DA TRANSPORTADORA EM CIF (02/10/2026).
-   *
-   * A SVT vende mais de um serviço da Azul, e a cotação automática só traz o
-   * ECOMM. Escolher um serviço na lista põe o frete NELE: se já existe cartão
-   * com esse serviço (a cotação automática, a linha gravada), é ele; senão
-   * nasce um frete manual com o nome do serviço — o mesmo registro que
-   * `escolherTransportadoraCif` cria, só que nomeado pelo serviço, que é o
-   * texto que vai para `cotacao_frete.servico` e `propostas.frete_escolhido`.
-   *
-   * Não cota e não mexe nos cartões das cotações automáticas: o valor do frete
-   * manual é o frete efetivo de agora, ajustado no "Valor cobrado". Quem não
-   * escolhe nada aqui fica exatamente como antes.
-   */
-  function escolherServicoCif(servico: string) {
-    const idTransportadora = form.idTransportadoraCliente ?? null;
-    if (idTransportadora === null || !servicosDaTransportadora(idTransportadora).includes(servico)) return;
-    if (bloqueioTrocaFrete) {
-      showToast({ type: "warning", title: "Troca de frete bloqueada", description: bloqueioTrocaFrete });
-      return;
-    }
-    const existente = form.fretes.find(
-      (f) => !ehFreteDeRetirada(f) && freteEhDoServico(idTransportadora, f, servico)
-    );
-    if (existente) {
-      if (existente.id === form.freteEscolhidoId) return;
-      setValorCobradoCifDraft(null);
-      setForm((current) => ({
-        ...current,
-        fretes: reaplicarValorDigitadoDoCliente(
-          limparValorDigitadoForaDe(current.fretes, existente.id).map((f) => ({ ...f, escolhido: f.id === existente.id })),
-          existente.id,
-          valorDigitadoDoCliente(current.fretes, current.freteEscolhidoId, clientePodeEditarFrete)
-        ),
-        freteEscolhidoId: existente.id,
-        idTransportadoraCliente: idTransportadora
-      }));
-      return;
-    }
-    const freteManual: PropostaFrete = {
-      id: `manual_${Date.now()}`,
-      id_int: Number(form.id_int) || 0,
-      transportadora: servico,
-      servico,
-      valor: resumo.frete,
-      prazo: "A combinar",
-      observacao: "Cadastro manual",
-      escolhido: true,
-      pesoUsado: resumo.pesoTotal
-    };
-    setValorCobradoCifDraft(null);
-    setForm((current) => ({
-      ...current,
-      fretes: [
-        ...limparValorDigitadoForaDe(current.fretes, freteManual.id)
-          .filter((f) => !(f.id.startsWith("manual_") || f.observacao === "Cadastro manual"))
-          .map((f) => ({ ...f, escolhido: false })),
-        freteManual
-      ],
-      freteEscolhidoId: freteManual.id,
-      idTransportadoraCliente: idTransportadora
+      idTransportadoraCliente: dados.idTransportadora
     }));
   }
 
@@ -4736,6 +4650,21 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
    * `cotacao_frete` segue como está até o Salvar, que regrava a linha do frete
    * escolhido como em qualquer troca de card — e em CIF recusa sem card.
    */
+  /** Abre o anexo da cotação de um frete manual já gravado (link curto, rota do servidor). */
+  async function abrirAnexoFreteManual(idLancamento: number) {
+    try {
+      const res = await fetchComSessao(`/api/fretes-manuais/anexo?id=${idLancamento}`);
+      const dados = (await res.json().catch(() => ({}))) as { success?: boolean; url?: string; message?: string };
+      if (!res.ok || !dados.success || !dados.url) {
+        showToast({ type: "error", title: "Anexo do frete manual", description: dados.message || "Não foi possível abrir o anexo." });
+        return;
+      }
+      window.open(dados.url, "_blank", "noopener");
+    } catch (erro) {
+      showToast({ type: "error", title: "Anexo do frete manual", description: erro instanceof Error ? erro.message : "Não foi possível abrir o anexo." });
+    }
+  }
+
   function removerFreteManual(freteId: string) {
     const frete = form.fretes.find((f) => f.id === freteId);
     const pode = podeRemoverFreteManual(frete, {
@@ -7961,51 +7890,18 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
                 O valor sobrepõe o do frete escolhido na fase de orçamento;
                 depois dela é só leitura — o valor muda pelo valor negociado.
               */}
+              {/*
+                CIF (20/12/2026, decisão do Everton): card automático escolhido não
+                mostra Transportadora, Serviço nem Valor cobrado — o card diz tudo,
+                e para mudar escolhe-se outro card. "Valor cobrado" fica só onde o
+                valor do card é livre (motoboy interno 997 e cliente com "Pode
+                editar valor do frete") e no frete manual antigo, sem lançamento.
+                O frete que não vem de card entra pelo botão "Frete manual".
+              */}
               {form.modalidadeFrete === "CIF" && !ehComplemento && !form.isAvulso && (
                 <div>
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-                    <div className="flex-1">
-                      <label className="block text-xs font-bold uppercase tracking-wide text-slate-500 mb-1">
-                        Transportadora
-                      </label>
-                      <SelectTransportadora
-                        value={transportadoraDoFreteEscolhido}
-                        transportadoras={transportadoras}
-                        disabled={Boolean(bloqueioTrocaFrete)}
-                        onChange={escolherTransportadoraCif}
-                      />
-                    </div>
-                    {/* SERVIÇO: só para transportadora com mais de um (a SVT, com
-                        os serviços da Azul). Sem escolha, o frete fica como
-                        está — a primeira opção só aparece quando o frete atual
-                        não é nenhum serviço da lista. */}
-                    {transportadoraTemEscolhaDeServico(form.idTransportadoraCliente) && (
-                      <div className="sm:w-52">
-                        <label
-                          htmlFor="servico-transportadora-cif"
-                          className="block text-xs font-bold uppercase tracking-wide text-slate-500 mb-1"
-                        >
-                          Serviço
-                        </label>
-                        <select
-                          id="servico-transportadora-cif"
-                          value={servicoDoFrete(form.idTransportadoraCliente, freteEscolhido) ?? ""}
-                          disabled={Boolean(bloqueioTrocaFrete)}
-                          onChange={(e) => escolherServicoCif(e.target.value)}
-                          className={`${inputClass} disabled:cursor-not-allowed disabled:opacity-60`}
-                        >
-                          {servicoDoFrete(form.idTransportadoraCliente, freteEscolhido) === null && (
-                            <option value="">— escolha o serviço —</option>
-                          )}
-                          {servicosDaTransportadora(form.idTransportadoraCliente).map((servico) => (
-                            <option key={servico} value={servico}>
-                              {servico}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-                    <div className="sm:w-44">
+                  {mostrarValorCobradoCif && (
+                    <div className="mb-3 sm:w-44">
                       <label className="block text-xs font-bold uppercase tracking-wide text-slate-500 mb-1">
                         Valor cobrado (R$)
                       </label>
@@ -8030,20 +7926,36 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
                         className={`${inputClass} text-right disabled:cursor-not-allowed disabled:opacity-60`}
                       />
                     </div>
+                  )}
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <button
+                      type="button"
+                      data-abrir-frete-manual
+                      disabled={Boolean(bloqueioTrocaFrete)}
+                      onClick={() => setFreteManualAberto(true)}
+                      className="inline-flex items-center justify-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-bold text-amber-900 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                    >
+                      <Truck className="h-4 w-4" />
+                      Frete manual
+                    </button>
+                    <p className="text-xs text-slate-500">
+                      {freteEscolhido?.freteManual
+                        ? "Frete manual escolhido. Para mudar transportadora, valor, prazo ou peso, clique em \"Frete manual\" e lance de novo."
+                        : valorTravadoNoCard
+                        ? "Frete calculado: transportadora, serviço e valor são os do card escolhido. Para mudar, escolha outro card, use \"Atualizar fretes\" ou lance um frete manual."
+                        : freteTravadoNoCard && faseDeOrcamento && clientePodeEditarFrete
+                        ? "Cliente com frete editável: o valor cobrado pode ser digitado em qualquer card, inclusive R$ 0,00, e o digitado é o frete do pedido. Ele fica mesmo com \"Atualizar fretes\", troca de card ou de endereço; só o valor de referência se atualiza."
+                        : freteTravadoNoCard && faseDeOrcamento
+                        ? "Motoboy interno: o valor cobrado pode ser editado aqui por qualquer usuário, e o digitado é o frete do pedido. \"Atualizar fretes\" volta a pôr o valor cotado."
+                        : !faseDeOrcamento
+                        ? "Depois da liberação o valor cobrado muda pelo valor negociado. Trocar o frete escolhido segue valendo aqui."
+                        : !freteEscolhido
+                        ? "Escolha um frete abaixo ou, se a transportadora não tem card, lance um frete manual com contato e número da cotação."
+                        : ehFreteManual(freteEscolhido)
+                        ? "Frete manual antigo (sem lançamento): o valor cobrado continua editável. Para registrar contato e número da cotação, lance um frete manual novo."
+                        : "Frete sem card calculado: o valor cobrado continua editável. Clique em \"Atualizar fretes\" para cotar, ou lance um frete manual com contato e número da cotação."}
+                    </p>
                   </div>
-                  <p className="mt-1.5 text-xs text-slate-500">
-                    {valorTravadoNoCard
-                      ? "Frete calculado: o valor cobrado é o do card escolhido. Para cobrar outro valor, escolha em Transportadora uma sem card (vira frete manual), outro card ou use \"Atualizar fretes\"."
-                      : freteTravadoNoCard && faseDeOrcamento && clientePodeEditarFrete
-                      ? "Cliente com frete editável: o valor cobrado pode ser digitado em qualquer card, inclusive R$ 0,00, e o digitado é o frete do pedido. Ele fica mesmo com \"Atualizar fretes\", troca de card ou de endereço; só o valor de referência se atualiza."
-                      : freteTravadoNoCard && faseDeOrcamento
-                      ? "Motoboy interno: o valor cobrado pode ser editado aqui por qualquer usuário, e o digitado é o frete do pedido. \"Atualizar fretes\" volta a pôr o valor cotado."
-                      : !faseDeOrcamento
-                      ? "Depois da liberação o valor cobrado muda pelo valor negociado. Trocar a transportadora ou o frete escolhido segue valendo aqui."
-                      : !freteEscolhido
-                        ? "Escolha um frete abaixo ou uma transportadora aqui para definir o valor cobrado."
-                        : "Em CIF a empresa contrata e paga o transporte. O valor cobrado substitui o cotado; \"Atualizar fretes\" volta a pôr o cotado nos cards das parceiras."}
-                  </p>
                 </div>
               )}
 
@@ -8490,6 +8402,58 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
                         )}
                         </div>
                       </div>
+                      {/* Frete manual (20/12/2026): etiqueta e o rastreio do lançamento. */}
+                      {ehFreteManual(frete) ? (
+                        <div data-frete-manual-detalhes className="mt-3 space-y-1 rounded-2xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
+                          <span data-etiqueta-manual className="inline-block rounded-full bg-amber-600 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">
+                            Manual
+                          </span>
+                          {frete.freteManual ? (
+                            <>
+                              <p>
+                                <span className="font-semibold">Contato:</span> {frete.freteManual.contato}
+                              </p>
+                              <p>
+                                <span className="font-semibold">Cotação:</span> {textoNumeroCotacao(frete.freteManual)}
+                              </p>
+                              <p>
+                                <span className="font-semibold">Peso considerado:</span> {formatWeightFromGrams(frete.freteManual.pesoConsiderado)}
+                              </p>
+                              <p>
+                                <span className="font-semibold">Lançado por:</span>{" "}
+                                {frete.freteManual.lancadoEm
+                                  ? `${frete.freteManual.lancadoPorNome || "—"} em ${new Date(frete.freteManual.lancadoEm).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}`
+                                  : "gravado ao salvar a proposta"}
+                              </p>
+                              {frete.freteManual.observacao ? (
+                                <p>
+                                  <span className="font-semibold">Observação:</span> {frete.freteManual.observacao}
+                                </p>
+                              ) : null}
+                              {frete.freteManual.anexoNome ? (
+                                frete.freteManual.id ? (
+                                  <button
+                                    type="button"
+                                    data-abrir-anexo-frete-manual
+                                    onClick={() => void abrirAnexoFreteManual(frete.freteManual!.id!)}
+                                    className="inline-flex items-center gap-1 font-bold text-amber-900 underline dark:text-amber-200"
+                                  >
+                                    <Paperclip className="h-3.5 w-3.5" />
+                                    {frete.freteManual.anexoNome}
+                                  </button>
+                                ) : (
+                                  <p className="inline-flex items-center gap-1">
+                                    <Paperclip className="h-3.5 w-3.5" />
+                                    {frete.freteManual.anexoNome} (vai com o Salvar)
+                                  </p>
+                                )
+                              ) : null}
+                            </>
+                          ) : (
+                            <p>Lançado antes do formulário de frete manual: sem contato nem número de cotação registrados.</p>
+                          )}
+                        </div>
+                      ) : null}
                       <div className="mt-4 pt-3 border-t border-slate-200/60 flex items-center justify-between">
                         <div>
                           <p className="text-xs text-slate-400 font-semibold uppercase">Valor</p>
@@ -8774,6 +8738,16 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
             totalNovo={avisoNotaDivergente.totalNovo}
             onSalvar={() => respostaAvisoNotaRef.current?.(true)}
             onVoltar={() => respostaAvisoNotaRef.current?.(false)}
+          />
+        )}
+
+        {freteManualAberto && (
+          <FreteManualModal
+            transportadoras={transportadoras}
+            pesoAtualGramas={resumo.pesoTotal}
+            inicial={freteEscolhido?.freteManual ? { ...freteEscolhido.freteManual, id: undefined, lancadoEm: undefined, lancadoPorNome: undefined } : null}
+            onConfirmar={lancarFreteManual}
+            onVoltar={() => setFreteManualAberto(false)}
           />
         )}
 

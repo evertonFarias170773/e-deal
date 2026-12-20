@@ -165,6 +165,34 @@ export type PropostaFrete = {
    * cliente) e a liberação para produção até o vendedor escolher um frete novo.
    */
   desatualizado?: boolean;
+  /**
+   * Frete manual lançado pelo formulário "Frete manual" (20/12/2026): contato,
+   * número da cotação, anexo e autor. No banco, `fretes_manuais`, apontado por
+   * `cotacao_frete.id_frete_manual`. Ausente em card automático e em frete
+   * manual antigo. Ver lib/frete-manual.ts.
+   */
+  freteManual?: DadosFreteManual;
+};
+
+/** Um lançamento de frete manual (lib/frete-manual.ts, tabela `fretes_manuais`). */
+export type DadosFreteManual = {
+  /** `fretes_manuais.id`; ausente até o Salvar gravar o lançamento. */
+  id?: number;
+  idTransportadora: number;
+  transportadoraNome: string;
+  servico: string;
+  valor: number;
+  prazo: string;
+  /** Peso considerado na cotação, em gramas: é o peso cotado da trava de frete desatualizado. */
+  pesoConsiderado: number;
+  contato: string;
+  numeroCotacao: string | null;
+  semNumeroMotivo: string | null;
+  anexoCaminho: string | null;
+  anexoNome: string | null;
+  observacao: string | null;
+  lancadoPorNome?: string | null;
+  lancadoEm?: string | null;
 };
 
 export type PropostaResumo = {

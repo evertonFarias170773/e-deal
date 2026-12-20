@@ -77,6 +77,7 @@ Cada ficha cobre uma tela ou um fluxo e segue sempre o mesmo formato ([_MODELO.m
 - [Relatório: Frete cobrado por transportadora](relatorio-frete-por-transportadora.md)
 - [Relatório: Fretes despachados (lista)](relatorio-fretes-despachados-lista.md)
 - [Relatório: Produtos por categoria](relatorio-produtos-por-categoria.md)
+- [Relatório: Fretes manuais](relatorio-fretes-manuais.md)
 
 ### Operação
 

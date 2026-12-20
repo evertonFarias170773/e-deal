@@ -82,10 +82,12 @@ import { listarCotacoesFrete } from "@/features/orcamentos/services/frete.servic
 import { freteDoTextoGravado } from "@/features/orcamentos/lib/frete-do-texto";
 import { lerSituacaoFretePedido } from "@/features/orcamentos/services/situacao-frete-pedido";
 import { avaliarFreteParaLiberacao, formatarPesoGramas } from "@/features/orcamentos/services/frete-desatualizado";
+import { linhaParaGravarFreteManual, normalizarFreteManual, validarFreteManual } from "@/features/orcamentos/lib/frete-manual";
 import { parseCurrencyBR } from "@/lib/formatters/currency";
 import type { Cadastro, CadastroEndereco } from "@/features/cadastros/types";
 import type { Produto } from "@/features/produtos/types";
 import type {
+  DadosFreteManual,
   PedidoModeloState,
   Proposta,
   PropostaFormState,
@@ -3851,6 +3853,18 @@ export async function saveProposta(
       return { success: false, errorMessage: "Selecione ou informe o frete antes de salvar o orçamento." };
     }
 
+    // FRETE MANUAL NOVO (20/12/2026): contato e número da cotação (ou "sem número"
+    // com motivo) obrigatórios, antes de qualquer gravação. O banco repete a regra
+    // nos CHECKs de `fretes_manuais`. Lançamento já gravado (com id) não é refeito.
+    const freteManualNovo =
+      !formState.isAvulso && modalidadeVigente === "CIF" && chosenFrete?.freteManual && !chosenFrete.freteManual.id
+        ? normalizarFreteManual(chosenFrete.freteManual)
+        : null;
+    if (freteManualNovo) {
+      const faltaNoFreteManual = validarFreteManual(freteManualNovo);
+      if (faltaNoFreteManual) return { success: false, errorMessage: `Frete manual: ${faltaNoFreteManual}` };
+    }
+
     const freteDesatualizadoParaGravar =
       !formState.isAvulso &&
       modalidadeVigente !== "RETIRA" &&
@@ -4560,6 +4574,31 @@ export async function saveProposta(
     // triggers dela nao disparam por causa de um Salvar de pedido ja liberado.
     if (regravaFrete && !ehComplemento && (formState.isAvulso || chosenFrete || gravaCotacaoSemCard)) {
       try {
+        // FRETE MANUAL COM RASTREIO (20/12/2026): o lançamento vai para
+        // `fretes_manuais` (autor e hora do banco) ANTES do DELETE — se falhar,
+        // a cotação gravada fica como estava. Já gravado: só o vínculo.
+        let idFreteManual =
+          linhaDaCotacao.origem === "MANUAL" && chosenFrete?.freteManual
+            ? chosenFrete.freteManual.id ?? (freteManualNovo ? await gravarLancamentoFreteManual(client, freteManualNovo, Number(id_int)) : null)
+            : null;
+        // Quem não lê `fretes_manuais` (o RLS só abre para quem vê propostas)
+        // recebe o card sem o lançamento: o Salvar dele não pode apagar o
+        // vínculo do mesmo card gravado.
+        if (!idFreteManual && linhaDaCotacao.origem === "MANUAL" && chosenFrete && !chosenFrete.freteManual) {
+          const { data: gravada } = await client
+            .from("cotacao_frete")
+            .select("id, id_frete_manual")
+            .eq("id_int", id_int!)
+            .eq("escolhido", true)
+            .not("id_frete_manual", "is", null)
+            .limit(1)
+            .maybeSingle();
+          const linhaGravada = gravada as { id: number | string; id_frete_manual: number | null } | null;
+          if (linhaGravada?.id_frete_manual && String(linhaGravada.id) === String(chosenFrete.id)) {
+            idFreteManual = Number(linhaGravada.id_frete_manual);
+          }
+        }
+
         // Deletar os fretes antigos apenas daquela proposta
         const { error: deleteError } = await client
           .from("cotacao_frete")
@@ -4584,6 +4623,8 @@ export async function saveProposta(
         if (!formState.isAvulso && chosenFrete?.id_cotacao !== undefined) {
           insertPayload.id_cotacao = chosenFrete.id_cotacao;
         }
+
+        if (idFreteManual) insertPayload.id_frete_manual = idFreteManual;
 
         const { error: insertFreteError } = await client
           .from("cotacao_frete")
@@ -6030,6 +6071,49 @@ export const MENSAGEM_SEM_CONTATO_CHATGURU =
   "Escolha o contato do pedido na aba Geral (Conversas do WhatsApp). Cliente sem conversa: cadastre a conversa no ChatGuru.";
 
 /** O pedido tem contato do ChatGuru (linha da tabela ou chatguru_chat_id antigo)? null = falha de leitura. */
+/**
+ * Grava o lançamento do frete manual (20/12/2026) e devolve o id. O Salvar
+ * seguinte da mesma tela (o card ainda sem id) e o Salvar que falhou depois
+ * deste passo não duplicam: o mesmo lançamento (mesmo pedido, autor e dados,
+ * nas últimas 24 h) é reaproveitado.
+ */
+async function gravarLancamentoFreteManual(client: SupabaseClient, dados: DadosFreteManual, idInt: number): Promise<number> {
+  const linha = linhaParaGravarFreteManual(dados, idInt);
+  const { data: sessao } = await client.auth.getUser();
+  const autor = sessao?.user?.id ?? null;
+
+  if (autor) {
+    let busca = client
+      .from("fretes_manuais")
+      .select("id")
+      .eq("id_int", idInt)
+      .eq("lancado_por", autor)
+      .eq("id_transportadora", linha.id_transportadora)
+      .eq("servico", linha.servico)
+      .eq("valor", linha.valor)
+      .eq("prazo", linha.prazo)
+      .eq("peso_considerado", linha.peso_considerado)
+      .eq("contato", linha.contato)
+      .gte("lancado_em", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
+      .order("id", { ascending: false })
+      .limit(5);
+    busca = linha.numero_cotacao ? busca.eq("numero_cotacao", linha.numero_cotacao) : busca.is("numero_cotacao", null);
+    const { data: iguais } = await busca;
+    const reaproveitado = ((iguais ?? []) as Array<{ id: number }>)[0];
+    if (reaproveitado) return Number(reaproveitado.id);
+  }
+
+  const { data, error } = await client
+    .from("fretes_manuais")
+    .insert({ ...linha, lancado_por: autor })
+    .select("id")
+    .single();
+  if (error || !data) {
+    throw new Error(`Não foi possível gravar o frete manual: ${error?.message ?? "sem retorno do banco"}`);
+  }
+  return Number((data as { id: number }).id);
+}
+
 async function temContatoDoChatGuru(client: SupabaseClient, idInt: number): Promise<boolean | null> {
   const [linhas, proposta] = await Promise.all([
     client.from("propostas_contatos_chatguru").select("chat_id", { count: "exact", head: true }).eq("id_int", idInt),

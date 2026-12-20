@@ -210,22 +210,25 @@ checar("tela: cards de cotacao marcados nas TRES portas (automatica, Atualizar f
 ], [2, true]);
 // Toda chamada de cotacao da tela termina em marcarComoCotacao: tres blocos que cotam, tres marcas.
 checar("tela: nenhuma porta de cotacao sem a marca", [(tela.match(/solicitarCotacaoVeppo\(/g) ?? []).length, (tela.match(/marcarComoCotacao\(\[/g) ?? []).length], [3, 3]);
-// 22/10/2026: o dropdown de transportadora e a UNICA porta do frete manual CIF. Com card
-// calculado escolhido ele segue aberto (so o "Valor cobrado" trava); travar os dois
-// impedia lancar frete manual em todo orcamento com card escolhido (24163).
-checar("tela: Valor cobrado trava pela regra do valor (com a 997); dropdown de transportadora NAO", [
-  tela.includes("disabled={Boolean(bloqueioTrocaFrete) || freteTravadoNoCard}"),
+// 22/10/2026 a 19/12/2026 o dropdown de transportadora era a porta do frete manual CIF.
+// 20/12/2026 (decisao do Everton): card automatico escolhido NAO mostra Transportadora,
+// Servico nem Valor cobrado; o frete manual entra pelo botao "Frete manual" (formulario
+// com contato e numero da cotacao). O "Valor cobrado" fica so onde o valor do card e
+// livre (997, cliente com "Pode editar valor do frete") e no manual antigo.
+checar("tela: sem dropdown de transportadora/servico em CIF; Valor cobrado so nas excecoes", [
+  tela.includes("onChange={escolherTransportadoraCif}"),
+  tela.includes("function escolherServicoCif("),
   tela.includes("disabled={!faseDeOrcamento || !freteEscolhido || Boolean(bloqueioTrocaFrete) || valorTravadoNoCard}") &&
     tela.includes("const valorTravadoNoCard = valorTravadoPeloCard(freteEscolhido, form.idTransportadoraCliente, clientePodeEditarFrete);"),
   tela.includes("const freteTravadoNoCard = freteTravadoPeloCard(freteEscolhido);"),
-  // 11/11/2026: o valor mostrado e a transportadora do frete escolhido (vinculoPeloCardEscolhido).
-  /<SelectTransportadora\s+value=\{transportadoraDoFreteEscolhido\}\s+transportadoras=\{transportadoras\}\s+disabled=\{Boolean\(bloqueioTrocaFrete\)\}\s+onChange=\{escolherTransportadoraCif\}/.test(tela)
-], [false, true, true, true]);
-checar("tela: escolherTransportadoraCif so recusa 'nenhuma' com card; Valor cobrado recusa", [
-  /function escolherTransportadoraCif\([^)]*\) \{[\s\S]{0,600}?if \(freteTravadoNoCard && idTransportadora === null\) return;/.test(tela),
-  /function escolherTransportadoraCif\([^)]*\) \{\r?\n\s+if \(freteTravadoNoCard\) return;/.test(tela),
+  tela.includes("const mostrarValorCobradoCif = Boolean(freteEscolhido) && !freteEscolhido?.freteManual && !valorTravadoNoCard;"),
+  tela.includes("{mostrarValorCobradoCif && (")
+], [false, false, true, true, true, true]);
+checar("tela: botao Frete manual abre o formulario; Valor cobrado recusa no card travado", [
+  tela.includes("onClick={() => setFreteManualAberto(true)}"),
+  tela.includes("onConfirmar={lancarFreteManual}"),
   /function aplicarValorCobradoCif\([^)]*\) \{\r?\n\s+setValorCobradoCifDraft\(null\);\r?\n\s+if \(valorTravadoNoCard\) return;/.test(tela)
-], [true, false, true]);
+], [true, true, true]);
 checar("tela: ajuda do motoboy interno no lugar de mandar trocar por frete manual", tela.includes("? \"Motoboy interno: o valor cobrado pode ser editado aqui por qualquer usuário"), true);
 checar("lib: 997 vem do mapa de parceiras (sem numero solto)", [
   ler("src/features/orcamentos/lib/origem-frete.ts").includes("TRANSPORTADORAS_PARCEIRAS.MOTOBOY"),
@@ -248,9 +251,10 @@ checar("tela: as portas de cotacao usam a regra do valor digitado", [
   (tela.match(/preservedFretes\.push\(preservadoSemCotacao\(\{/g) ?? []).length,
   tela.includes("aplicarValorDigitado(f, valor, current.idTransportadoraCliente, clientePodeEditarFrete)"),
   tela.includes("limparValorDigitadoForaDe(form.fretes, freteId)"),
+  // 20/12/2026: uma porta so cria o frete manual (lancarFreteManual), antes eram duas.
   (tela.match(/limparValorDigitadoForaDe\(current\.fretes, freteManual\.id\)/g) ?? []).length,
   tela.includes("atualizarCotadoDoDigitado(f, equivalente)")
-], [true, true, 2, true, true, 2, true]);
+], [true, true, 2, true, true, 1, true]);
 
 const srv = ler("src/features/orcamentos/services/orcamentos.service.ts");
 checar("saveProposta: marca so na fase de orcamento, no gate do frete; releitura reabilita", [
@@ -269,10 +273,11 @@ checar("tela: checkbox do cliente libera o valor e tem ajuda propria", [
   tela.includes("valorTravadoPeloCard(freteEscolhido, form.idTransportadoraCliente, clientePodeEditarFrete)"),
   tela.includes("\"Cliente com frete editável: o valor cobrado pode ser digitado em qualquer card, inclusive R$ 0,00")
 ], [true, true, true]);
-checar("tela: as 4 acoes reaplicam o digitado do cliente (recotacao/endereco, Atualizar fretes, troca de card, servico)", [
+// 20/12/2026: a lista de servico saiu (para mudar de servico escolhe-se outro card).
+checar("tela: as 3 acoes reaplicam o digitado do cliente (recotacao/endereco, Atualizar fretes, troca de card)", [
   (tela.match(/reaplicarValorDigitadoDoCliente\(/g) ?? []).length,
   (tela.match(/valorDigitadoDoCliente\([a-z.]+fretes, [a-z.]+freteEscolhidoId, clientePodeEditarFrete\)/gi) ?? []).length
-], [4, 4]);
+], [3, 3]);
 const cad = ler("src/features/cadastros/CadastroFormPage.tsx");
 const cadSrv = ler("src/features/cadastros/services/cadastros.service.ts");
 checar("cadastro: checkbox, leitura e gravacao so quando informado", [
