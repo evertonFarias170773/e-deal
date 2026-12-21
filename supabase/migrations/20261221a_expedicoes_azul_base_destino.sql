@@ -1,6 +1,6 @@
 -- ============================================================================
 -- expedicoes.azul_base_destino — base da Azul onde o cliente retira
--- 21/12/2026 — NAO APLICADA. DDL exige autorizacao nominal do dono.
+-- 21/12/2026 — APLICADA em producao em 21/12/2026, autorizacao nominal do Everton.
 --
 -- O QUE E
 --   Uma coluna aditiva, nulavel, sem default:

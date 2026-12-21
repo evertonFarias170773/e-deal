@@ -10,12 +10,11 @@ import {
 } from "@/features/expedicao/lib/destinatario-etiqueta";
 import { idClienteFinalDaIntegracao } from "@/features/expedicao/lib/cliente-final-integracao.server";
 import { idEnderecoEntregaVigente } from "@/features/expedicao/lib/endereco-entrega";
-import { criarPrepostagem, correiosConfigurado } from "@/lib/correios/cws";
+import { criarPrepostagem, correiosConfigurado, telefoneParaCorreios } from "@/lib/correios/cws";
 import { resolverEmpresaRemetente } from "@/lib/correios/empresa-remetente";
 import { COLUNAS_NOTA_DA_PREPOSTAGEM, notaParaPrepostagem } from "@/lib/correios/nota-da-prepostagem";
 import type { NotaCandidata } from "@/lib/fiscal/nota-do-pedido";
 import { resolverPesoExpedicao } from "@/features/expedicao/lib/peso";
-import { telefoneDestinatario } from "@/features/expedicao/lib/telefone-destinatario";
 import {
   ORIGEM_LOG_PREPOSTAGEM,
   codigoAtualDaPrepostagem,
@@ -303,13 +302,13 @@ export async function POST(request: Request) {
 
   // Cliente final sem telefone: vale o da 8469 (só na Integração Lisiton).
   let telefoneReserva = "";
-  if (idClienteFinal !== null && !telefoneDestinatario(cliente?.whatsapp_1, cliente?.telefone_fixo) && idCliente !== null) {
+  if (idClienteFinal !== null && !telefoneParaCorreios(cliente?.whatsapp_1, cliente?.telefone_fixo) && idCliente !== null) {
     const { data: doPedido } = await supabase
       .from("clientes")
       .select("whatsapp_1, telefone_fixo")
       .eq("id_cliente", idCliente)
       .maybeSingle();
-    telefoneReserva = telefoneDestinatario(doPedido?.whatsapp_1, doPedido?.telefone_fixo);
+    telefoneReserva = telefoneParaCorreios(doPedido?.whatsapp_1, doPedido?.telefone_fixo);
   }
 
   // Remetente: empresa do pedido em public.empresas (fallback: primeira linha).
@@ -425,7 +424,10 @@ export async function POST(request: Request) {
         // O telefone CONGELA nos Correios junto com o nome: o rotulo oficial e
         // gerado por eles a partir da prepostagem, e `baixarRotuloPdf` so manda
         // o id. Esta regra vale para prepostagem gerada daqui em diante.
-        telefone: telefoneComReserva(telefoneDestinatario(cliente?.whatsapp_1, cliente?.telefone_fixo), telefoneReserva)
+        // O PRIMEIRO QUE E TELEFONE BRASILEIRO VALIDO (21/12/2026): `telefoneDestinatario`
+        // aceita qualquer coisa com 8 digitos, e no 26929 o whatsapp quebrado
+        // ("5595990373") foi como DDD 55 com o fixo certo ao lado. Ver `numeroBrasileiro`.
+        telefone: telefoneComReserva(telefoneParaCorreios(cliente?.whatsapp_1, cliente?.telefone_fixo), telefoneReserva)
       },
       itensDeclaracao,
       notaFiscal

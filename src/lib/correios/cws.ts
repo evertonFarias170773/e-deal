@@ -146,13 +146,45 @@ class CorreiosApiError extends Error {
 // Exportada em 04/09/2026 so para o teste da regra de telefone da prepostagem
 // (`scripts/testes/etiqueta-apresentacao.test.mts`) — nenhum outro chamador.
 export function contatoParaPayload(bruto: string): Record<string, string> {
-  const limpo = bruto.replace(/\D/g, "");
-  if (limpo.length < 10) return {};
+  const tel = numeroBrasileiro(bruto);
+  if (!tel) return {};
+  return tel.numero.length === 9
+    ? { dddCelular: tel.ddd, celular: tel.numero }
+    : { dddTelefone: tel.ddd, telefone: tel.numero };
+}
+
+/**
+ * DDD + número de um telefone brasileiro de verdade, ou null (21/12/2026).
+ *
+ * POR QUE: a regra antiga cortava os 2 primeiros dígitos como DDD, sem olhar se
+ * faziam sentido. No pedido 26929 o `whatsapp_1` do cadastro era "5595990373"
+ * (DDI 55 + um número incompleto) e foi aos Correios como DDD "55" e telefone
+ * "95990373", enquanto o fixo ao lado ("95 999037342") estava certo.
+ *
+ * A REGRA: DDI 55 na frente (12 ou 13 dígitos) sai; sobra 10 ou 11 dígitos; o
+ * DDD tem os dois dígitos de 1 a 9; celular (9 dígitos) começa com 9; fixo (8
+ * dígitos) começa com 2 a 5. Fora disso não é telefone para os Correios.
+ */
+export function numeroBrasileiro(bruto: string | null | undefined): { ddd: string; numero: string } | null {
+  let limpo = String(bruto ?? "").replace(/\D/g, "");
+  if ((limpo.length === 12 || limpo.length === 13) && limpo.startsWith("55")) limpo = limpo.slice(2);
+  if (limpo.length !== 10 && limpo.length !== 11) return null;
   const ddd = limpo.slice(0, 2);
   const numero = limpo.slice(2);
-  if (numero.length === 9) return { dddCelular: ddd, celular: numero };
-  if (numero.length === 8) return { dddTelefone: ddd, telefone: numero };
-  return {};
+  if (!/^[1-9]{2}$/.test(ddd)) return null;
+  if (numero.length === 9 && numero[0] !== "9") return null;
+  if (numero.length === 8 && !/^[2-5]/.test(numero)) return null;
+  return { ddd, numero };
+}
+
+/**
+ * O primeiro candidato que é telefone brasileiro válido (`numeroBrasileiro`),
+ * na ordem dada — whatsapp antes do fixo, como no resto da Expedição. Nenhum
+ * serve: vazio, e a pré-postagem vai sem contato (melhor que um número errado).
+ */
+export function telefoneParaCorreios(...candidatos: Array<string | null | undefined>): string {
+  for (const c of candidatos) if (numeroBrasileiro(c)) return String(c);
+  return "";
 }
 
 async function lerErro(response: Response): Promise<string> {

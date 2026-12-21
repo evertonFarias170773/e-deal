@@ -24,7 +24,7 @@ import {
   separarCidadeUf
 } from "@/features/expedicao/lib/etiqueta-apresentacao";
 import type { EtiquetaViewModel } from "@/features/expedicao/services/etiqueta-viewmodel.service";
-import { contatoParaPayload } from "@/lib/correios/cws";
+import { contatoParaPayload, numeroBrasileiro, telefoneParaCorreios } from "@/lib/correios/cws";
 
 let falhas = 0;
 function checar(nome: string, real: unknown, esperado: unknown) {
@@ -140,7 +140,21 @@ checar(
   { dddCelular: "11", celular: "975463797" }
 );
 checar("sem telefone valido continua sem contato", contatoParaPayload(telefoneDestinatario("NULL", " ")), {});
-checar("DDI 55 (13 digitos) segue omitido, como antes", contatoParaPayload(telefoneDestinatario("5551991108552", "")), {});
+// 21/12/2026: o DDI 55 na frente passa a ser tirado (antes o numero era omitido).
+checar("DDI 55 (13 digitos) vira DDD + celular", contatoParaPayload(telefoneDestinatario("5551991108552", "")), { dddCelular: "51", celular: "991108552" });
+checar("DDI 55 (12 digitos) vira DDD + fixo", contatoParaPayload("555140422222"), { dddTelefone: "51", telefone: "40422222" });
+
+// ── 5b. TELEFONE DOS CORREIOS (21/12/2026) — pedido 26929 ─────────────────
+// whatsapp_1 "5595990373" (DDI 55 + numero incompleto) ia como DDD 55 / 95990373;
+// o fixo "95 999037342" ao lado e o certo.
+checar("26929: whatsapp quebrado nao e telefone", numeroBrasileiro("5595990373"), null);
+checar("26929: vale o fixo certo", telefoneParaCorreios("5595990373", "95 999037342"), "95 999037342");
+checar("26929: contato que vai aos Correios", contatoParaPayload(telefoneParaCorreios("5595990373", "95 999037342")), { dddCelular: "95", celular: "999037342" });
+checar("celular sem o 9 na frente nao e celular", numeroBrasileiro("51891108552"), null);
+checar("fixo comecando com 9 nao e fixo", numeroBrasileiro("5190422222"), null);
+checar("DDD com zero nao e DDD", numeroBrasileiro("05991108552"), null);
+checar("ordem: whatsapp valido vem antes do fixo", telefoneParaCorreios("51991108552", "51 40422222"), "51991108552");
+checar("nenhum valido: vazio", telefoneParaCorreios("NULL", "123", null), "");
 
 // ── 6. QUEM SAI NA ETIQUETA — regra FIXA desde 04/09/2026 ─────────────────
 // O select "Em nome de quem sai a etiqueta" saiu. A regra passou a ser: escolha
