@@ -41,8 +41,12 @@ import { useNotasQueImpedemDevolucao } from "@/features/orcamentos/hooks/useNota
 import { listarNomesDeVendedores } from "@/features/orcamentos/services/vendedores-do-filtro.service";
 import {
   STATUS_ATIVOS,
+  STATUS_CANCELADO,
   STATUS_PADRAO_DA_LISTA,
   STATUS_TODOS,
+  STATUS_TODOS_COM_CANCELADOS,
+  buscaPorNumeroExato,
+  listaIncluiCancelados,
   passaAtivos,
   statusEhAtivos,
   statusEhEspecifico
@@ -635,6 +639,13 @@ export function OrcamentosListPageReal() {
   const buscaPendente = buscaDigitada.trim() !== search.trim();
   /** Texto na busca: com ele o status "Ativos" nao recorta nada (ver `status-ativos.ts`). */
   const temBusca = Boolean(search.trim());
+  /**
+   * Cancelados na lista (21/12/2026, caso 24516): "Cancelado", "Todos, inclusive
+   * cancelados" ou busca pelo número exato do pedido ou do cadastro. Só a lista;
+   * os cards seguem sem cancelados (`filtrosDoCardEmArte` zera a marca).
+   */
+  const buscaNumeroExato = buscaPorNumeroExato(search);
+  const incluirCancelados = listaIncluiCancelados({ status, busca: search });
 
   // Busca ampla: pesquisa textual ou dropdown específico selecionado pelo usuário.
   // Nesse modo o período deixa de recortar a consulta — senão não há como achar
@@ -668,13 +679,14 @@ export function OrcamentosListPageReal() {
       produto: idProdutoFiltro !== null && Number.isFinite(idProdutoFiltro) ? idProdutoFiltro : undefined,
       activeCard: activeCard || undefined,
       ignorarPeriodo: ignorarPeriodo || undefined,
+      incluirCancelados: incluirCancelados || undefined,
       encerradosTeste: somenteEncerrados
         ? ("SOMENTE" as const)
         : search.trim()
           ? ("INCLUIR" as const)
           : ("OCULTAR" as const)
     };
-  }, [search, status, modelo, vendedor, filterTipoCobranca, idProdutoFiltro, activeCard, ignorarPeriodo, somenteEncerrados, user]);
+  }, [search, status, modelo, vendedor, filterTipoCobranca, idProdutoFiltro, activeCard, ignorarPeriodo, incluirCancelados, somenteEncerrados, user]);
 
   const {
     propostas: rawPropostas,
@@ -711,6 +723,8 @@ export function OrcamentosListPageReal() {
     () => ({
       ...queryFilters,
       status: statusEhAtivos(status) ? STATUS_ATIVOS : undefined,
+      // Os cards nunca contam cancelados (21/12/2026): a marca é só da lista.
+      incluirCancelados: undefined,
       ignorarPeriodo:
         Boolean(
           search.trim() ||
@@ -963,9 +977,15 @@ export function OrcamentosListPageReal() {
         // vem logo abaixo, e vale tambem com um card ligado.
         // Com o filtro E-RETRABALHO o cancelado com retrabalho vivo fica (19/10/2026),
         // como no servidor.
-        matchesStatus = status === STATUS_TODOS || statusEhAtivos(status)
-          ? (filterTipoCobranca === "E-RETRABALHO" || item.status !== "CANCELADO")
-          : (status === "EM ARTE" ? item.status?.includes("EM ARTE") : item.status === status);
+        // Cancelados (21/12/2026): entram com "Todos, inclusive cancelados" e na
+        // busca pelo número exato; "Cancelado" pega por prefixo, como o servidor.
+        matchesStatus = status === STATUS_TODOS || status === STATUS_TODOS_COM_CANCELADOS || statusEhAtivos(status)
+          ? (incluirCancelados || filterTipoCobranca === "E-RETRABALHO" || item.status !== "CANCELADO")
+          : status === "EM ARTE"
+            ? item.status?.includes("EM ARTE")
+            : status === STATUS_CANCELADO
+              ? normalizeProposalStatus(item.statusInterno).startsWith("CANCEL")
+              : item.status === status;
       }
       if (!matchesStatus) continue;
 
@@ -1035,7 +1055,7 @@ export function OrcamentosListPageReal() {
       const dateB = new Date(b.statusAlteradoEm || b.createdAt).getTime();
       return dateB - dateA;
     });
-  }, [modelo, periodo, ignorarPeriodo, propostas, status, temBusca, vendedor, activeCard, filterTipoCobranca, statusArtePorId]);
+  }, [modelo, periodo, ignorarPeriodo, incluirCancelados, propostas, status, temBusca, vendedor, activeCard, filterTipoCobranca, statusArtePorId]);
 
   const visibleIdInts = useMemo(() => {
     return filteredPropostas.slice(0, 100).map((p) => p.id_int);
@@ -2258,6 +2278,11 @@ Ela volta a aparecer nas listas operacionais.`
               aria-busy={buscando}
             />
             {buscando ? <span className="shrink-0 text-xs font-medium text-[#0f9f9a]">Buscando...</span> : null}
+            {!buscando && buscaNumeroExato ? (
+              <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800" title="O número exato do pedido ou do cadastro acha o pedido em qualquer data e em qualquer status, inclusive cancelado.">
+                Busca em todas as datas
+              </span>
+            ) : null}
           </label>
 
           <CampoFiltro titulo="Status" htmlFor="filtro-status">
@@ -2269,11 +2294,13 @@ Ela volta a aparecer nas listas operacionais.`
             >
               <option value={STATUS_ATIVOS}>Ativos</option>
               <option value={STATUS_TODOS}>Todos status</option>
-              {statusOptions.filter((item) => item !== "TODOS").map((option) => (
+              <option value={STATUS_TODOS_COM_CANCELADOS}>Todos, inclusive cancelados</option>
+              {statusOptions.filter((item) => item !== "TODOS" && !String(item).toUpperCase().startsWith("CANCEL")).map((option) => (
                 <option key={option} value={option}>
                   {option}
                 </option>
               ))}
+              <option value={STATUS_CANCELADO}>Cancelado</option>
             </select>
           </CampoFiltro>
 

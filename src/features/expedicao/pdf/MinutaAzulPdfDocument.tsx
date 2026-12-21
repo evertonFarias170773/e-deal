@@ -2,7 +2,7 @@ import { createElement } from "react";
 import type { ReactElement } from "react";
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import type { DocumentProps } from "@react-pdf/renderer";
-import type { DadosMinutaAzul, ParticipanteMinuta } from "../lib/azul-awb";
+import { linhasDoEnderecoMinuta, nomeArquivoAzul, type DadosMinutaAzul, type ParticipanteMinuta } from "../lib/azul-awb";
 import { codificarCode128B } from "./code128";
 
 /**
@@ -90,15 +90,13 @@ function Linhas({ x, y, linhas, largura }: { x: number; y: number; linhas: strin
   );
 }
 
-/** Endereco como o modelo: rotulo, documento, nome, logradouro, "bairro numero", complemento, CEP. */
+/** Rotulo, documento, nome, "rua, numero - complemento", bairro, CEP (caso 26790). */
 function linhasDoParticipante(rotulo: string, p: ParticipanteMinuta): string[] {
   return [
     rotulo,
     doc(p.documento),
     p.nome,
-    p.logradouro,
-    [p.bairro, p.numero].filter(Boolean).join(" "),
-    ...(p.complemento ? [p.complemento] : []),
+    ...linhasDoEnderecoMinuta(p),
     `CEP: ${p.cep || "—"}`
   ];
 }
@@ -119,17 +117,8 @@ function CodigoDeBarras({ valor: v, x, y, largura, altura }: { valor: string; x:
 export function MinutaAzulPdfDocument({ dados }: { dados: DadosMinutaAzul }) {
   const e = dados.etiqueta;
   const r = dados.rastreio;
-  const d = e.destinatario;
   const trk = e.awb.replace(/\D/g, "");
-  const destinatario: ParticipanteMinuta = {
-    nome: d.nome,
-    documento: d.documento.replace(/\D/g, ""),
-    logradouro: d.logradouro,
-    numero: d.numero,
-    bairro: d.bairro,
-    complemento: d.complemento,
-    cep: d.cep.replace(/\D/g, "")
-  };
+  const destinatario = dados.destinatario;
   const temNota = Boolean(dados.nota.chave || dados.nota.numero);
   const dadosDireita: [string, string][] = [
     ["Data", dataIso(r?.emitidaEm ?? "", dados.geradaEm)],
@@ -142,7 +131,7 @@ export function MinutaAzulPdfDocument({ dados }: { dados: DadosMinutaAzul }) {
   const manuseio = [...new Set(e.codigosManuseio.filter(Boolean))].join(",") || "NOR";
 
   return (
-    <Document title={`Minuta Azul ${e.awb}`}>
+    <Document title={nomeArquivoAzul("Minuta", e.awb, dados.idInt).replace(/\.pdf$/, "")}>
       <Page size="A4" style={styles.page}>
         {/* Moldura e divisoes, nas posicoes do modelo. */}
         <View style={[styles.abs, { left: X0, top: Y.topo, width: LARGURA, height: Y.fim - Y.topo, borderWidth: 0.8, borderColor: "#000" }]} />

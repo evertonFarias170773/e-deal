@@ -12,6 +12,10 @@ import {
   STATUS_FORA_DOS_ATIVOS,
   STATUS_PADRAO_DA_LISTA,
   STATUS_TODOS,
+  STATUS_CANCELADO,
+  STATUS_TODOS_COM_CANCELADOS,
+  buscaPorNumeroExato,
+  listaIncluiCancelados,
   ativosValem,
   condicoesDosAtivosParaOServidor,
   passaAtivos,
@@ -42,6 +46,21 @@ const ativos = (modelo: string = MODELO_TODOS, temBusca = false) => ({ status: S
 checar("a lista abre em Ativos", STATUS_PADRAO_DA_LISTA, "ATIVOS");
 checar("status que saem dos Ativos", [...STATUS_FORA_DOS_ATIVOS], ["ENTREGUE", "EM TRANSITO", "CANCELADO"]);
 checar("Ativos e visao, nao status especifico", [statusEhEspecifico(STATUS_ATIVOS), statusEhEspecifico(STATUS_TODOS), statusEhEspecifico("ENTREGUE")], [false, false, true]);
+// — Cancelados na lista (21/12/2026, caso 24516) —
+checar("Todos, inclusive cancelados e visao (nao liga a busca ampla); Cancelado e status escolhido",
+  [statusEhEspecifico(STATUS_TODOS_COM_CANCELADOS), statusEhEspecifico(STATUS_CANCELADO)], [false, true]);
+checar("numero exato: so digitos, maior que zero", ["24516", " 33455 ", "0", "24516a", "245 16", "", "12345678901234"].map(buscaPorNumeroExato), [true, true, false, false, false, false, false]);
+checar("lista inclui cancelados: Todos inclusive, Cancelado e numero exato",
+  [
+    listaIncluiCancelados({ status: STATUS_TODOS_COM_CANCELADOS, busca: "" }),
+    listaIncluiCancelados({ status: STATUS_CANCELADO, busca: "" }),
+    listaIncluiCancelados({ status: STATUS_ATIVOS, busca: "24516" }),
+    listaIncluiCancelados({ status: STATUS_ATIVOS, busca: "" }),
+    listaIncluiCancelados({ status: STATUS_TODOS, busca: "" }),
+    listaIncluiCancelados({ status: STATUS_TODOS, busca: "maria" })
+  ],
+  [true, true, true, false, false, false]);
+checar("padrao da lista continua Ativos, sem cancelados", [STATUS_PADRAO_DA_LISTA, listaIncluiCancelados({ status: STATUS_PADRAO_DA_LISTA, busca: "" })], ["ATIVOS", false]);
 checar("statusEhAtivos", [statusEhAtivos("ATIVOS"), statusEhAtivos("TODOS"), statusEhAtivos(undefined)], [true, false, false]);
 
 // — Status que saem —

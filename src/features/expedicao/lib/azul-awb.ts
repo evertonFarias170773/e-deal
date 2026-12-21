@@ -660,11 +660,68 @@ export type ParticipanteMinuta = {
   cep: string;
 };
 
+/** "SN", "S/N", "S N", "SEM NUMERO": marca de numero vazio, nao e numero nem complemento. */
+export function ehSemNumero(valor: string | null | undefined): boolean {
+  const v = String(valor ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
+  return v === "" || v === "SN" || v === "SEMNUMERO" || v === "SEMNUM";
+}
+
+/**
+ * Endereco da minuta (21/12/2026, caso 26790): rua e numero na mesma linha, com o
+ * complemento se houver; o bairro na linha de baixo. "SN" so quando nao ha numero.
+ * A Azul devolve "SN" no Complemento quando a NF-e nao tem complemento: ignorado.
+ */
+export function linhasDoEnderecoMinuta(p: Pick<ParticipanteMinuta, "logradouro" | "numero" | "complemento" | "bairro">): string[] {
+  const numero = ehSemNumero(p.numero) ? "SN" : p.numero.trim();
+  const complemento = ehSemNumero(p.complemento) ? "" : p.complemento.trim();
+  const rua = [p.logradouro.trim(), numero].filter(Boolean).join(", ") + (complemento ? ` - ${complemento}` : "");
+  return [rua, p.bairro.trim()].filter(Boolean);
+}
+
+/** Endereco do destinatario gravado no envio da NF-e (payload Focus), se houver. */
+export function enderecoDestinatarioDaNota(
+  payload: unknown
+): Pick<ParticipanteMinuta, "logradouro" | "numero" | "complemento" | "bairro" | "cep"> | null {
+  if (!payload || typeof payload !== "object") return null;
+  const p = payload as Record<string, unknown>;
+  const s = (k: string) => (p[k] === null || p[k] === undefined ? "" : String(p[k]).trim());
+  const logradouro = s("logradouro_destinatario");
+  if (!logradouro) return null;
+  return {
+    logradouro,
+    numero: s("numero_destinatario"),
+    complemento: s("complemento_destinatario"),
+    bairro: s("bairro_destinatario"),
+    cep: s("cep_destinatario").replace(/\D/g, "")
+  };
+}
+
+/** AWB como a Azul imprime: "577-" e os 8 digitos ("26831210" -> "577-26831210"). */
+export function awbComPrefixo(awb: string): string {
+  const d = String(awb ?? "").replace(/\D/g, "");
+  if (d.length === 11 && d.startsWith("577")) return `577-${d.slice(3)}`;
+  if (d.length === 8) return `577-${d}`;
+  return String(awb ?? "").trim();
+}
+
+/** Nome do arquivo (abrir e baixar): "Minuta Azul - AWB 577-26831210 - Pedido 26790.pdf". */
+export function nomeArquivoAzul(tipo: "Minuta" | "Etiqueta", awb: string, idInt: number, extensao = "pdf"): string {
+  return `${tipo} Azul - AWB ${awbComPrefixo(awb)} - Pedido ${idInt}.${extensao}`;
+}
+
 export type DadosMinutaAzul = {
+  /** Numero do pedido (id_int), no titulo e no nome do arquivo. */
+  idInt: number;
   etiqueta: DadosEtiquetaAzul;
   rastreio: DadosRastreioMinuta | null;
   /** Remetente = tomador (Service Taker): a empresa da NF-e, que paga pela conta corrente. */
   remetente: ParticipanteMinuta;
+  /** Destinatario: nome e documento da Azul; endereco da NF-e (a Azul tira os tracos e poe "SN" no complemento vazio). */
+  destinatario: ParticipanteMinuta;
   nota: { numero: string; serie: string; chave: string; valorTotal: number | null; emitidaEm: string };
   /** Forma de pagamento enviada na emissao: "PX" (conta corrente). O modelo do portal mostra "PP". */
   formaPagamento: string;

@@ -1,15 +1,18 @@
 import { NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
-import { autenticarOperadorExpedicao } from "@/features/expedicao/services/azul-auth.server";
+import { autenticarOperadorExpedicao, type AtorAzul } from "@/features/expedicao/services/azul-auth.server";
 import {
   avisoAzulNaoLiberada,
   awbCanceladaNoRastreio,
   dadosDoRastreioAzul,
   empresaDoPedidoAzul,
   empresaLiberadaParaAzul,
+  enderecoDestinatarioDaNota,
   lerEtiquetaAzul,
+  nomeArquivoAzul,
   type DadosMinutaAzul
 } from "@/features/expedicao/lib/azul-awb";
+import { paginaDaRespostaAzul, paginaErroAzul, respostaArquivoAzul } from "@/features/expedicao/services/azul-arquivo.server";
 import { criarMinutaAzulElement } from "@/features/expedicao/pdf/MinutaAzulPdfDocument";
 import { escolherNotaDeTransporteDoPedido } from "@/lib/fiscal/remessa-antecipada";
 import { soDigitos } from "@/features/fiscal/lib/aviso-remessa";
@@ -29,18 +32,41 @@ export const maxDuration = 60;
  * dados da AWB; `Rastreio/Consultar`, emissao e pesos) e com a NF-e e a empresa do
  * pedido. Mesmas travas da etiqueta: AWB EMITIDA no Vibe, empresa liberada, AWB nao
  * cancelada na Azul. Nunca loga o conteudo nem o token.
+ *
+ * GET ?id_int= (21/12/2026): a aba abre direto aqui e recebe o PDF com o nome
+ * "Minuta Azul - AWB 577-<numero> - Pedido <numero>.pdf" (abrir e baixar). POST
+ * devolve o mesmo PDF em base64 com o nome, para o download quando o navegador
+ * bloqueia a aba.
  */
-const falhar = (status: number, message: string, code?: string) =>
-  NextResponse.json({ success: false, message, ...(code ? { code } : {}) }, { status });
+type Falha = { falha: { status: number; message: string; code?: string } };
+type Minuta = { awb: string; nome: string; pdf: Uint8Array };
+const falhar = (status: number, message: string, code?: string): Falha => ({ falha: { status, message, ...(code ? { code } : {}) } });
+
+export async function GET(request: Request) {
+  const idInt = Number(new URL(request.url).searchParams.get("id_int"));
+  if (!Number.isInteger(idInt) || idInt <= 0) return paginaErroAzul("Minuta Azul", "Pedido inválido.", 400);
+  const auth = await autenticarOperadorExpedicao(request);
+  if ("resposta" in auth) return paginaDaRespostaAzul("Minuta Azul", auth.resposta);
+  const r = await montarMinuta(auth.ator.supabase, idInt);
+  if ("falha" in r) return paginaErroAzul("Minuta Azul", r.falha.message, r.falha.status);
+  return respostaArquivoAzul(r.pdf, r.nome, "pdf");
+}
 
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { id_int?: number } | null;
   const idInt = Number(body?.id_int);
-  if (!Number.isInteger(idInt) || idInt <= 0) return falhar(400, "id_int inválido.");
-
+  if (!Number.isInteger(idInt) || idInt <= 0) return NextResponse.json({ success: false, message: "id_int inválido." }, { status: 400 });
   const auth = await autenticarOperadorExpedicao(request);
   if ("resposta" in auth) return auth.resposta;
-  const supabase = auth.ator.supabase;
+  const r = await montarMinuta(auth.ator.supabase, idInt);
+  if ("falha" in r) {
+    const { status, ...corpo } = r.falha;
+    return NextResponse.json({ success: false, ...corpo }, { status });
+  }
+  return NextResponse.json({ success: true, awb: r.awb, nome: r.nome, base64: Buffer.from(r.pdf).toString("base64") });
+}
+
+async function montarMinuta(supabase: AtorAzul["supabase"], idInt: number): Promise<Falha | Minuta> {
 
   const cfg = lerConfigAzul();
   if (!cfg.ok) return falhar(503, cfg.mensagem);
@@ -89,8 +115,22 @@ export async function POST(request: Request) {
 
   const envio = (nota.payload_envio ?? null) as { data_emissao?: unknown } | null;
   const valorNota = Number(nota.valor_total_nf);
+  // Endereco do destinatario: o da NF-e (a Azul tira os tracos do logradouro e poe "SN"
+  // no complemento vazio, caso 26790); sem payload, o que a Azul devolveu.
+  const d = etiqueta.dados.destinatario;
+  const daNota = enderecoDestinatarioDaNota(nota.payload_envio);
   const dados: DadosMinutaAzul = {
+    idInt,
     etiqueta: etiqueta.dados,
+    destinatario: {
+      nome: d.nome,
+      documento: soDigitos(d.documento),
+      logradouro: daNota?.logradouro || d.logradouro,
+      numero: daNota ? daNota.numero : d.numero,
+      complemento: daNota ? daNota.complemento : d.complemento,
+      bairro: daNota?.bairro || d.bairro,
+      cep: daNota?.cep || soDigitos(d.cep)
+    },
     rastreio: rastreio.desfecho === "ok" ? dadosDoRastreioAzul(rastreio.value) : null,
     remetente: {
       nome: String(empresa.razao_social ?? empresa.nome_fantasia ?? "").trim(),
@@ -117,7 +157,7 @@ export async function POST(request: Request) {
   try {
     const pdf = await renderToBuffer(criarMinutaAzulElement(dados));
     console.info(`[azul-minuta] #${idInt}: minuta montada.`);
-    return NextResponse.json({ success: true, awb, base64: Buffer.from(pdf).toString("base64") });
+    return { awb, nome: nomeArquivoAzul("Minuta", awb, idInt), pdf };
   } catch (e) {
     console.error(`[azul-minuta] #${idInt}: falha ao desenhar a minuta (${e instanceof Error ? e.message : "erro"}).`);
     return falhar(500, "Não consegui montar a minuta da Azul. Tente de novo ou avise o suporte.");

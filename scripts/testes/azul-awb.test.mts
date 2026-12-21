@@ -163,6 +163,22 @@ checar("base nao elegivel avisa", avisosBaseRetirada({ ...rvd, elegivel: false }
 checar("base fora da tabela nao avisa", avisosBaseRetirada({ ...rvd, elegivel: null }, { cidade: "Rio Verde", uf: "GO" }), []);
 checar("sem base pede a sigla", avisosBaseRetirada(null, { cidade: "Rio Verde", uf: "GO" }).length, 1);
 
+{
+  // 21/12/2026: nome do arquivo e endereco da minuta (caso 26790).
+  const { nomeArquivoAzul, awbComPrefixo, linhasDoEnderecoMinuta, enderecoDestinatarioDaNota } = await import("../../src/features/expedicao/lib/azul-awb.ts");
+  checar("nome da minuta", nomeArquivoAzul("Minuta", "26831210", 26790), "Minuta Azul - AWB 577-26831210 - Pedido 26790.pdf");
+  checar("nome da etiqueta", nomeArquivoAzul("Etiqueta", "577-26831210", 26790), "Etiqueta Azul - AWB 577-26831210 - Pedido 26790.pdf");
+  checar("AWB com 11 digitos", awbComPrefixo("57726831210"), "577-26831210");
+  const nota = enderecoDestinatarioDaNota({ logradouro_destinatario: "Rua Dois - Quadra 3 - Casa", numero_destinatario: "22", complemento_destinatario: null, bairro_destinatario: "Planalto Vinhais I", cep_destinatario: "65074-850" });
+  checar("26790: endereco da NF-e", nota && linhasDoEnderecoMinuta(nota), ["Rua Dois - Quadra 3 - Casa, 22", "Planalto Vinhais I"]);
+  checar("26790: SN da Azul no complemento some", linhasDoEnderecoMinuta({ logradouro: "Rua Dois Quadra 3 Casa", numero: "22", complemento: "SN", bairro: "Planalto Vinhais I" }), ["Rua Dois Quadra 3 Casa, 22", "Planalto Vinhais I"]);
+  checar("sem numero: SN", linhasDoEnderecoMinuta({ logradouro: "Rua A", numero: "", complemento: "", bairro: "Centro" }), ["Rua A, SN", "Centro"]);
+  checar("S/N vira SN", linhasDoEnderecoMinuta({ logradouro: "Rua A", numero: "s/n", complemento: "", bairro: "Centro" }), ["Rua A, SN", "Centro"]);
+  checar("complemento junto da rua", linhasDoEnderecoMinuta({ logradouro: "Rua B", numero: "10", complemento: "Sala 2", bairro: "Centro" }), ["Rua B, 10 - Sala 2", "Centro"]);
+  checar("remetente", linhasDoEnderecoMinuta({ logradouro: "RUA FELIZARDO DE FARIAS", numero: "81", complemento: "", bairro: "MEDIANEIRA" }), ["RUA FELIZARDO DE FARIAS, 81", "MEDIANEIRA"]);
+  checar("nota sem logradouro: usa a Azul", enderecoDestinatarioDaNota({ numero_destinatario: "1" }), null);
+}
+
 console.log(falhas === 0 ? "\nTUDO OK" : `\n${falhas} FALHA(S)`);
 process.exitCode = falhas === 0 ? 0 : 1;
 

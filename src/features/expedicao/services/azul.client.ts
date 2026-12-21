@@ -105,71 +105,49 @@ function pdfDeBase64(base64: string): Blob {
 }
 
 /**
- * "Etiqueta Azul": pede a etiqueta da AWB ao servidor e abre para imprimir.
- * A aba abre SINCRONAMENTE no clique (anti popup-block) e recebe o PDF depois.
- * PDF: abre na aba (varios volumes: o primeiro na aba, os demais baixam).
- * ZPL: fecha a aba, baixa o .zpl e devolve um aviso (o formato so aparece na
- * primeira emissao de producao; impressora termica, nao o navegador).
+ * "Etiqueta Azul" (21/12/2026): a aba abre SINCRONAMENTE no clique (anti popup-block)
+ * direto na rota GET, que autentica pelo cookie e devolve o PDF com o nome
+ * "Etiqueta Azul - AWB 577-<numero> - Pedido <numero>.pdf" (abrir e baixar); erro
+ * aparece na propria aba. Aba bloqueada: pede pelo POST e baixa com o mesmo nome.
  */
 export async function abrirEtiquetaAzul(idInt: number): Promise<ResultadoEtiquetaAzul> {
-  const aba = typeof window !== "undefined" ? window.open("", "_blank") : null;
-  const fechar = () => {
-    try {
-      aba?.close();
-    } catch {
-      // aba ja fechada
-    }
-  };
-  const r = await postar<{ awb: string; etiqueta: EtiquetaAzul }>("/api/expedicao/azul/etiqueta", { id_int: idInt });
-  if (!r.success) {
-    fechar();
-    return { success: false, errorMessage: r.errorMessage };
-  }
-  const { etiqueta, awb } = r;
+  const aba = typeof window !== "undefined" ? window.open(`/api/expedicao/azul/etiqueta?id_int=${idInt}`, "_blank") : null;
+  if (aba) return { success: true, formato: "pdf" };
+
+  const r = await postar<{ awb: string; nome: string; etiqueta: EtiquetaAzul }>("/api/expedicao/azul/etiqueta", { id_int: idInt });
+  if (!r.success) return { success: false, errorMessage: r.errorMessage };
+  const { etiqueta, awb, nome } = r;
 
   if (etiqueta.formato === "pdf") {
     const blobs = etiqueta.base64.map(pdfDeBase64);
-    const primeira = URL.createObjectURL(blobs[0]);
-    if (aba) aba.location.href = primeira;
-    else baixarArquivo(blobs[0], `etiqueta_azul_${idInt}.pdf`);
-    blobs.slice(1).forEach((b, i) => baixarArquivo(b, `etiqueta_azul_${idInt}_${i + 2}.pdf`));
+    blobs.forEach((b, i) => baixarArquivo(b, blobs.length > 1 ? nome.replace(/\.pdf$/, ` - Volume ${i + 1}.pdf`) : nome));
     return { success: true, formato: "pdf" };
   }
   if (etiqueta.formato === "url") {
-    if (aba) aba.location.href = etiqueta.url;
-    else window.open(etiqueta.url, "_blank");
+    window.location.assign(etiqueta.url);
     return { success: true, formato: "url" };
   }
   if (etiqueta.formato === "zpl") {
-    fechar();
-    baixarArquivo(new Blob([etiqueta.texto], { type: "text/plain" }), `etiqueta_azul_${idInt}.zpl`);
+    baixarArquivo(new Blob([etiqueta.texto], { type: "text/plain" }), nome.replace(/\.pdf$/, ".zpl"));
     return {
       success: true,
       formato: "zpl",
       aviso: `A Azul devolveu a etiqueta da AWB ${awb} em ZPL, para impressora térmica. O arquivo .zpl foi baixado; o navegador não abre esse formato.`
     };
   }
-  fechar();
   return { success: false, errorMessage: "A Azul devolveu a etiqueta num formato que o Vibe não reconhece." };
 }
 
 /**
- * "Minuta Azul" (21/12/2026): PDF A4 da AWB, montado no servidor com os dados da Azul,
- * para acompanhar a carga na entrega na base. A aba abre no clique (anti popup-block).
+ * "Minuta Azul" (21/12/2026): PDF A4 da AWB, montado no servidor com os dados da Azul.
+ * Mesmo desenho da etiqueta: aba na rota GET, com o nome
+ * "Minuta Azul - AWB 577-<numero> - Pedido <numero>.pdf"; aba bloqueada baixa pelo POST.
  */
 export async function abrirMinutaAzul(idInt: number): Promise<{ success: true } | { success: false; errorMessage: string }> {
-  const aba = typeof window !== "undefined" ? window.open("", "_blank") : null;
-  const r = await postar<{ awb: string; base64: string }>("/api/expedicao/azul/minuta", { id_int: idInt });
-  if (!r.success) {
-    try {
-      aba?.close();
-    } catch {
-      // aba ja fechada
-    }
-    return { success: false, errorMessage: r.errorMessage };
-  }
-  const blob = pdfDeBase64(r.base64);
-  if (aba) aba.location.href = URL.createObjectURL(blob);
-  else baixarArquivo(blob, `minuta_azul_${idInt}.pdf`);
+  const aba = typeof window !== "undefined" ? window.open(`/api/expedicao/azul/minuta?id_int=${idInt}`, "_blank") : null;
+  if (aba) return { success: true };
+  const r = await postar<{ awb: string; nome: string; base64: string }>("/api/expedicao/azul/minuta", { id_int: idInt });
+  if (!r.success) return { success: false, errorMessage: r.errorMessage };
+  baixarArquivo(pdfDeBase64(r.base64), r.nome);
   return { success: true };
 }

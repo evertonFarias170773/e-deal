@@ -36,6 +36,36 @@
 export const STATUS_ATIVOS = "ATIVOS";
 /** Valor do filtro Status que não recorta por status. */
 export const STATUS_TODOS = "TODOS";
+/**
+ * CANCELADOS NA LISTA (21/12/2026, caso 24516: a Emily pediu para reativar e o
+ * pedido não aparecia). A lista padrão continua sem cancelados. Eles entram por
+ * três caminhos, e só na LISTA (os cards seguem sem cancelados):
+ *   - "Cancelado" no filtro Status: só os cancelados (CANCEL*, inclui o
+ *     "cancelada" legado); como todo status escolhido, ignora o período;
+ *   - "Todos, inclusive cancelados": "Todos status" mais os cancelados, no
+ *     período escolhido (como "Todos status");
+ *   - busca pelo número exato do pedido ou do cadastro: ignora o período e
+ *     acha o pedido em qualquer status (aviso "Busca em todas as datas").
+ */
+export const STATUS_CANCELADO = "CANCELADO";
+/** Valor do filtro Status "Todos, inclusive cancelados". Fica na URL como `status=TODOS_COM_CANCELADOS`. */
+export const STATUS_TODOS_COM_CANCELADOS = "TODOS_COM_CANCELADOS";
+
+/** A busca é um número exato (pedido ou cadastro)? Só dígitos, maior que zero. */
+export function buscaPorNumeroExato(termo: string | null | undefined): boolean {
+  const t = String(termo ?? "").trim();
+  return /^\d{1,12}$/.test(t) && Number(t) > 0;
+}
+
+/** A lista mostra os cancelados? (Só a lista; os cards nunca.) */
+export function listaIncluiCancelados(filtros: { status: string | null | undefined; busca: string | null | undefined }): boolean {
+  return (
+    filtros.status === STATUS_TODOS_COM_CANCELADOS ||
+    filtros.status === STATUS_CANCELADO ||
+    buscaPorNumeroExato(filtros.busca)
+  );
+}
+
 /** Status com que a lista abre. */
 export const STATUS_PADRAO_DA_LISTA = STATUS_ATIVOS;
 /** Valor do filtro Modelo que não escolhe modelo. */
@@ -56,7 +86,7 @@ export function statusEhAtivos(status: string | null | undefined): boolean {
  * (que ignora o período) — a lista abre em Ativos e segue no período.
  */
 export function statusEhEspecifico(status: string | null | undefined): boolean {
-  return Boolean(status) && status !== STATUS_TODOS && status !== STATUS_ATIVOS;
+  return Boolean(status) && status !== STATUS_TODOS && status !== STATUS_ATIVOS && status !== STATUS_TODOS_COM_CANCELADOS;
 }
 
 /** Valor do filtro Cobrança que desliga o "Ativos" (19/10/2026). */

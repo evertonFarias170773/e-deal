@@ -1,6 +1,6 @@
 # Proposta: visão geral e abas
 
-> **Última revisão:** 19/12/2026 (faixa vermelha **Frete desatualizado** no alto da proposta, em todas as abas, com **Ir para Fretes**: aparece quando o frete escolhido ficou com o peso antigo e avisa que não sai cobrança, nem pelo link do cliente, nem liberação para produção até escolher um frete novo; caso 26717). 04/12/2026 (botão **Reativar pedido** no pedido cancelado sem dinheiro, para quem tem a permissão **Reativar pedido cancelado**). 23/11/2026 (pedido ENTREGUE sem nota, sem título e sem valor recebido pode ter o valor ajustado, com motivo, por quem edita pedido pago; ver [Pagamentos](proposta-pagamentos.md)). 15/11/2026 (proposta com desconto da gerência: quem não pode mexer no desconto salva tudo o que não afeta o valor). 11/11/2026 (aba **Produção / Expedição / Notas**, com a **Observação para a nota fiscal**, que também fica no bloco 4 da aba Geral). 06/11/2026 (total em centavos exatos na visualização e no texto do WhatsApp)
+> **Última revisão:** 21/12/2026 (para reativar, o pedido cancelado é achado na lista de Pedidos pelo número ou pelo status **Cancelado**). 19/12/2026 (faixa vermelha **Frete desatualizado** no alto da proposta, em todas as abas, com **Ir para Fretes**: aparece quando o frete escolhido ficou com o peso antigo e avisa que não sai cobrança, nem pelo link do cliente, nem liberação para produção até escolher um frete novo; caso 26717). 04/12/2026 (botão **Reativar pedido** no pedido cancelado sem dinheiro, para quem tem a permissão **Reativar pedido cancelado**). 23/11/2026 (pedido ENTREGUE sem nota, sem título e sem valor recebido pode ter o valor ajustado, com motivo, por quem edita pedido pago; ver [Pagamentos](proposta-pagamentos.md)). 15/11/2026 (proposta com desconto da gerência: quem não pode mexer no desconto salva tudo o que não afeta o valor). 11/11/2026 (aba **Produção / Expedição / Notas**, com a **Observação para a nota fiscal**, que também fica no bloco 4 da aba Geral). 06/11/2026 (total em centavos exatos na visualização e no texto do WhatsApp)
 > **Caminho no menu:** Pedidos → **+ Nova proposta** (proposta nova) ou Pedidos → abrir um pedido → **Editar proposta**
 > **Endereço:** `/orcamentos/novo` e `/orcamentos/<número>/editar`
 
@@ -270,9 +270,10 @@ Pedido cujas cobranças são só E-Amostra, E-Retrabalho ou E-Permuta pode ser c
 
 Desde 04/12/2026 há botão. O pedido volta ao status que tinha antes do cancelamento, com o mesmo número, os mesmos itens e a arte como estava.
 
-1. Abra o detalhe do pedido cancelado e, no menu **Acoes**, clique em **Reativar pedido**.
-2. Preencha o **Motivo da reativação** (mínimo de 5 caracteres).
-3. Clique em **Reativar pedido**. Se o sistema recusar, a janela mostra o motivo e nada é gravado.
+1. Ache o pedido na lista de Pedidos: digite o número dele (ou o número do cadastro do cliente) na busca, que acha o pedido cancelado em qualquer data, ou escolha **Cancelado** no filtro Status.
+2. Abra o detalhe do pedido cancelado e, no menu **Acoes**, clique em **Reativar pedido**.
+3. Preencha o **Motivo da reativação** (mínimo de 5 caracteres).
+4. Clique em **Reativar pedido**. Se o sistema recusar, a janela mostra o motivo e nada é gravado.
 
 - Só vale para pedido sem dinheiro envolvido: nenhuma cobrança, boleto, crédito, pendência de Conta Corrente, devolução, recebimento por chave Pix ou nota fiscal, **nem cancelados**. Com qualquer um deles, a recusa diz o que foi encontrado; nesse caso fale com o financeiro.
 - Também recusa pedido liberado para a produção, complemento de outro pedido, ou com produção ou expedição registrada.

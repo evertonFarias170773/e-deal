@@ -170,9 +170,9 @@ function PaginaVolume({ dados, volume, qr }: { dados: DadosEtiquetaAzul; volume:
   );
 }
 
-export function EtiquetaAzulPdfDocument({ dados, qrs }: { dados: DadosEtiquetaAzul; qrs: (string | null)[] }) {
+export function EtiquetaAzulPdfDocument({ dados, qrs, titulo }: { dados: DadosEtiquetaAzul; qrs: (string | null)[]; titulo?: string }) {
   return (
-    <Document title={`Etiqueta Azul ${dados.awb}`}>
+    <Document title={titulo || `Etiqueta Azul ${dados.awb}`}>
       {dados.volumes.map((volume, i) => (
         <PaginaVolume key={volume.codigoBarras} dados={dados} volume={volume} qr={qrs[i] ?? null} />
       ))}
@@ -181,6 +181,6 @@ export function EtiquetaAzulPdfDocument({ dados, qrs }: { dados: DadosEtiquetaAz
 }
 
 /** Fábrica usada pela rota — mesmo padrão (e mesmo cast) de `criarEtiquetaElement`. */
-export function criarEtiquetaAzulElement(dados: DadosEtiquetaAzul, qrs: (string | null)[]) {
-  return createElement(EtiquetaAzulPdfDocument, { dados, qrs }) as unknown as ReactElement<DocumentProps>;
+export function criarEtiquetaAzulElement(dados: DadosEtiquetaAzul, qrs: (string | null)[], titulo?: string) {
+  return createElement(EtiquetaAzulPdfDocument, { dados, qrs, titulo }) as unknown as ReactElement<DocumentProps>;
 }

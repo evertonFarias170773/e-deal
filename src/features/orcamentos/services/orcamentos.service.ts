@@ -116,6 +116,7 @@ import { danfesDoPedido } from "@/lib/fiscal/danfes-do-pedido";
 import { primeiroContatoAtivo } from "@/features/cadastros/lib/contatos-ativos";
 import { padraoBuscaSemAcento, valorParaOr, digitosDeDocumentoParaBusca } from "@/features/orcamentos/lib/padrao-busca";
 import {
+  STATUS_CANCELADO,
   ativosValem,
   condicoesDosAtivosParaOServidor,
   statusEhEspecifico
@@ -172,6 +173,13 @@ export type OrcamentosReadFilters = {
    * LOTE_BUSCA_AMPLA registros, do mais recentemente atualizado ao mais antigo.
    */
   ignorarPeriodo?: boolean;
+  /**
+   * A lista mostra os cancelados (21/12/2026, lib/status-ativos
+   * `listaIncluiCancelados`): "Todos, inclusive cancelados" ou busca pelo número
+   * exato. Só a LISTA manda; a base dos cards não, e eles seguem sem cancelados.
+   * Com um card ligado não muda nada (o card continua sem cancelados).
+   */
+  incluirCancelados?: boolean;
   /**
    * Visibilidade dos pedidos de TESTE encerrados (`encerrado_teste_em`).
    *
@@ -1167,11 +1175,16 @@ async function fetchPropostaRows(
       } else if (filters?.status && statusEhEspecifico(filters.status)) {
         if (filters.status === "EM ARTE") {
           query = query.or("status_interno.ilike.%EM ARTE%,em_arte.eq.true");
+        } else if (filters.status === STATUS_CANCELADO) {
+          // "Cancelado" (21/12/2026): por prefixo, como os cards — há um "cancelada" legado.
+          query = query.ilike("status_interno", "CANCEL%");
         } else {
           query = query.eq("status_interno", filters.status);
         }
       } else if (visibilidadeEncerrados !== "SOMENTE" && filters?.filterTipoCobranca !== FORMA_RETRABALHO) {
-        query = query.neq("status_interno", "CANCELADO");
+        // Cancelados entram só quando a lista pede (21/12/2026): "Todos, inclusive
+        // cancelados" ou busca pelo número exato do pedido ou do cadastro.
+        if (!filters?.incluirCancelados) query = query.neq("status_interno", "CANCELADO");
         // ENTREGUE fora da lista padrao (25/09/2026): o pedido ja saiu do fluxo.
         // Volta com o filtro de status ENTREGUE (ramo acima) ou com texto na
         // busca — quem procura um pedido pelo nome precisa acha-lo, entregue ou
