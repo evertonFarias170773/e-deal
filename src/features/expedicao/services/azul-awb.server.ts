@@ -6,7 +6,7 @@ import { chaveDoMunicipio, soDigitos } from "@/features/fiscal/lib/aviso-remessa
 import { idDestinatarioEtiquetaVigente, nomeDestinatarioVigente } from "../lib/destinatario-etiqueta";
 import { idEnderecoEntregaVigente } from "../lib/endereco-entrega";
 import { telefoneDestinatario } from "../lib/telefone-destinatario";
-import { avisoAzulNaoLiberada, empresaDoPedidoAzul, empresaLiberadaParaAzul, pesoInicialPorVolume } from "../lib/azul-awb";
+import { avisoAzulNaoLiberada, cancelamentoLiberaNovaAwb, empresaDoPedidoAzul, empresaLiberadaParaAzul, pesoInicialPorVolume } from "../lib/azul-awb";
 
 /**
  * Tudo que a emissao da AWB da Azul precisa saber do pedido, lido do banco.
@@ -49,6 +49,8 @@ export type ContextoAzul = {
   modalidade: string | null;
   azulAwb: string | null;
   azulStatus: string | null;
+  /** AWB anterior cancelada com motivo (libera a nova emissao, 21/12/2026). */
+  awbCancelada: { awb: string; motivo: string } | null;
   nota: {
     chave: string;
     valorTotal: number;
@@ -133,7 +135,7 @@ export async function carregarContextoAzul(supabase: SupabaseClient, idInt: numb
     supabase
       .from("expedicoes")
       .select(
-        "modalidade_frete, peso_kg, qtd_volumes, id_endereco_entrega, id_cliente_destinatario_etiqueta, data_despacho, azul_awb, azul_status"
+        "modalidade_frete, peso_kg, qtd_volumes, id_endereco_entrega, id_cliente_destinatario_etiqueta, data_despacho, azul_awb, azul_status, azul_cancelada_motivo"
       )
       .eq("id_int", idInt)
       .maybeSingle(),
@@ -151,14 +153,20 @@ export async function carregarContextoAzul(supabase: SupabaseClient, idInt: numb
   if (!empresaLiberadaParaAzul(empresaPedido)) return falha(403, avisoAzulNaoLiberada(empresaPedido), "EMPRESA_NAO_LIBERADA");
   if (!exp) return falha(409, "Salve os dados de expedição do pedido antes de emitir a AWB.", "SEM_EXPEDICAO");
 
-  if (exp.azul_awb && exp.azul_status === "CANCELADA") {
+  // AWB cancelada com motivo registrado libera outra (decisao do Everton, 21/12/2026, caso
+  // 26869). Sem motivo, segue travada. A trava de AWB em dobro (rota da AWB) nao muda.
+  const motivoCancelada = String(exp.azul_cancelada_motivo ?? "").trim();
+  const awbCancelada = cancelamentoLiberaNovaAwb({ azulAwb: exp.azul_awb, azulStatus: exp.azul_status, motivo: motivoCancelada })
+    ? { awb: String(exp.azul_awb).trim(), motivo: motivoCancelada }
+    : null;
+  if (exp.azul_awb && exp.azul_status === "CANCELADA" && !awbCancelada) {
     return falha(
       409,
       `A AWB Azul ${exp.azul_awb} deste pedido foi cancelada e fica registrada. O sistema não emite outra AWB para o mesmo pedido: fale com o ADM.`,
       "AWB_CANCELADA"
     );
   }
-  if (exp.azul_awb) return falha(409, `Este pedido já tem AWB Azul (${exp.azul_awb}).`, "JA_EMITIDA");
+  if (exp.azul_awb && !awbCancelada) return falha(409, `Este pedido já tem AWB Azul (${exp.azul_awb}).`, "JA_EMITIDA");
   if (exp.azul_status === "EMITINDO") return falha(409, "Já existe uma emissão em andamento para este pedido.", "EM_ANDAMENTO");
   if (exp.azul_status === "INCERTA") {
     return falha(409, "A última emissão ficou incerta (a Azul não respondeu). Confira no portal da Azul antes de qualquer nova tentativa.", "INCERTA");
@@ -351,6 +359,7 @@ export async function carregarContextoAzul(supabase: SupabaseClient, idInt: numb
       modalidade: exp.modalidade_frete,
       azulAwb: null,
       azulStatus: exp.azul_status ?? null,
+      awbCancelada,
       nota: { chave, valorTotal, dataEmissao, origemData: emissao ? "emissao" : "autorizacao" },
       emitente,
       destinatario,

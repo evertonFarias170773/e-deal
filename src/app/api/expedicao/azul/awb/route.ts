@@ -8,6 +8,7 @@ import {
   textoConhecimentoAzul,
   mensagemAwbExistente,
   extrairAwb,
+  motivoComAwbCancelada,
   opcoesDeRetiradaAzul,
   retiradaAtendeServico,
   servicoAzulDaProposta,
@@ -185,14 +186,20 @@ export async function POST(request: Request) {
   if (existentes.length > 0) console.warn(`[azul-awb] #${idInt}: emissao confirmada com AWB ja existente no despacho.`);
 
   // 2. RESERVA. Condicional: so passa quem ve a AWB nula e nenhuma emissao em curso.
-  const { data: reservada, error: erroReserva } = await supabase
-    .from("expedicoes")
-    .update({ azul_status: "EMITINDO" })
-    .eq("id_int", idInt)
-    .is("azul_awb", null)
-    .is("azul_status", null)
-    .select("id_int")
-    .maybeSingle();
+  // Depois de AWB cancelada com motivo (21/12/2026, caso 26869): passa quem ve a MESMA
+  // AWB ainda CANCELADA. O banco exige azul_awb nulo em EMITINDO, entao o numero da
+  // AWB cancelada vai para o motivo ("AWB 28143345: ..."); emitido_em/por e cancelada_* ficam.
+  const anterior = ctx.awbCancelada;
+  const reserva = anterior
+    ? supabase
+        .from("expedicoes")
+        .update({ azul_status: "EMITINDO", azul_awb: null, azul_cancelada_motivo: motivoComAwbCancelada(anterior.awb, anterior.motivo) })
+        .eq("id_int", idInt)
+        .eq("azul_status", "CANCELADA")
+        .eq("azul_awb", anterior.awb)
+    : supabase.from("expedicoes").update({ azul_status: "EMITINDO" }).eq("id_int", idInt).is("azul_awb", null).is("azul_status", null);
+  const { data: reservada, error: erroReserva } = await reserva.select("id_int").maybeSingle();
+  if (anterior && reservada) console.info(`[azul-awb] #${idInt}: nova emissao depois da AWB ${anterior.awb} cancelada.`);
   if (erroReserva) return erro("Não foi possível reservar a emissão. Nada foi enviado à Azul.", 500);
   if (!reservada) {
     return erro("Já existe emissão em andamento, incerta ou concluída para este pedido. Recarregue a tela.", 409, { code: "RESERVA_NEGADA" });
@@ -232,10 +239,11 @@ export async function POST(request: Request) {
     NumeroPedido: String(idInt)
   };
 
+  // Recusa da Azul: volta ao estado de antes (sem AWB, ou a AWB cancelada com o motivo original).
   const liberarReserva = async () => {
     const { error } = await supabase
       .from("expedicoes")
-      .update({ azul_status: null })
+      .update(anterior ? { azul_status: "CANCELADA", azul_awb: anterior.awb, azul_cancelada_motivo: anterior.motivo } : { azul_status: null })
       .eq("id_int", idInt)
       .eq("azul_status", "EMITINDO")
       .is("azul_awb", null);

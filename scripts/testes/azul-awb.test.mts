@@ -205,6 +205,17 @@ checar("sem base pede a sigla", avisosBaseRetirada(null, { cidade: "Rio Verde", 
   checar("outra cidade: aviso de frete", String(avisoFreteDaBaseAzul(lista.find((u) => u.base === "CPQ04")!, destino)).startsWith("O frete pode mudar com esta base"), true);
 }
 
+{
+  // 21/12/2026: AWB cancelada com motivo libera nova emissao (caso 26869).
+  const { cancelamentoLiberaNovaAwb, motivoComAwbCancelada } = await import("../../src/features/expedicao/lib/azul-awb.ts");
+  checar("cancelada com motivo libera", cancelamentoLiberaNovaAwb({ azulAwb: "28143345", azulStatus: "CANCELADA", motivo: "Base de retirada errada (GRU06); cliente retira em outra base" }), true);
+  checar("cancelada sem motivo nao libera", cancelamentoLiberaNovaAwb({ azulAwb: "28143345", azulStatus: "CANCELADA", motivo: "  " }), false);
+  checar("AWB ativa nao libera", cancelamentoLiberaNovaAwb({ azulAwb: "26831210", azulStatus: "EMITIDA", motivo: "x" }), false);
+  checar("incerta nao libera", cancelamentoLiberaNovaAwb({ azulAwb: null, azulStatus: "INCERTA", motivo: "x" }), false);
+  checar("motivo leva o numero da AWB", motivoComAwbCancelada("28143345", "Base de retirada errada (GRU06); cliente retira em outra base"), "AWB 28143345: Base de retirada errada (GRU06); cliente retira em outra base");
+  checar("motivo nao repete o numero", motivoComAwbCancelada("28143345", "AWB 28143345: x"), "AWB 28143345: x");
+}
+
 console.log(falhas === 0 ? "\nTUDO OK" : `\n${falhas} FALHA(S)`);
 process.exitCode = falhas === 0 ? 0 : 1;
 

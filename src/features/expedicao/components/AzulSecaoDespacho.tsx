@@ -163,12 +163,22 @@ export function AzulSecaoDespacho({
       </div>
     );
   }
-  if (status === "CANCELADA") {
+  // AWB cancelada COM motivo libera outra (decisao do Everton, 21/12/2026, caso 26869):
+  // vira aviso acima da secao. Sem motivo, segue o bloqueio de antes.
+  const canceladaComMotivo = status === "CANCELADA" && Boolean(String(motivoCancelamento ?? "").trim());
+  const avisoCancelada = canceladaComMotivo ? (
+    <div className="rounded-xl border border-slate-200 bg-slate-50 p-2 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-300">
+      <p className="font-bold">AWB Azul {awbCancelada ?? ""} cancelada</p>
+      <p className="mt-1">Motivo: {motivoCancelamento}</p>
+      <p className="mt-1">Não imprima a etiqueta nem a minuta dessa AWB. Prepare e emita a nova AWB abaixo, escolhendo a base de retirada.</p>
+    </div>
+  ) : null;
+  if (status === "CANCELADA" && !canceladaComMotivo) {
     return (
       <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-300">
         <p className="font-bold">AWB Azul {awbCancelada ?? ""} cancelada</p>
         {motivoCancelamento ? <p className="mt-1">Motivo: {motivoCancelamento}</p> : null}
-        <p className="mt-1">Não imprima a etiqueta desta AWB. O sistema não emite outra AWB para este pedido: fale com o ADM.</p>
+        <p className="mt-1">Não imprima a etiqueta desta AWB. Sem o motivo do cancelamento registrado, o sistema não emite outra AWB para este pedido: fale com o ADM.</p>
       </div>
     );
   }
@@ -265,6 +275,7 @@ export function AzulSecaoDespacho({
     return (
       <div className="space-y-2 rounded-2xl border border-sky-200 p-3 dark:border-sky-900">
         <p className={labelClass}>AWB Azul</p>
+        {avisoCancelada}
         <p className="text-xs text-slate-600 dark:text-slate-300">
           Sem coleta e sem entrega: a Ideal leva a carga à base de origem e o cliente retira na base da Azul do destino.
         </p>
@@ -304,6 +315,7 @@ export function AzulSecaoDespacho({
   return (
     <div className="space-y-3 rounded-2xl border border-sky-200 p-3 dark:border-sky-900">
       <p className={labelClass}>AWB Azul</p>
+      {avisoCancelada}
       {preparo.ambiente === "sandbox" ? (
         <p className="rounded-xl bg-sky-50 p-2 text-xs text-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
           Ambiente de TESTE da Azul (sandbox). A AWB emitida aqui não é uma remessa real.

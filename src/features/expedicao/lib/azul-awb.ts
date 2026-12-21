@@ -637,6 +637,25 @@ export function avisoFreteDaBaseAzul(escolhida: UnidadeRetiradaAzul | null, dest
   return `O frete pode mudar com esta base: ${escolhida.base} fica em ${escolhida.cidade}/${escolhida.uf}, e o frete da proposta foi cotado para ${destino.cidade}/${destino.uf}.`;
 }
 
+/**
+ * NOVA AWB DEPOIS DE CANCELAMENTO REGISTRADO (decisao do Everton, 21/12/2026, caso 26869).
+ * AWB cancelada com motivo gravado libera a emissao de outra; sem motivo, segue travada.
+ * A trava de AWB em dobro (AWB ativa ou conhecimento no despacho) nao muda.
+ */
+export function cancelamentoLiberaNovaAwb(azul: { azulAwb: string | null | undefined; azulStatus: string | null | undefined; motivo: string | null | undefined }): boolean {
+  return azul.azulStatus === "CANCELADA" && Boolean(String(azul.azulAwb ?? "").trim()) && Boolean(String(azul.motivo ?? "").trim());
+}
+
+/**
+ * A reserva da nova emissao precisa de `azul_awb` nulo (check do banco); o numero da AWB
+ * cancelada fica no motivo: "AWB 28143345: Base de retirada errada ...". Idempotente.
+ */
+export function motivoComAwbCancelada(awb: string, motivo: string): string {
+  const m = String(motivo ?? "").trim();
+  const prefixo = `AWB ${String(awb ?? "").trim()}:`;
+  return m.startsWith(prefixo) ? m : `${prefixo} ${m}`;
+}
+
 export function pesoInicialPorVolume(pesoKg: number | null, qtdVolumes: number | null): number | null {
   if (!pesoKg || pesoKg <= 0) return null;
   const qtd = qtdVolumes && qtdVolumes > 0 ? qtdVolumes : 1;
