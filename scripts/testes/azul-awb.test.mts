@@ -107,6 +107,24 @@ checar("rastreio vazio grava a AWB", decidirRastreioAwb(null, "12345678"), "grav
 checar("rastreio em branco grava a AWB", decidirRastreioAwb("   ", "12345678"), "gravar");
 checar("rastreio igual a AWB nao regrava", decidirRastreioAwb(" 12345678", "12345678"), "igual");
 checar("conhecimento digitado e mantido", decidirRastreioAwb("CTE-998", "12345678"), "manter");
+// Servico da AWB = frete escolhido na proposta (decisao do Everton, 21/12/2026).
+{
+  const azul = await import("../../src/features/expedicao/lib/azul-awb.ts");
+  const sv = (t: string | null) => { const r = azul.servicoAzulDaProposta(t); return r.ok ? r.servico : r.codigo; };
+  checar("AZUL ECOMM -> ECOMM", sv("AZUL ECOMM"), "ECOMM");
+  checar("ECOMM (como a cotacao grava) -> ECOMM", sv("ECOMM"), "ECOMM");
+  checar("AZUL ECOM -> ECOMM", sv("AZUL ECOM"), "ECOMM");
+  checar("AZUL EXPRESSO -> EXPRESSO", sv("AZUL EXPRESSO"), "EXPRESSO");
+  checar("EXPRESSO AZUL CARGO -> EXPRESSO", sv("EXPRESSO AZUL CARGO"), "EXPRESSO");
+  checar("Azul Standard -> STANDARD", sv("Azul Standard"), "STANDARD");
+  checar("AZUL PREMIUM fora da API", sv("AZUL PREMIUM"), "SERVICO_FORA_DA_API");
+  checar("SEDEX sem frete Azul", sv("SEDEX"), "SEM_FRETE_AZUL");
+  checar("sem frete", sv(null), "SEM_FRETE_AZUL");
+  const premium = azul.servicoAzulDaProposta("AZUL PREMIUM");
+  checar("aviso do servico fora da API", premium.ok ? "" : premium.mensagem,
+    "O serviço deste pedido (AZUL PREMIUM) não é emitido pela API da Azul. Emita pelo portal da Azul e registre a AWB no Conhecimento.");
+  checar("lista de servicos da API", azul.SERVICOS_AZUL, ["ECOMM", "EXPRESSO", "STANDARD"]);
+}
 // Conhecimento no formato da Expedicao (caso 26790, 21/12/2026).
 {
   const azul = await import("../../src/features/expedicao/lib/azul-awb.ts");

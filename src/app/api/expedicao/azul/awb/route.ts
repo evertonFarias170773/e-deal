@@ -8,7 +8,7 @@ import {
   textoConhecimentoAzul,
   mensagemAwbExistente,
   extrairAwb,
-  SERVICOS_AZUL,
+  servicoAzulDaProposta,
   TAXA_COLETA_AZUL,
   TIPO_ENTREGA_AZUL,
   validarNaturezaProduto,
@@ -74,9 +74,21 @@ export async function POST(request: Request) {
   if (!cfg.ok) return erro(cfg.mensagem, 503);
   const config = cfg.config;
 
-  // Corpo: nada de valor padrao — o operador informa servico, natureza e volumes (com medidas).
-  const servico = SERVICOS_AZUL.find((s) => s === body.servico) as ServicoAzul | undefined;
-  if (!servico) return erro("Escolha o serviço (EXPRESSO ou STANDARD).", 400);
+  // SERVICO = o do frete escolhido na proposta (decisao do Everton, 21/12/2026). A tela
+  // nao escolhe: `body.servico` e ignorado e o servidor le `cotacao_frete` (escolhido).
+  const { data: freteEscolhido, error: erroFrete } = await supabase
+    .from("cotacao_frete")
+    .select("servico")
+    .eq("id_int", idInt)
+    .eq("escolhido", true)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (erroFrete) return erro("Não consegui ler o frete escolhido na proposta. Nada foi enviado à Azul.", 500);
+  const servicoProposta = servicoAzulDaProposta(freteEscolhido?.servico as string | null | undefined);
+  if (!servicoProposta.ok) return erro(servicoProposta.mensagem, 422, { code: servicoProposta.codigo });
+  const servico: ServicoAzul = servicoProposta.servico;
+  // Natureza e volumes (com medidas): o operador informa, sem valor padrao.
   // Sem coleta e sem entrega (regra da Ideal, 09/12/2026): sempre retira na base.
   // `body.tipo_entrega` e ignorado de proposito.
   const tipoEntrega = TIPO_ENTREGA_AZUL;

@@ -25,11 +25,10 @@ import { AlertTriangle, Loader2, Plus, Trash2 } from "lucide-react";
 import { formatCurrency } from "@/lib/formatters/currency";
 import {
   NATUREZA_PADRAO_AZUL,
-  SERVICOS_AZUL,
+  servicoAzulDaProposta,
   SOMA_MINIMA_DIMENSOES_CM,
   validarNaturezaProduto,
   validarVolumes,
-  type ServicoAzul,
   type VolumeAzul
 } from "../lib/azul-awb";
 import { emitirAwbAzul, prepararAwbAzul, type PreparoAzul, type RastreioDaAwb } from "../services/azul.client";
@@ -55,11 +54,6 @@ function linhasIniciais(preparo: PreparoAzul): LinhaVolume[] {
   }));
 }
 
-/** Servico da cotacao do pedido, quando e um dos que a AWB aceita. */
-function servicoDaCotacao(freteServico: string | null | undefined): ServicoAzul | "" {
-  const texto = String(freteServico ?? "").toUpperCase();
-  return SERVICOS_AZUL.find((s) => texto.includes(s)) ?? "";
-}
 
 export function AzulSecaoDespacho({
   idInt,
@@ -95,7 +89,10 @@ export function AzulSecaoDespacho({
   const [preparo, setPreparo] = useState<PreparoAzul | null>(null);
   const [preparando, setPreparando] = useState(false);
   const [erroPreparo, setErroPreparo] = useState<string | null>(null);
-  const [servico, setServico] = useState<ServicoAzul | "">(servicoDaCotacao(freteServico));
+  // Servico = o do frete escolhido na proposta (decisao do Everton, 21/12/2026): so informacao.
+  const servicoProposta = servicoAzulDaProposta(freteServico);
+  const servico = servicoProposta.ok ? servicoProposta.servico : null;
+  const avisoServico = servicoProposta.ok ? null : servicoProposta.mensagem;
   const [natureza, setNatureza] = useState(NATUREZA_PADRAO_AZUL);
   const [unidadeDestino, setUnidadeDestino] = useState("");
   const [linhas, setLinhas] = useState<LinhaVolume[]>([]);
@@ -157,7 +154,7 @@ export function AzulSecaoDespacho({
 
   const motivoBloqueio =
     motivoBloqueioExterno ||
-    (!servico && "Escolha o serviço.") ||
+    avisoServico ||
     validarNaturezaProduto(natureza) ||
     validarVolumes(volumes) ||
     (!unidadeDestino.trim() && "Informe a sigla da base de retirada da Azul.") ||
@@ -167,7 +164,7 @@ export function AzulSecaoDespacho({
     null;
 
   async function preparar() {
-    if (preparando || ocupado || motivoBloqueioExterno) return;
+    if (preparando || ocupado || motivoBloqueioExterno || avisoServico) return;
     setPreparando(true);
     setErroPreparo(null);
     const salvo = await salvarAntes();
@@ -232,12 +229,22 @@ export function AzulSecaoDespacho({
         </p>
         <button
           type="button"
-          disabled={preparando || ocupado || Boolean(motivoBloqueioExterno)}
+          disabled={preparando || ocupado || Boolean(motivoBloqueioExterno) || Boolean(avisoServico)}
           onClick={() => void preparar()}
           className="rounded-2xl bg-[#0b2f4a] px-4 py-2 text-xs font-bold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {preparando ? "Salvando e conferindo..." : "Preparar AWB Azul"}
         </button>
+        {avisoServico ? (
+          <p className="flex items-start gap-2 rounded-xl bg-amber-50 p-2 text-xs font-semibold text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            {avisoServico}
+          </p>
+        ) : servico ? (
+          <p className="text-xs text-slate-600 dark:text-slate-300">
+            Serviço: <strong>{servico}</strong> (frete escolhido na proposta)
+          </p>
+        ) : null}
         {motivoBloqueioExterno ? (
           <p className="text-xs font-medium text-amber-700 dark:text-amber-400">{motivoBloqueioExterno}</p>
         ) : null}
@@ -296,14 +303,11 @@ export function AzulSecaoDespacho({
       <div className="grid grid-cols-3 gap-3">
         <div>
           <label className={labelClass}>Serviço</label>
-          <select className={inputClass} value={servico} onChange={(e) => setServico(e.target.value as ServicoAzul | "")}>
-            <option value="">Escolha...</option>
-            {SERVICOS_AZUL.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
+          {/* So leitura: quem define e o comercial, no frete escolhido da proposta. */}
+          <p className={`${inputClass} cursor-not-allowed bg-slate-50 font-semibold dark:bg-slate-900`} title="Definido pelo frete escolhido na proposta">
+            {servico ?? "—"}
+          </p>
+          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Do frete escolhido na proposta</p>
         </div>
         <div className="col-span-2">
           <label className={labelClass}>Natureza do produto</label>

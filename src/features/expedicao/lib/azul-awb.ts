@@ -100,10 +100,58 @@ export const SOMA_MINIMA_DIMENSOES_CM = 45;
 /** Descricoes que a Azul recusa em ProdutoNatureza (comparadas sem acento e caixa). */
 const NATUREZAS_GENERICAS = ["PECAS", "AMOSTRAS", "BRINDES"];
 
-export type ServicoAzul = "EXPRESSO" | "STANDARD";
+/**
+ * Siglas de servico que a API da Azul emite para a conta da Ideal (21/12/2026): a
+ * cotacao do Toolkit (`Cotacao/Enviar`, mesmo usuario, POA -> SLZ, entrega no
+ * aeroporto) devolveu ECOMM, EXPRESSO e STANDARD; PREMIUM e ECOMMERCE voltaram vazios.
+ * A EmissaoAWB recebe a mesma `SiglaServico` (texto livre no Swagger).
+ */
+export type ServicoAzul = "ECOMM" | "EXPRESSO" | "STANDARD";
 export type TipoEntregaAzul = "Domicilio" | "Aeroporto";
 
-export const SERVICOS_AZUL: readonly ServicoAzul[] = ["EXPRESSO", "STANDARD"];
+export const SERVICOS_AZUL: readonly ServicoAzul[] = ["ECOMM", "EXPRESSO", "STANDARD"];
+
+/**
+ * O servico da AWB e o do FRETE ESCOLHIDO NA PROPOSTA (decisao do Everton, 21/12/2026):
+ * quem define e o comercial, a Expedicao nao escolhe. Le o texto de
+ * `cotacao_frete.servico` (escolhido): "ECOMM" (como a cotacao do orcamento grava,
+ * sem "AZUL"), "AZUL ECOMM"/"AZUL ECOM" -> ECOMM,
+ * "AZUL EXPRESSO" -> EXPRESSO, "AZUL STANDARD" -> STANDARD. Outro servico da Azul
+ * (PREMIUM, CONGONHAS...) nao sai pela API; sem frete da Azul, nao emite.
+ */
+export type ServicoAzulDaProposta =
+  | { ok: true; servico: ServicoAzul; nome: string }
+  | { ok: false; codigo: "SEM_FRETE_AZUL" | "SERVICO_FORA_DA_API"; nome: string; mensagem: string };
+
+export function servicoAzulDaProposta(freteServico: string | null | undefined): ServicoAzulDaProposta {
+  const nome = String(freteServico ?? "").trim();
+  const t = nome.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (!t.includes("AZUL") && !/\bECOMM?\b/.test(t)) {
+    return {
+      ok: false,
+      codigo: "SEM_FRETE_AZUL",
+      nome,
+      mensagem:
+        "A proposta deste pedido não tem frete da Azul escolhido. O serviço da AWB vem do frete escolhido pelo comercial: peça para escolher o frete da Azul na proposta."
+    };
+  }
+  const servico: ServicoAzul | null = /\bECOMM?\b/.test(t)
+    ? "ECOMM"
+    : /\bEXPRESSO\b/.test(t)
+      ? "EXPRESSO"
+      : /\bSTANDARD\b/.test(t)
+        ? "STANDARD"
+        : null;
+  if (!servico) {
+    return {
+      ok: false,
+      codigo: "SERVICO_FORA_DA_API",
+      nome,
+      mensagem: `O serviço deste pedido (${nome}) não é emitido pela API da Azul. Emita pelo portal da Azul e registre a AWB no Conhecimento.`
+    };
+  }
+  return { ok: true, servico, nome };
+}
 
 /**
  * Regra da Ideal (Everton, 09/12/2026): toda AWB e SEM coleta e SEM entrega. A Ideal
