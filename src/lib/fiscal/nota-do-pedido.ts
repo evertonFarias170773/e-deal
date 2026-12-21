@@ -17,6 +17,8 @@
  * si sobre "a nota do pedido". Este módulo é a resposta única.
  */
 
+import { ehNotaDeVenda } from "./tipo-nota";
+
 /** O mínimo que uma linha de `notas_fiscais` precisa expor para ser avaliada. */
 export type NotaCandidata = {
   status?: string | null;
@@ -58,6 +60,11 @@ const emMilissegundos = (valor: unknown): number => Date.parse(String(valor ?? "
  * lugar da venda na etiqueta, na Expedição, na conferência e no boleto. `tipo_nota`
  * nulo é venda — é assim que as notas anteriores a essa data continuam contando.
  *
+ * NEM A DEVOLUÇÃO (21/12/2026). A NF-e de devolução de venda (`tipo_nota =
+ * 'DEVOLUCAO'`) é de ENTRADA e nasce depois da venda: pela data, tomaria o lugar
+ * dela pelo mesmo motivo da remessa. Quem decide o que é venda é `ehNotaDeVenda`
+ * (`@/lib/fiscal/tipo-nota`).
+ *
  * MAIS RECENTE POR `data_autorizacao`, com `created_at` como desempate — nessa
  * ordem porque o que importa é quando a SEFAZ autorizou, não quando o rascunho
  * nasceu. Nota sem `data_autorizacao` cai para o fim e nunca ganha de uma que
@@ -77,7 +84,7 @@ export function escolherNotaAutorizadaDoPedido<T extends NotaCandidata>(
       String(nota.status ?? "").toUpperCase() === "AUTORIZADA" &&
       String(nota.numero_nf ?? "").trim() !== "" &&
       String(nota.ambiente ?? "").trim().toUpperCase() === "PRODUCAO" &&
-      String(nota.tipo_nota ?? "").trim().toUpperCase() !== "REMESSA"
+      ehNotaDeVenda(nota.tipo_nota)
   );
 
   if (candidatas.length === 0) return null;

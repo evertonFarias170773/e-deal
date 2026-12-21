@@ -24,6 +24,7 @@
  *   pagamento, a liberacao para a producao tambem liga `libera_nf`, e desligar ali
  *   tiraria da Fila um pedido que entrou por outro caminho.
  */
+import { ehNotaDeVenda } from "@/lib/fiscal/tipo-nota";
 
 export const STATUS_DA_NOTA_ANTECIPADA = "AGUARDANDO";
 
@@ -54,7 +55,8 @@ export type DecisaoNotaAntecipada =
   | { acao: "recusar"; code: string; message: string };
 
 const normalizar = (s: string | null | undefined) => String(s ?? "").trim().toUpperCase();
-const ehVenda = (n: NfeDoPedido) => normalizar(n.tipoNota) !== "REMESSA";
+// Remessa e devolução (21/12/2026) não são venda.
+const ehVenda = (n: NfeDoPedido) => ehNotaDeVenda(n.tipoNota);
 
 function rotulos(notas: NfeDoPedido[]): string {
   return notas.map((n) => `${n.ref ?? "sem ref"} (${normalizar(n.status) || "sem status"})`).join(", ");

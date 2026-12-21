@@ -13,6 +13,7 @@
  *   registra na linha do tempo; "Voltar" nao grava nada.
  *   As notas vem do BANCO, pela rota do servidor; nunca do que a tela tem.
  */
+import { ehNotaDeVenda } from "@/lib/fiscal/tipo-nota";
 
 export const STATUS_NFE_VIVA: readonly string[] = ["AUTORIZADA", "PROCESSANDO", "PRONTA_PARA_ENVIO"];
 
@@ -36,7 +37,8 @@ const normalizar = (s: unknown) => String(s ?? "").trim().toUpperCase();
  */
 export function notasDeVendaVivas(notas: readonly NotaDoBanco[]): NotaViva[] {
   return notas
-    .filter((n) => normalizar(n.tipo_nota) !== "REMESSA")
+    // Remessa e devolução (21/12/2026) não são venda.
+    .filter((n) => ehNotaDeVenda(n.tipo_nota as string | null | undefined))
     .filter((n) => STATUS_NFE_VIVA.includes(normalizar(n.status)))
     .filter((n) => normalizar(n.status) !== "AUTORIZADA" || normalizar(n.ambiente) === "PRODUCAO")
     .map((n) => ({

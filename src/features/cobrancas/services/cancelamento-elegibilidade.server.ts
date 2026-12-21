@@ -50,7 +50,7 @@ type BoletoRow = TituloParaElegibilidade & {
 };
 
 type PropostaRow = { status_interno: string | null; is_prd_aprovado: boolean | null };
-type NfeRow = { numero_nf: string | null; status: string | null; ambiente: string | null };
+type NfeRow = { numero_nf: string | null; status: string | null; ambiente: string | null; tipo_nota: string | null };
 type NfseRow = { numero_nfse: string | null; status: string | null; ambiente: string | null };
 type TipoRow = { id: string; tipo_cobranca: string | null };
 
@@ -143,7 +143,7 @@ export async function avaliarCancelamentoNoServidor(
       : vazioLista<BoletoRow>(),
 
     idInt != null
-      ? supabase.from("notas_fiscais").select("numero_nf, status, ambiente").eq("id_int", idInt).returns<NfeRow[]>()
+      ? supabase.from("notas_fiscais").select("numero_nf, status, ambiente, tipo_nota").eq("id_int", idInt).returns<NfeRow[]>()
       : vazioLista<NfeRow>(),
 
     idInt != null
@@ -237,7 +237,8 @@ export async function avaliarCancelamentoNoServidor(
         tipo: "NFE",
         numero: row.numero_nf,
         status: row.status,
-        ambiente: row.ambiente
+        ambiente: row.ambiente,
+        tipoNota: row.tipo_nota
       })
     ),
     ...(nfseRes.data || []).map(

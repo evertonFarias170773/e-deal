@@ -9,6 +9,8 @@ import {
   detectarNotaJaAutorizada,
   mensagemNotaJaAutorizada
 } from "@/features/fiscal/services/ja-autorizada";
+import { problemasDaDevolucaoNaEmissao } from "@/features/nfe/services/devolucao-emissao.server";
+import { ehTipoDevolucao } from "@/lib/fiscal/tipo-nota";
 
 /**
  * Emissão de NF-e — porta de entrada no servidor.
@@ -43,6 +45,11 @@ type NotaParaEnvio = {
   id_empresa: number | null;
   /** O retorno da Focus. É aqui que mora a verdade quando as colunas mentem. */
   payload_retorno: unknown;
+  tipo_nota: string | null;
+  tipo_documento: string | null;
+  finalidade_emissao: string | null;
+  chave_nfe_referenciada: string | null;
+  modalidade_frete: string | null;
 };
 
 /** Extrai a mensagem real do webhook para que a recusa chegue à tela. */
@@ -131,7 +138,7 @@ export async function POST(request: Request) {
     // 4. Releitura da nota. Nada do corpo além da `ref` é usado.
     const { data: notaRow, error: fetchError } = await supabase
       .from("notas_fiscais")
-      .select("id, ref, status, numero_nf, chave_nfe, tentativas_envio, id_empresa, payload_retorno")
+      .select("id, ref, status, numero_nf, chave_nfe, tentativas_envio, id_empresa, payload_retorno, tipo_nota, tipo_documento, finalidade_emissao, chave_nfe_referenciada, modalidade_frete")
       .eq("ref", ref)
       .maybeSingle();
 
@@ -289,6 +296,28 @@ export async function POST(request: Request) {
         },
         { status: 409 }
       );
+    }
+
+    // 6d. NF-e de DEVOLUÇÃO (21/12/2026): chave da venda, entrada, finalidade 4,
+    //     CFOP 1201/2201 pela UF, sem frete e nada acima do saldo devolvível da
+    //     venda. Vale o que está gravado, não o que a tela mostrou. Venda e
+    //     remessa não passam por aqui.
+    if (ehTipoDevolucao(nota.tipo_nota)) {
+      const problemas = await problemasDaDevolucaoNaEmissao(
+        supabase,
+        nota,
+        payloadConferencia as Record<string, unknown>
+      );
+      if (problemas.length > 0) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: "DEVOLUCAO_INVALIDA",
+            message: problemas.join(" ") + " Nada foi transmitido.",
+          },
+          { status: 422 }
+        );
+      }
     }
 
     const estouros = estourosDeLayoutNfe(payloadConferencia as Record<string, unknown>);

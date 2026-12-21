@@ -18,7 +18,7 @@ import { mensagemNotaImpedeDevolucao, type NotaDoPedido } from "@/features/orcam
 const TAMANHO_DO_LOTE = 200;
 const SEM_MOTIVOS: Map<number, string> = new Map();
 
-type Linha = { id_int: number | null; status: string | null; ambiente: string | null; numero_nf?: string | number | null; numero_nfse?: string | number | null };
+type Linha = { id_int: number | null; status: string | null; ambiente: string | null; numero_nf?: string | number | null; numero_nfse?: string | number | null; tipo_nota?: string | null };
 
 export function useNotasQueImpedemDevolucao(idsInt: readonly number[], ligado: boolean, versao = 0): Map<number, string> {
   const [lido, setLido] = useState<{ chave: string; motivos: Map<number, string> }>({ chave: "", motivos: SEM_MOTIVOS });
@@ -39,14 +39,14 @@ export function useNotasQueImpedemDevolucao(idsInt: readonly number[], ligado: b
           if (!Number.isFinite(idInt)) return;
           const numero = tipo === "NFE" ? l.numero_nf : l.numero_nfse;
           const lista = porPedido.get(idInt) ?? [];
-          lista.push({ tipo, numero: numero === null || numero === undefined ? null : String(numero), status: l.status, ambiente: l.ambiente });
+          lista.push({ tipo, numero: numero === null || numero === undefined ? null : String(numero), status: l.status, ambiente: l.ambiente, tipoNota: l.tipo_nota ?? null });
           porPedido.set(idInt, lista);
         });
       };
       for (let i = 0; i < ids.length; i += TAMANHO_DO_LOTE) {
         const fatia = ids.slice(i, i + TAMANHO_DO_LOTE);
         const [nfe, nfse] = await Promise.all([
-          supabase.from("notas_fiscais").select("id_int, status, ambiente, numero_nf").in("id_int", fatia).eq("status", "AUTORIZADA"),
+          supabase.from("notas_fiscais").select("id_int, status, ambiente, numero_nf, tipo_nota").in("id_int", fatia).eq("status", "AUTORIZADA"),
           supabase.from("notas_servico").select("id_int, status, ambiente, numero_nfse").in("id_int", fatia).eq("status", "AUTORIZADA")
         ]);
         if (nfe.error || nfse.error) {

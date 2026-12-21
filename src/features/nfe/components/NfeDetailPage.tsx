@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, useMemo, useRef, Fragment } from "react";
+import { ehNotaDeVenda, ehTipoDevolucao } from "@/lib/fiscal/tipo-nota";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
@@ -1031,7 +1032,7 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
   const chaveDoAvisoDeRemessa =
     Number.isFinite(idIntParaAvisoDeRemessa) &&
     idIntParaAvisoDeRemessa > 0 &&
-    String(note?.tipo_nota ?? "").trim().toUpperCase() !== "REMESSA" &&
+    ehNotaDeVenda(note?.tipo_nota) &&
     !isReadOnly
       ? String(idIntParaAvisoDeRemessa)
       : "";
@@ -2386,6 +2387,12 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
 
   async function handleGerarPagamentos() {
     if (!note) return;
+    // Devolução não tem parcela: sai com uma linha só, forma 90 e valor 0,00, e o
+    // banco recusa outra coisa (alerta DEVOLUCAO_PAGAMENTO_INVALIDO).
+    if (ehTipoDevolucao(note.tipo_nota)) {
+      showToast({ type: "warning", title: "Nota de devolução não tem parcelas: ela sai sem pagamento (forma 90, R$ 0,00)." });
+      return;
+    }
     if (isReadOnly) {
       showToast({ type: "warning", title: "Não é possível gerar pagamentos em notas somente leitura." });
       return;
@@ -2917,6 +2924,14 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
                 className="inline-flex items-center rounded-full bg-violet-50 px-3 py-1 text-xs font-bold text-violet-800 ring-1 ring-inset ring-violet-600/20 whitespace-nowrap"
               >
                 NOTA DE REMESSA
+              </span>
+            ) : null}
+            {ehTipoDevolucao(note.tipo_nota) ? (
+              <span
+                title="NF-e de entrada (CFOP 1201/2201) que referencia a nota de venda. Sem frete e sem pagamento."
+                className="inline-flex items-center rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-800 ring-1 ring-inset ring-rose-600/20 whitespace-nowrap"
+              >
+                NOTA DE DEVOLUÇÃO
               </span>
             ) : null}
           </div>

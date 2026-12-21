@@ -17,6 +17,8 @@
  * 16/09/2026 nenhuma das 16 autorizadas de produção está nessa situação.
  */
 
+import { ehTipoDevolucao, ehTipoRemessa } from "./tipo-nota";
+
 /** O mínimo que uma linha de `notas_fiscais` precisa expor para virar DANFE. */
 export type NotaParaDanfe = {
   ref?: string | null;
@@ -33,15 +35,16 @@ export type NotaParaDanfe = {
 export type DanfeDoPedido = {
   ref: string;
   numero: string;
-  /** "NF venda", "NF complementar" ou "NF remessa". */
+  /** "NF venda", "NF complementar", "NF remessa" ou "NF devolução". */
   rotulo: string;
   url: string;
 };
 
 const emMilissegundos = (valor: unknown): number => Date.parse(String(valor ?? "")) || 0;
 
-const ehRemessa = (nota: NotaParaDanfe) =>
-  String(nota.tipo_nota ?? "").trim().toUpperCase() === "REMESSA";
+const ehRemessa = (nota: NotaParaDanfe) => ehTipoRemessa(nota.tipo_nota);
+/** NF-e de devolução de venda (21/12/2026): baixa-se, mas não é "NF venda". */
+const ehDevolucao = (nota: NotaParaDanfe) => ehTipoDevolucao(nota.tipo_nota);
 
 /**
  * O que acrescentar ao SELECT, ALÉM de `COLUNAS_NOTA_DO_PEDIDO`.
@@ -89,6 +92,8 @@ export function danfesDoPedido(notas: readonly NotaParaDanfe[] | null | undefine
     let rotulo: string;
     if (ehRemessa(nota)) {
       rotulo = "NF remessa";
+    } else if (ehDevolucao(nota)) {
+      rotulo = "NF devolução";
     } else {
       vendasVistas += 1;
       rotulo = vendasVistas === 1 ? "NF venda" : "NF complementar";
@@ -131,6 +136,6 @@ export function danfeDaNota(nota: NotaParaDanfe | null | undefined): DanfeDoPedi
   const numero = String(nota.numero_nf ?? "").trim();
   const url = String(nota.url_danfe ?? "").trim();
   if (!numero || !url) return [];
-  const rotulo = status === "CANCELADA" ? "NF cancelada" : ehRemessa(nota) ? "NF remessa" : "NF venda";
+  const rotulo = status === "CANCELADA" ? "NF cancelada" : ehRemessa(nota) ? "NF remessa" : ehDevolucao(nota) ? "NF devolução" : "NF venda";
   return [{ ref: String(nota.ref ?? "").trim(), numero, rotulo, url }];
 }

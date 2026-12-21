@@ -11,6 +11,7 @@
  * Spec: docs/superpowers/specs/2026-08-25-cancelamento-cobranca-refaturamento-design.md
  */
 import { formatCurrency } from "@/lib/formatters/currency";
+import { ehTipoDevolucao } from "@/lib/fiscal/tipo-nota";
 import { getLocalDateInSaoPaulo, isFamiliaFaturado } from "@/features/cobrancas/cobrancas-utils";
 import {
   bloqueiaCancelamentoPago,
@@ -70,6 +71,8 @@ export type NotaParaElegibilidade = {
   numero: string | null;
   status: string | null;
   ambiente: string | null;
+  /** `notas_fiscais.tipo_nota` (só NF-e). 'DEVOLUCAO' não trava nada (21/12/2026). */
+  tipoNota?: string | null;
 };
 
 /**
@@ -270,6 +273,10 @@ export function isTituloEmAberto(titulo: TituloParaElegibilidade): boolean {
  * nota, e autorizada de produção sem número ainda impede o cancelamento.
  */
 export function isNotaImpeditiva(nota: NotaParaElegibilidade): boolean {
+  // A NF-e de DEVOLUÇÃO de venda (21/12/2026) é entrada: não é o documento da
+  // venda e não trava cancelamento nem devolução de dinheiro. A venda que ela
+  // referencia continua autorizada e continua travando, como sempre.
+  if (ehTipoDevolucao(nota.tipoNota)) return false;
   return normalizar(nota.status) === "AUTORIZADA" && normalizar(nota.ambiente) === "PRODUCAO";
 }
 

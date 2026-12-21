@@ -23,6 +23,7 @@
  * dados do pagador/faturado, PIX copia-e-cola.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { ehTipoDevolucao, ehTipoRemessa } from "@/lib/fiscal/tipo-nota";
 import { calcularSituacaoQuitacaoProposta } from "@/features/cobrancas/services/conferencia-financeira.service";
 import { areaClienteFlagAtiva, derivarTokenAreaCliente, montarSituacaoAreaCliente } from "@/features/area-cliente/services/area-cliente.server";
 import { despachoEhCorreios } from "@/features/expedicao/lib/conhecimento";
@@ -276,7 +277,7 @@ export type PagamentoDetalhe = {
 };
 
 export type NotaDetalhe = {
-  tipo: "NF-e" | "NF-e de remessa" | "NFS-e";
+  tipo: "NF-e" | "NF-e de remessa" | "NF-e de devolução" | "NFS-e";
   numero: string | null;
   data: string | null;
   valor: number | null;
@@ -400,7 +401,7 @@ export async function detalheDaProposta(service: SupabaseClient, sessao: SessaoS
 
   const notas: NotaDetalhe[] = [
     ...(nfeRes.data ?? []).map((n) => ({
-      tipo: (String(n.tipo_nota ?? "").toUpperCase() === "REMESSA" ? "NF-e de remessa" : "NF-e") as NotaDetalhe["tipo"],
+      tipo: (ehTipoRemessa(n.tipo_nota as string | null) ? "NF-e de remessa" : ehTipoDevolucao(n.tipo_nota as string | null) ? "NF-e de devolução" : "NF-e") as NotaDetalhe["tipo"],
       numero: n.numero_nf ? String(n.numero_nf) : null,
       data: (n.data_autorizacao as string | null) ?? (n.created_at as string | null) ?? null,
       valor: n.valor_total_nf == null ? null : reais(n.valor_total_nf),

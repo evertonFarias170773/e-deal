@@ -1,4 +1,5 @@
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { ehNotaDeVenda, ehTipoDevolucao } from "@/lib/fiscal/tipo-nota";
 import { lerTodas, lerPorIds, type ConsultaPaginavel } from "@/lib/supabase/ler-todas";
 import { cobrancaEhRetrabalho, marcaDeRetrabalho } from "@/lib/retrabalho";
 import { resolverPagadorDoBoletoC6 } from "@/features/cobrancas/services/boleto-c6";
@@ -2300,7 +2301,8 @@ async function montarFilaDeFaturamento(
           // Nota de REMESSA nao e faturamento: ela nao tira o pedido da fila nem
           // o marca como "ja tem nota". Quem fatura continua precisando emitir a
           // venda. Mesma regra de `escolherNotaAutorizadaDoPedido`.
-          if (String(nota.tipo_nota ?? "").trim().toUpperCase() === "REMESSA") return;
+          // A DEVOLUCAO (21/12/2026) tambem nao e faturamento.
+          if (!ehNotaDeVenda(nota.tipo_nota)) return;
           const idInt = Number(nota.id_int);
           if (!Number.isFinite(idInt)) return;
           notasVivasPorProposta.set(idInt, (notasVivasPorProposta.get(idInt) ?? 0) + 1);
@@ -2517,6 +2519,16 @@ export type GerarPagamentosNfeOpcoes = {
  * a partir de hoje; a aba passa a fazer o mesmo. O default `null` da RPC segue
  * preservando o comportamento antigo para qualquer chamador que não mande nada.
  */
+/**
+ * A nota é de DEVOLUÇÃO (21/12/2026)? Ela não tem parcela: sai com uma linha só,
+ * forma 90 e R$ 0,00, e o alerta DEVOLUCAO_PAGAMENTO_INVALIDO do banco recusa
+ * qualquer outra coisa. Os geradores de parcela abaixo perguntam isto antes.
+ */
+async function notaEhDevolucao(client: NonNullable<ReturnType<typeof getSupabaseClient>>, ref: string): Promise<boolean> {
+  const { data } = await client.from("notas_fiscais").select("tipo_nota").eq("ref", ref).maybeSingle();
+  return ehTipoDevolucao((data as { tipo_nota?: string | null } | null)?.tipo_nota);
+}
+
 export async function gerarPagamentosNfe(
   ref: string,
   valorEntrada: number,
@@ -2528,6 +2540,9 @@ export async function gerarPagamentosNfe(
 ): Promise<{ ok: boolean; mensagem?: string; error?: string }> {
   const client = getSupabaseClient();
   if (!client) throw new Error("Supabase client not initialized");
+  if (await notaEhDevolucao(client, ref)) {
+    return { ok: false, mensagem: "Nota de devolução não tem parcelas: ela sai sem pagamento (forma 90, R$ 0,00)." };
+  }
   const { data, error } = await client.rpc("fn_gerar_pagamentos_nfe", {
     p_ref: ref,
     p_valor_entrada: valorEntrada,
@@ -2893,6 +2908,14 @@ export async function recreateSinglePayment(
   if (!client) return { success: false, error: "Supabase client not initialized" };
 
   try {
+    // Devolução: a única linha possível é forma 90 com R$ 0,00, qualquer que
+    // seja o total ou a forma que a tela mandou.
+    const devolucao = await notaEhDevolucao(client, ref);
+    if (devolucao) {
+      formaPagamento = "90";
+      valorTotal = 0;
+    }
+
     // 1. Soft-delete (set ativo = false) existing payments for the note
     const { error: updateError } = await client
       .from("notas_fiscais_pagamentos")
@@ -2911,6 +2934,7 @@ export async function recreateSinglePayment(
       data_vencimento: new Date().toISOString().split("T")[0],
       valor: valorTotal,
       forma_pagamento: formaPagamento,
+      ...(devolucao ? { descricao_forma_pagamento: "Sem pagamento" } : {}),
       ativo: true
     };
 

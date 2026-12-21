@@ -1,4 +1,5 @@
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { ehNotaDeVenda } from "@/lib/fiscal/tipo-nota";
 import { resolverEmpresaEmitente, ehEnderecoDeEntrega } from "@/features/nfe/services/nfe.service";
 import { lerAvisoDeRemessaDoPedido } from "@/features/fiscal/services/aviso-remessa.service";
 import { ACAO_DA_REMESSA } from "@/features/fiscal/lib/aviso-remessa";
@@ -535,9 +536,10 @@ export async function conferirFaturamento(idInt: number): Promise<ResultadoConfe
     });
   }
 
+  // Só VENDA conta como "já tem nota": a devolução (21/12/2026) também não é.
   const notasVivas = todasAsNotas.filter(
     (nota) =>
-      String(nota.tipo_nota ?? "").trim().toUpperCase() !== "REMESSA" &&
+      ehNotaDeVenda(nota.tipo_nota) &&
       !["CANCELADA", "DENEGADA"].includes(String(nota.status ?? "").toUpperCase())
   );
 

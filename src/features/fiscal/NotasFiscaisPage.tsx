@@ -1,6 +1,7 @@
 "use client";
 
 import { CONTORNO_RETRABALHO, SeloRetrabalho } from "@/components/common/SeloRetrabalho";
+import { ehNotaDeVenda, ehTipoDevolucao } from "@/lib/fiscal/tipo-nota";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { useUrlFilters } from "@/hooks/useUrlFilters";
@@ -64,6 +65,7 @@ import { MENSAGEM_PEDIDO_FATURADO_FORA } from "./lib/faturado-fora";
 import { conferirFaturamento, type ResultadoConferencia } from "./services/conferencia-faturamento";
 import { partesDaConfirmacaoDeSegundaNota } from "./lib/confirmacao-segunda-nota";
 import { ConfirmarAcaoModal } from "@/features/expedicao/components/ConfirmarAcaoModal";
+import { DevolucaoVendaModal } from "./components/DevolucaoVendaModal";
 import { resolverAmbienteFiscal } from "./services/ambiente-fiscal";
 import { GerarNfseModal } from "@/features/nfse/components/GerarNfseModal";
 import { useNfseDosPedidos } from "@/features/nfse/hooks/useNfseDosPedidos";
@@ -409,6 +411,8 @@ export function NotasFiscaisPage() {
   const [nfseVersao, setNfseVersao] = useState(0);
   const [isFilaLoading, setIsFilaLoading] = useState(true);
   const [gerandoRemessaId, setGerandoRemessaId] = useState<number | null>(null);
+  /** A venda cuja devolução está sendo escolhida (modal aberto). */
+  const [devolucaoDaVenda, setDevolucaoDaVenda] = useState<string | null>(null);
   /** O rascunho que o operador pediu para descartar, esperando confirmação. */
   const [descartePendente, setDescartePendente] = useState<{ ref: string; status: string } | null>(null);
   const [descartandoRef, setDescartandoRef] = useState<string | null>(null);
@@ -1343,7 +1347,7 @@ export function NotasFiscaisPage() {
       // checkbox marcado) e a de REMESSA, no nome de quem recebe. As duas so
       // aparecem na VENDA autorizada de producao — remessa e avulsa nao geram.
       if (
-        String(item.tipo_nota ?? "").trim().toUpperCase() !== "REMESSA" &&
+        ehNotaDeVenda(item.tipo_nota) &&
         String(item.ambiente ?? "").trim().toUpperCase() === "PRODUCAO" &&
         !ehNotaAvulsa(item.id_int)
       ) {
@@ -1361,6 +1365,14 @@ export function NotasFiscaisPage() {
             void handleGerarRemessa(item);
           }
         });
+        // Devolução de venda (21/12/2026): NF-e de entrada que referencia esta
+        // venda. Precisa da chave gravada; sem ela não há o que referenciar.
+        if (canEmitNfe && String(item.chave_nfe ?? "").replace(/\D/g, "").length === 44) {
+          actions.push({
+            label: "Gerar nota de devolução",
+            onClick: () => setDevolucaoDaVenda(String(item.ref))
+          });
+        }
       }
       if (item.url_danfe) {
         actions.push({
@@ -1427,8 +1439,8 @@ export function NotasFiscaisPage() {
       // Nota de REMESSA nao gera titulo: ela acompanha a mercadoria, nao cobra
       // nada. Sem esta exclusao, a remessa de um pedido faturado ofereceria o
       // lancamento, porque a cobranca em aberto e do pedido, nao da nota.
-      const ehRemessa = String(item.tipo_nota ?? "").trim().toUpperCase() === "REMESSA";
-      const vendaFaturada = Boolean(faturado && faturado.qtd > 0) && !ehRemessa;
+      // A DEVOLUCAO (21/12/2026) tambem nao cobra nada.
+      const vendaFaturada = Boolean(faturado && faturado.qtd > 0) && ehNotaDeVenda(item.tipo_nota);
 
       if (
         vendaFaturada &&
@@ -2424,6 +2436,11 @@ export function NotasFiscaisPage() {
                       {ehNotaAvulsa(item.id_int) ? "Avulsa" : `#${item.id_int}`}
                     </span>
                     <span className="text-xs text-slate-500 font-mono">{item.ref}</span>
+                    {ehTipoDevolucao(item.tipo_nota) ? (
+                      <span className="mt-0.5 inline-flex w-fit rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-800 ring-1 ring-inset ring-rose-600/20 dark:bg-rose-500/15 dark:text-rose-200">
+                        Devolução
+                      </span>
+                    ) : null}
                     <VendedorDoPedido valor={item.vendedor_pedido} />
                   </div>
                 )
@@ -2513,6 +2530,11 @@ export function NotasFiscaisPage() {
                       <span className="text-xs text-slate-500 font-medium">
                         {ehNotaAvulsa(item.id_int) ? "Avulsa" : `Pedido #${item.id_int}`} • {item.ref}
                       </span>
+                      {ehTipoDevolucao(item.tipo_nota) ? (
+                      <span className="mt-0.5 inline-flex w-fit rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-800 ring-1 ring-inset ring-rose-600/20 dark:bg-rose-500/15 dark:text-rose-200">
+                        Devolução
+                      </span>
+                    ) : null}
                     </div>
                     <div className="mt-2">
                       <ClienteComSocio
@@ -3450,6 +3472,22 @@ export function NotasFiscaisPage() {
           salvando={false}
           onConfirmar={seguirComSegundaNota}
           onClose={() => setSegundaNotaPendente(null)}
+        />
+      )}
+
+      {devolucaoDaVenda && (
+        <DevolucaoVendaModal
+          refVenda={devolucaoDaVenda}
+          onClose={() => setDevolucaoDaVenda(null)}
+          onCriada={(res) => {
+            setDevolucaoDaVenda(null);
+            showToast({
+              type: "success",
+              title: res.reaproveitado ? `Rascunho de devolução ${res.ref} já existia` : `Rascunho de devolução ${res.ref} criado`,
+              description: "Revise os itens antes de emitir."
+            });
+            router.push(`/notas-fiscais/${res.id}`);
+          }}
         />
       )}
 

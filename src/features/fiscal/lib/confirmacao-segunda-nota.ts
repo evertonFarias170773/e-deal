@@ -23,6 +23,7 @@
  *   outra.
  */
 import { escolherNotaAutorizadaDoPedido, type NotaCandidata } from "@/lib/fiscal/nota-do-pedido";
+import { ehTipoDevolucao } from "@/lib/fiscal/tipo-nota";
 
 export type NotaDoPedidoParaCitar = NotaCandidata & { ref?: string | null };
 
@@ -65,7 +66,7 @@ function linhaDaNota(nota: NotaDoPedidoParaCitar, ehOrigem: boolean): string {
   const numero = String(nota.numero_nf ?? "").trim();
   const identificacao = numero ? `NF ${numero}` : "NF sem número";
   const ref = String(nota.ref ?? "").trim();
-  const tipo = ehRemessa(nota) ? "remessa" : "venda";
+  const tipo = ehRemessa(nota) ? "remessa" : ehTipoDevolucao(nota.tipo_nota) ? "devolução" : "venda";
   const marca = ehOrigem ? "> " : "  ";
   return `${marca}${identificacao}${ref ? ` - ${ref}` : ""} (${tipo}), autorizada em ${dataCurta(nota.data_autorizacao)}`;
 }

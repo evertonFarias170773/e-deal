@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { ehNotaDeVenda } from "@/lib/fiscal/tipo-nota";
 import { createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
 import { verificarPermissaoServerSide } from "@/lib/auth/verificar-permissao";
 import {
@@ -382,7 +383,7 @@ export async function lerContextoNfseDoPedido(
     const status = texto(n.status).toUpperCase();
     return (
       !["CANCELADA", "DENEGADA"].includes(status) &&
-      texto(n.tipo_nota).toUpperCase() !== "REMESSA" &&
+      ehNotaDeVenda(texto(n.tipo_nota)) &&
       Number(n.valor_frete) > 0
     );
   });

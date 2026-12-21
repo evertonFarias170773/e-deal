@@ -62,6 +62,7 @@ Cada ficha cobre uma tela ou um fluxo e segue sempre o mesmo formato ([_MODELO.m
 - [Contas a Pagar: registrar pagamento (baixa), estorno e diferença de valor](contas-a-pagar-pagamentos.md) (comprovante obrigatório, várias parcelas num pagamento, pendência de diferença de valor)
 - [Notas fiscais](notas-fiscais.md)
 - [Notas fiscais: NFS-e (nota de serviço)](notas-fiscais-nfse.md)
+- [Notas fiscais: nota de devolução de venda](notas-fiscais-devolucao.md) (NF-e de entrada 1201/2201 que referencia a venda, itens e quantidades com trava do saldo, sem frete e sem pagamento)
 
 ### Relatórios
 

@@ -17,7 +17,7 @@ import {
 
 export type RecusaPorNota = { success: false; httpStatus: number; code: string; message: string };
 
-type LinhaNfe = { numero_nf: string | number | null; status: string | null; ambiente: string | null };
+type LinhaNfe = { numero_nf: string | number | null; status: string | null; ambiente: string | null; tipo_nota: string | null };
 type LinhaNfse = { numero_nfse: string | number | null; status: string | null; ambiente: string | null };
 
 const texto = (v: string | number | null) => (v === null || v === undefined ? null : String(v));
@@ -47,7 +47,7 @@ export async function lerNotasDoPedido(
   idInt: number
 ): Promise<{ ok: true; notas: NotaDoPedido[] } | { ok: false; erro: string }> {
   const [nfe, nfse] = await Promise.all([
-    supabase.from("notas_fiscais").select("numero_nf, status, ambiente").eq("id_int", idInt),
+    supabase.from("notas_fiscais").select("numero_nf, status, ambiente, tipo_nota").eq("id_int", idInt),
     supabase.from("notas_servico").select("numero_nfse, status, ambiente").eq("id_int", idInt)
   ]);
 
@@ -55,7 +55,7 @@ export async function lerNotasDoPedido(
   if (erro) return { ok: false, erro: erro.message };
 
   const notas: NotaDoPedido[] = [
-    ...((nfe.data ?? []) as LinhaNfe[]).map((l): NotaDoPedido => ({ tipo: "NFE", numero: texto(l.numero_nf), status: l.status, ambiente: l.ambiente })),
+    ...((nfe.data ?? []) as LinhaNfe[]).map((l): NotaDoPedido => ({ tipo: "NFE", numero: texto(l.numero_nf), status: l.status, ambiente: l.ambiente, tipoNota: l.tipo_nota })),
     ...((nfse.data ?? []) as LinhaNfse[]).map((l): NotaDoPedido => ({ tipo: "NFSE", numero: texto(l.numero_nfse), status: l.status, ambiente: l.ambiente }))
   ];
 

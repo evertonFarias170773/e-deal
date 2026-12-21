@@ -1,4 +1,5 @@
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { ehNotaDeVenda } from "@/lib/fiscal/tipo-nota";
 import { idEnderecoEntregaVigente } from "@/features/expedicao/lib/endereco-entrega";
 import { isValidCpf, isValidCnpj } from "@/features/cadastros/utils/documento";
 
@@ -29,7 +30,6 @@ import { valoresDosItensDaNota } from "@/features/nfe/lib/valor-item-nfe";
 import {
   complementaresComCitacao,
   decidirRemessaAntecipada,
-  ehRemessa,
   remessaAntecipadaAutorizada,
   type NotaParaRemessaAntecipada
 } from "@/lib/fiscal/remessa-antecipada";
@@ -558,7 +558,8 @@ export async function citarRemessaAntecipadaNaVenda(args: {
 }): Promise<CitacaoResultado> {
   const client = getSupabaseClient();
   if (!client || !Number.isFinite(args.idInt) || args.idInt <= 0) return { citou: false };
-  if (ehRemessa({ tipo_nota: args.tipoNota })) return { citou: false };
+  // Só a VENDA cita: remessa e devolução (21/12/2026) saem como estão.
+  if (!ehNotaDeVenda(args.tipoNota)) return { citou: false };
 
   const { data: notasDoPedido } = await client
     .from("notas_fiscais")

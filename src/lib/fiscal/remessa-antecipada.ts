@@ -22,6 +22,7 @@
  * Regras puras, sem banco: quem lê as notas é o serviço.
  */
 import { escolherNotaAutorizadaDoPedido, type NotaCandidata } from "./nota-do-pedido";
+import { ehNotaDeVenda } from "./tipo-nota";
 
 export type NotaParaRemessaAntecipada = NotaCandidata & {
   id?: string | null;
@@ -50,7 +51,8 @@ const STATUS_REMESSA_EM_ENVIO = ["PROCESSANDO", "PROCESSANDO_AUTORIZACAO"];
 /** Quando a primeira venda autorizada de produção saiu, ou `null` se não saiu. */
 function primeiraVendaAutorizadaEm(notas: readonly NotaCandidata[]): number | null {
   const datas = notas
-    .filter((nota) => !ehRemessa(nota) && autorizadaDeProducao(nota))
+    // Só VENDA marca o corte: a devolução (21/12/2026) também não é venda.
+    .filter((nota) => ehNotaDeVenda(nota.tipo_nota) && autorizadaDeProducao(nota))
     .map((nota) => emMilissegundos(nota.data_autorizacao) || emMilissegundos(nota.created_at))
     .filter((ms) => ms > 0);
   return datas.length > 0 ? Math.min(...datas) : null;

@@ -83,7 +83,7 @@ export interface SupabaseNfeRow {
   updated_at: string;
   id_empresa: number;
   end_entrega: boolean | null;
-  /** `notas_fiscais.tipo_nota`: 'VENDA' ou 'REMESSA'. Nulo equivale a venda. */
+  /** `notas_fiscais.tipo_nota`: 'REMESSA', 'DEVOLUCAO' (21/12/2026) ou nulo, que é venda. */
   tipo_nota?: string | null;
   /** `notas_fiscais.id_endereco_destinatario`: o endereco de quem recebe, na remessa. */
   id_endereco_destinatario?: string | null;

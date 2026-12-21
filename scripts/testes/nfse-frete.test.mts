@@ -71,7 +71,7 @@ checar("janela: as três montagens da descrição passam o frete", (modal.match(
 checar("janela: valor sugerido com frete ao abrir e ao marcar", (modal.match(/valorSugeridoComFrete\(/g) ?? []).length, 2);
 checar("janela: texto da nota parcial", /nota parcial/.test(modal) && !/não entra na nota de serviço/.test(modal), true);
 checar("janela: aviso amarelo da NF-e com frete, só quando o frete entra", /freteNaNota > 0 && contexto\.nfeDeVendaComFrete/.test(modal) && /já inclui o frete; confira para não cobrá-lo duas vezes/.test(modal), true);
-checar("servidor: NF-e viva (não cancelada/denegada, não remessa) com frete > 0", /\["CANCELADA", "DENEGADA"\]/.test(servidor) && /"REMESSA"/.test(servidor) && /Number\(n\.valor_frete\) > 0/.test(servidor), true);
+checar("servidor: NF-e viva (não cancelada/denegada, só venda: nem remessa nem devolução) com frete > 0", /\["CANCELADA", "DENEGADA"\]/.test(servidor) && /ehNotaDeVenda\(/.test(servidor) && /Number\(n\.valor_frete\) > 0/.test(servidor), true);
 
 console.log(falhas === 0 ? "\nTODOS OS TESTES PASSARAM" : `\n${falhas} TESTE(S) FALHARAM`);
 process.exitCode = falhas === 0 ? 0 : 1;
