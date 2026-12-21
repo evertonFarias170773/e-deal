@@ -345,6 +345,8 @@ A tabela completa dos avisos da Expedição está em [Expedição](expedicao.md)
 - `src/app/api/expedicao/azul/preparar/route.ts`
 - `src/app/api/expedicao/azul/etiqueta/route.ts`
 - `src/features/expedicao/pdf/EtiquetaAzulPdfDocument.tsx`
+- `src/app/api/expedicao/azul/minuta/route.ts`
+- `src/features/expedicao/pdf/MinutaAzulPdfDocument.tsx`
 - `src/app/api/expedicao/azul/awb/route.ts`
 - `src/app/api/expedicao/azul/etiqueta/route.ts`
 - `src/features/expedicao/components/AvisoNoDespacho.tsx`
