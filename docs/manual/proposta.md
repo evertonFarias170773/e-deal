@@ -275,10 +275,11 @@ Desde 04/12/2026 há botão. O pedido volta ao status que tinha antes do cancela
 3. Preencha o **Motivo da reativação** (mínimo de 5 caracteres).
 4. Clique em **Reativar pedido**. Se o sistema recusar, a janela mostra o motivo e nada é gravado.
 
-- Só vale para pedido sem dinheiro envolvido: nenhuma cobrança, boleto, crédito, pendência de Conta Corrente, devolução, recebimento por chave Pix ou nota fiscal, **nem cancelados**. Com qualquer um deles, a recusa diz o que foi encontrado; nesse caso fale com o financeiro.
+- Só vale para pedido sem dinheiro envolvido. Desde 21/12/2026, cobrança **cancelada** não impede, desde que nunca tenha recebido nada e não possa mais ser paga no banco (PIX do C6 já vencido, ou cobrança sem código no banco).
+- Continua recusado com: cobrança não cancelada; cobrança cancelada com recebimento registrado; cobrança cancelada que ainda pode estar ativa no banco (boleto, cartão, PIX do Inter, PIX do C6 ainda no prazo); qualquer boleto, crédito, pendência de Conta Corrente, devolução, recebimento por chave Pix ou nota fiscal, mesmo cancelados. A recusa diz o que foi encontrado; nesse caso fale com o financeiro.
 - Também recusa pedido liberado para a produção, complemento de outro pedido, ou com produção ou expedição registrada.
 - O status de antes do cancelamento sai do histórico do pedido. Só volta para NOVO ou NOVO com arte aprovada; se o pedido estava mais adiante, a recusa é "Este pedido estava em <status> antes de cancelar. Peça a reativação ao suporte."
-- Nenhuma cobrança é recriada: o vendedor gera a cobrança na aba Pagamentos, como num pedido novo.
+- As cobranças canceladas continuam canceladas e nenhuma é recriada: o vendedor gera a cobrança na aba Pagamentos, como num pedido novo.
 - A conversa do pedido registra quem reativou e o motivo; o histórico do pedido registra quem e quando.
 
 ### Criar um Complemento

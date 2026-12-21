@@ -86,8 +86,9 @@ export function ReativarPedidoModal({ isOpen, onClose, idInt, onSuccess }: Props
         <div className="space-y-4">
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs leading-relaxed text-slate-700">
             O pedido volta ao status que tinha antes do cancelamento (NOVO ou NOVO com arte aprovada), com o mesmo
-            número, itens e arte. Só vale para pedido sem dinheiro envolvido: nenhuma cobrança, boleto, crédito,
-            devolução ou nota, nem cancelados. As cobranças não são recriadas.
+            número, itens e arte. Só vale para pedido sem dinheiro envolvido: cobrança só se estiver cancelada e sem
+            nenhum recebimento nem chance de ser paga no banco; nenhum boleto, crédito, devolução ou nota. As
+            cobranças canceladas continuam canceladas.
           </div>
 
           {recusa ? (

@@ -6,7 +6,8 @@
  * clicou (o audit.logs_v2 grava o autor). Toda a regra fica no banco
  * (migration 20261204a_reativar_pedido_cancelado):
  *   - permissão propostas.reativar_cancelado (sem o atalho de is_admin);
- *   - sem dinheiro em forma nenhuma, inclusive cancelado: a recusa diz o que achou;
+ *   - sem dinheiro: cobrança só cancelada, sem recebimento e sem chance de ser paga
+ *     no banco (20261221b); o resto em qualquer status. A recusa diz o que achou;
  *   - sem produção, volume nem expedição; não complemento;
  *   - status anterior lido da auditoria; destino só NOVO ou NOVO_ARTE_APROVADA;
  *   - motivo obrigatório, gravado na conversa do pedido com o autor.
