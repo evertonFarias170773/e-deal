@@ -649,23 +649,26 @@ export function dadosDoRastreioAzul(value: unknown): DadosRastreioMinuta | null 
   };
 }
 
+/** Participante como a minuta oficial imprime (21/12/2026): endereco em partes. */
 export type ParticipanteMinuta = {
   nome: string;
   documento: string;
-  ie: string;
-  endereco: string;
-  cidadeUf: string;
+  logradouro: string;
+  numero: string;
+  bairro: string;
+  complemento: string;
   cep: string;
-  telefone: string;
 };
 
 export type DadosMinutaAzul = {
   etiqueta: DadosEtiquetaAzul;
   rastreio: DadosRastreioMinuta | null;
+  /** Remetente = tomador (Service Taker): a empresa da NF-e, que paga pela conta corrente. */
   remetente: ParticipanteMinuta;
   nota: { numero: string; serie: string; chave: string; valorTotal: number | null; emitidaEm: string };
-  /** CNPJ da conta corrente PX (empresa do pedido, 17/12/2026). */
-  contaCorrente: string;
-  emitidaPor: string;
+  /** Forma de pagamento enviada na emissao: "PX" (conta corrente). O modelo do portal mostra "PP". */
+  formaPagamento: string;
+  /** AZUL_EDI_SEGURO_PROPRIO = "1". */
+  seguroProprio: boolean;
   geradaEm: string;
 };

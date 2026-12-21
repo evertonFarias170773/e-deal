@@ -6,110 +6,112 @@ import type { DadosMinutaAzul, ParticipanteMinuta } from "../lib/azul-awb";
 import { codificarCode128B } from "./code128";
 
 /**
- * MINUTA DA AWB AZUL, montada pelo Vibe (21/12/2026). Folha A4 que acompanha a carga
- * na entrega na base de origem: AWB com codigo de barras, servico, bases, remetente
- * (tomador, conta corrente PX), destinatario, NF-e, volumes, pesos e o quadro de
- * recebimento da base. O Toolkit nao imprime minuta e o DACTE (DownloadCte) responde
- * erro; os dados vem da propria Azul (etiqueta e rastreio) e do pedido. Em preto.
+ * MINUTA DA AWB AZUL no layout da minuta OFICIAL do portal da Azul (21/12/2026).
+ *
+ * Modelo: docs/referencias/minuta-azul-oficial.pdf.pdf (AWB 57753262753, E3 Brindes,
+ * 17/12/2026). As posicoes abaixo sao as do modelo, em pontos de uma A4 (595 x 842),
+ * medidas no proprio PDF: moldura de x 33 a 561 e de y 28 a 766, divisao vertical em
+ * x 297. Mesma ordem: remetente | marca; "Apos imprimir"; declaracao de seguranca;
+ * EXPEDIDOR | RECEBEDOR; "(Dobre aqui)" e a linha tracejada; destinatario; codigo de
+ * barras | dados; REF/DESC | CUSTOMER SIGN; Service Taker | TRK NUMBER.
+ *
+ * O texto da declaracao e copiado do modelo, inclusive o inicio "(s) volume(s)".
+ * O logotipo da Azul nao e reproduzido: no lugar vai o texto "AZUL CARGO".
+ * O Toolkit nao imprime minuta e o DACTE (DownloadCte) responde erro; os dados vem
+ * da Azul (etiqueta e rastreio) e da NF-e/empresa do pedido.
  */
-const A4_LARGURA = 595.28;
-const MARGEM = 28;
+const X0 = 33;
+const X1 = 561;
+const XM = 297;
+const LARGURA = X1 - X0;
 
+const Y = {
+  topo: 28,
+  aposImprimir: 110.6,
+  declaracao: 135,
+  assinaturas: 315.6,
+  fimAssinaturas: 395,
+  tracejado: 414,
+  dobreBaixo: 420,
+  inicioMeio: 442,
+  dados: 525.6,
+  linhaEsquerda: 625,
+  linhaDireita: 675,
+  fim: 766
+};
+
+const DECLARACAO =
+  "(s) volume(s) foi (foram) submetido(s) a controles de segurança apropriados até o momento da entrega à Azul Linhas Brasileiras S.A, " +
+  "ficando protegidos contra violação durante sua preparação para embarque, armazenamento e transporte; Até o momento da entrega à " +
+  "Azul Linhas Brasileiras S.A, o(s) volume(s) foi (foram) manuseado(s) por pessoas devidamente autorizadas e treinadas para identificar " +
+  "artigos proibidos e/ou perigosos para o transporte aéreo e nenhum deles apresenta restrição junto às autoridades policiais/criminais; " +
+  "O(s) volume(s) foi (foram) devidamente conferido(s), inspecionado(s) e estão de acordo com a descrição contida no documento fiscal " +
+  "correspondente, cujas informações integrarão o Conhecimento de Transporte Eletrônico – CTE; O(s) volume(s) está(ão) " +
+  "acondicionado(s) em embalagem(ns) adequada(s) para garantir a sua preservação durante o transporte até sua entrega ao " +
+  "destinatário; Quaisquer irregularidades identificadas no(s) volume(s) serão imediatamente comunicadas à Azul Linhas Brasileiras S.A. " +
+  "Afirmo que o(s) volume(s) apresentado(s) NÃO CONTÉM nenhum dos itens a seguir, pois estou ciente de que são PROIBIDOS PARA " +
+  "TRANSPORTE PELA AZUL: Artigo Perigoso à segurança do transporte aéreo (conforme classificação da ONU); Documentos para " +
+  "quaisquer modalidades de licitações e objetos sujeitos ao monopólio da União sobre os serviços postais e de telegramas; Artigo não " +
+  "aceito pela Azul Linhas Brasileiras S.A; Carga valor (acima de R$ 5.000,00 por quilo) ou vulnerável, sem autorização prévia da Azul " +
+  "Linhas Brasileiras S.A.";
+
+const LINHA = 11.4;
 const styles = StyleSheet.create({
-  // paddingBottom reserva o rodape (absoluto, `fixed`): a tabela longa quebra antes dele.
-  page: { padding: MARGEM, paddingBottom: 64, fontSize: 8.5, fontFamily: "Helvetica", color: "#000" },
-  topo: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", borderBottomWidth: 2, borderColor: "#000", paddingBottom: 6 },
-  titulo: { fontSize: 15, fontFamily: "Helvetica-Bold" },
-  subtitulo: { fontSize: 8, marginTop: 2 },
-  servico: { fontSize: 12, fontFamily: "Helvetica-Bold", color: "#fff", backgroundColor: "#000", paddingVertical: 3, paddingHorizontal: 8, borderRadius: 3 },
-  legenda: { fontSize: 6.5, fontFamily: "Helvetica-Bold", letterSpacing: 0.4, marginBottom: 1 },
-  awb: { fontSize: 22, fontFamily: "Helvetica-Bold", letterSpacing: 0.6 },
-  linha: { flexDirection: "row", gap: 6, marginTop: 6 },
-  caixa: { flex: 1, borderWidth: 1, borderColor: "#000", borderRadius: 3, padding: 5 },
-  base: { fontSize: 18, fontFamily: "Helvetica-Bold", textAlign: "center" },
-  valor: { fontSize: 9.5, fontFamily: "Helvetica-Bold" },
-  texto: { fontSize: 8.5, lineHeight: 1.3 },
-  barras: { flexDirection: "row", height: 40, alignSelf: "center", marginTop: 6 },
-  barrasTexto: { fontSize: 9, fontFamily: "Helvetica-Bold", letterSpacing: 1.2, textAlign: "center", marginTop: 2 },
-  tabela: { marginTop: 6, borderWidth: 1, borderColor: "#000", borderRadius: 3 },
-  th: { flexDirection: "row", backgroundColor: "#000", color: "#fff", fontFamily: "Helvetica-Bold", fontSize: 7.5, paddingVertical: 3 },
-  tr: { flexDirection: "row", borderTopWidth: 0.5, borderColor: "#000", paddingVertical: 3, fontSize: 8.5 },
-  c1: { width: "10%", paddingHorizontal: 4 },
-  c2: { width: "30%", paddingHorizontal: 4 },
-  c3: { width: "20%", paddingHorizontal: 4 },
-  c4: { width: "20%", paddingHorizontal: 4 },
-  c5: { width: "20%", paddingHorizontal: 4 },
-  // Quadro de recebimento (21/12/2026): sem `flex`, para ter a altura do conteudo. Com
-  // `flex: 0` o react-pdf zerava a altura e o texto, as assinaturas e o rodape se
-  // desenhavam uns por cima dos outros.
-  quadro: { marginTop: 8, borderWidth: 1, borderColor: "#000", borderRadius: 3, padding: 8 },
-  quadroTexto: { fontSize: 8.5, lineHeight: 1.3, marginTop: 3 },
-  colunas: { flexDirection: "row", marginTop: 6 },
-  coluna: { width: "50%" },
-  colunaEsquerda: { paddingRight: 10, borderRightWidth: 0.5, borderColor: "#000" },
-  colunaDireita: { paddingLeft: 10 },
-  colunaTitulo: { fontSize: 7.5, fontFamily: "Helvetica-Bold", marginBottom: 2 },
-  campoAssinatura: { height: 30, justifyContent: "flex-end" },
-  linhaAssinatura: { borderBottomWidth: 1, borderColor: "#000" },
-  rotuloAssinatura: { fontSize: 7, marginTop: 2, color: "#333" },
-  rodape: { position: "absolute", left: MARGEM, right: MARGEM, bottom: 18, fontSize: 7, color: "#333", lineHeight: 1.3, borderTopWidth: 0.5, borderColor: "#999", paddingTop: 4 }
+  page: { fontSize: 8.8, fontFamily: "Helvetica", color: "#000" },
+  abs: { position: "absolute" },
+  t: { fontSize: 8.8, lineHeight: 1.3 },
+  hline: { position: "absolute", height: 0, borderTopWidth: 0.8, borderColor: "#000" },
+  vline: { position: "absolute", width: 0, borderLeftWidth: 0.8, borderColor: "#000" },
+  tracejado: { position: "absolute", height: 0, borderTopWidth: 1.6, borderColor: "#000", borderStyle: "dashed" },
+  marca: { fontSize: 22, fontFamily: "Helvetica-Bold", color: "#fff", backgroundColor: "#0b2f6b", paddingVertical: 4, paddingHorizontal: 10 }
 });
 
-const kg = (n: number | null | undefined) =>
-  n === null || n === undefined ? "—" : `${n.toLocaleString("pt-BR", { maximumFractionDigits: 3 })} kg`;
-const cep = (c: string) => (c.length === 8 ? `${c.slice(0, 5)}-${c.slice(5)}` : c || "—");
-const doc = (d: string) =>
-  d.length === 14
-    ? `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`
-    : d.length === 11
-      ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`
-      : d || "—";
-const dataHora = (iso: string) => {
-  const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return iso || "—";
-  return new Date(ms).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
+const doc = (d: string) => `${d.length === 11 ? "CPF" : "CNPJ"}: ${d || "—"}`;
+/** Pesos como o modelo: ponto decimal e ao menos uma casa ("1.0", "4.13"). */
+const peso = (n: number | null | undefined) =>
+  n === null || n === undefined ? "—" : Number.isInteger(n) ? n.toFixed(1) : String(Number(n.toFixed(3)));
+const valor = (n: number | null) => (n === null ? "—" : n.toFixed(2));
+const dataIso = (texto: string, reserva: string) => {
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(texto || "");
+  if (m) return m[1];
+  const ms = Date.parse(reserva);
+  return Number.isFinite(ms) ? new Date(ms).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }) : "—";
 };
-const dinheiro = (n: number | null) =>
-  n === null ? "—" : n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-function CodigoDeBarras({ valor }: { valor: string }) {
-  const simbolo = codificarCode128B(valor);
-  if (!simbolo) return null;
-  const util = Math.min(300, A4_LARGURA - 2 * MARGEM);
-  const modulo = util / (simbolo.totalModulos + 20);
+function Linhas({ x, y, linhas, largura }: { x: number; y: number; linhas: string[]; largura?: number }) {
   return (
-    <View style={[styles.barras, { width: modulo * (simbolo.totalModulos + 20), paddingHorizontal: modulo * 10 }]}>
-      {simbolo.modulos.map((largura, i) => (
-        <View key={i} style={{ width: largura * modulo, backgroundColor: i % 2 === 0 ? "#000" : "#fff" }} />
+    <View style={[styles.abs, { left: x, top: y, width: largura ?? XM - x - 4 }]}>
+      {linhas.map((l, i) => (
+        <Text key={i} style={styles.t}>
+          {l}
+        </Text>
       ))}
     </View>
   );
 }
 
-/** Uma linha de assinatura com o rotulo embaixo: cada uma tem a sua altura. */
-function CampoAssinatura({ rotulo }: { rotulo: string }) {
-  return (
-    <View style={styles.campoAssinatura}>
-      <View style={styles.linhaAssinatura} />
-      <Text style={styles.rotuloAssinatura}>{rotulo}</Text>
-    </View>
-  );
+/** Endereco como o modelo: rotulo, documento, nome, logradouro, "bairro numero", complemento, CEP. */
+function linhasDoParticipante(rotulo: string, p: ParticipanteMinuta): string[] {
+  return [
+    rotulo,
+    doc(p.documento),
+    p.nome,
+    p.logradouro,
+    [p.bairro, p.numero].filter(Boolean).join(" "),
+    ...(p.complemento ? [p.complemento] : []),
+    `CEP: ${p.cep || "—"}`
+  ];
 }
 
-function Participante({ titulo, p }: { titulo: string; p: ParticipanteMinuta }) {
+function CodigoDeBarras({ valor: v, x, y, largura, altura }: { valor: string; x: number; y: number; largura: number; altura: number }) {
+  const simbolo = codificarCode128B(v);
+  if (!simbolo) return null;
+  const modulo = largura / simbolo.totalModulos;
   return (
-    <View style={styles.caixa}>
-      <Text style={styles.legenda}>{titulo}</Text>
-      <Text style={styles.valor}>{p.nome || "—"}</Text>
-      <Text style={styles.texto}>
-        CNPJ/CPF {doc(p.documento)}
-        {p.ie ? ` · IE ${p.ie}` : ""}
-      </Text>
-      <Text style={styles.texto}>{p.endereco || "—"}</Text>
-      <Text style={styles.texto}>
-        {p.cidadeUf || "—"} · CEP {cep(p.cep)}
-      </Text>
-      {p.telefone ? <Text style={styles.texto}>Tel. {p.telefone}</Text> : null}
+    <View style={[styles.abs, { left: x, top: y, width: largura, height: altura, flexDirection: "row" }]}>
+      {simbolo.modulos.map((m, i) => (
+        <View key={i} style={{ width: m * modulo, height: altura, backgroundColor: i % 2 === 0 ? "#000" : "#fff" }} />
+      ))}
     </View>
   );
 }
@@ -118,140 +120,124 @@ export function MinutaAzulPdfDocument({ dados }: { dados: DadosMinutaAzul }) {
   const e = dados.etiqueta;
   const r = dados.rastreio;
   const d = e.destinatario;
-  const awbNumero = e.awb.replace(/\D/g, "");
+  const trk = e.awb.replace(/\D/g, "");
   const destinatario: ParticipanteMinuta = {
     nome: d.nome,
     documento: d.documento.replace(/\D/g, ""),
-    ie: "",
-    endereco: [[d.logradouro, d.numero].filter(Boolean).join(", "), d.complemento, d.bairro].filter(Boolean).join(" - "),
-    cidadeUf: [d.cidade, d.uf].filter(Boolean).join("/"),
-    cep: d.cep.replace(/\D/g, ""),
-    telefone: d.telefone
+    logradouro: d.logradouro,
+    numero: d.numero,
+    bairro: d.bairro,
+    complemento: d.complemento,
+    cep: d.cep.replace(/\D/g, "")
   };
+  const temNota = Boolean(dados.nota.chave || dados.nota.numero);
+  const dadosDireita: [string, string][] = [
+    ["Data", dataIso(r?.emitidaEm ?? "", dados.geradaEm)],
+    ["Peso Total", peso(r?.pesoRealKg ?? e.pesoBrutoKg)],
+    ["Total Volumes", String(e.totalVolumes)],
+    ["Peso Taxado", peso(r?.pesoTaxadoKg ?? null)],
+    ["Volume", String(e.totalVolumes)],
+    ["Nota Fiscal", temNota ? "SIM" : "NAO"]
+  ];
+  const manuseio = [...new Set(e.codigosManuseio.filter(Boolean))].join(",") || "NOR";
+
   return (
     <Document title={`Minuta Azul ${e.awb}`}>
       <Page size="A4" style={styles.page}>
-        <View style={styles.topo}>
-          <View>
-            <Text style={styles.titulo}>MINUTA DA AWB · AZUL CARGO</Text>
-            <Text style={styles.subtitulo}>Acompanha a carga na entrega na base de origem</Text>
-          </View>
-          {e.servico ? <Text style={styles.servico}>{e.servico}</Text> : null}
+        {/* Moldura e divisoes, nas posicoes do modelo. */}
+        <View style={[styles.abs, { left: X0, top: Y.topo, width: LARGURA, height: Y.fim - Y.topo, borderWidth: 0.8, borderColor: "#000" }]} />
+        <View style={[styles.hline, { left: X0, top: Y.aposImprimir, width: LARGURA }]} />
+        <View style={[styles.hline, { left: X0, top: Y.declaracao, width: LARGURA }]} />
+        <View style={[styles.hline, { left: X0, top: Y.assinaturas, width: LARGURA }]} />
+        <View style={[styles.vline, { left: XM, top: Y.topo, height: Y.aposImprimir - Y.topo }]} />
+        <View style={[styles.vline, { left: XM, top: Y.assinaturas, height: Y.fimAssinaturas - Y.assinaturas }]} />
+        <View style={[styles.tracejado, { left: X0, top: Y.tracejado, width: LARGURA }]} />
+        <View style={[styles.vline, { left: XM, top: Y.inicioMeio, height: Y.fim - Y.inicioMeio }]} />
+        <View style={[styles.hline, { left: XM, top: Y.dados, width: X1 - XM }]} />
+        <View style={[styles.hline, { left: X0, top: Y.linhaEsquerda, width: XM - X0 }]} />
+        <View style={[styles.hline, { left: XM, top: Y.linhaDireita, width: X1 - XM }]} />
+
+        {/* 1. Remetente | marca */}
+        <Linhas x={X0 + 1.5} y={Y.topo + 2} linhas={linhasDoParticipante("REMETENTE", dados.remetente)} />
+        <View style={[styles.abs, { left: XM, top: Y.topo + 24, width: X1 - XM, alignItems: "center" }]}>
+          <Text style={styles.marca}>AZUL CARGO</Text>
         </View>
 
-        <View style={styles.linha}>
-          <View style={[styles.caixa, { flex: 2 }]}>
-            <Text style={styles.legenda}>AWB</Text>
-            <Text style={styles.awb}>{e.awb}</Text>
-            <CodigoDeBarras valor={awbNumero || e.awb} />
-            <Text style={styles.barrasTexto}>{awbNumero || e.awb}</Text>
-          </View>
-          <View style={styles.caixa}>
-            <Text style={styles.legenda}>EMISSÃO</Text>
-            <Text style={styles.valor}>{dataHora(r?.emitidaEm ?? "")}</Text>
-            <Text style={[styles.legenda, { marginTop: 5 }]}>PREVISÃO DE ENTREGA</Text>
-            <Text style={styles.valor}>{e.previsaoEntrega || dataHora(r?.previsaoEntrega ?? "")}</Text>
-            <Text style={[styles.legenda, { marginTop: 5 }]}>ENTREGA</Text>
-            <Text style={styles.valor}>{e.tipoEntrega || "—"}</Text>
-            <Text style={[styles.legenda, { marginTop: 5 }]}>PEDIDO</Text>
-            <Text style={styles.valor}>{e.pedido || "—"}</Text>
-          </View>
-        </View>
+        {/* 2. Orientacao */}
+        <Linhas
+          x={X0 + 1.5}
+          y={Y.aposImprimir + 1}
+          largura={LARGURA - 3}
+          linhas={["Após imprimir:", "CÓPIA DO AWB AZUL CARGO - SOLICITAMOS QUE COLOQUE UMA CÓPIA DO LADO DE DENTRO DA EMBALAGEM."]}
+        />
 
-        <View style={styles.linha}>
-          <View style={styles.caixa}>
-            <Text style={styles.legenda}>BASE DE ORIGEM</Text>
-            <Text style={styles.base}>{e.unidadeOrigem || r?.origemUnidade || "—"}</Text>
-          </View>
-          <View style={styles.caixa}>
-            <Text style={styles.legenda}>BASE DE DESTINO</Text>
-            <Text style={styles.base}>{e.unidadeDestino || r?.destinoUnidade || e.aeroporto || "—"}</Text>
-          </View>
-          <View style={[styles.caixa, { flex: 2 }]}>
-            <Text style={styles.legenda}>ROTA</Text>
-            <Text style={styles.valor}>{e.rota || "—"}</Text>
-            <Text style={[styles.legenda, { marginTop: 4 }]}>PAGAMENTO</Text>
-            <Text style={styles.texto}>Conta corrente (PX) · CNPJ {doc(dados.contaCorrente)}</Text>
-          </View>
-        </View>
-
-        <View style={styles.linha}>
-          <Participante titulo="REMETENTE / TOMADOR" p={dados.remetente} />
-          <Participante titulo="DESTINATÁRIO" p={destinatario} />
-        </View>
-
-        <View style={styles.linha}>
-          <View style={[styles.caixa, { flex: 3 }]}>
-            <Text style={styles.legenda}>DOCUMENTO FISCAL</Text>
-            <Text style={styles.valor}>
-              NF-e {dados.nota.numero || "—"}
-              {dados.nota.serie ? ` · série ${dados.nota.serie}` : ""} · {dinheiro(dados.nota.valorTotal)}
-              {dados.nota.emitidaEm ? ` · ${dataHora(dados.nota.emitidaEm)}` : ""}
-            </Text>
-            <Text style={styles.texto}>Chave {dados.nota.chave.replace(/(\d{4})(?=\d)/g, "$1 ")}</Text>
-          </View>
-          <View style={[styles.caixa, { flex: 2 }]}>
-            <Text style={styles.legenda}>CARGA</Text>
-            <Text style={styles.texto}>
-              Natureza: {e.natureza || "—"} · Volumes: {e.totalVolumes}
-            </Text>
-            <Text style={styles.texto}>
-              Peso real {kg(r?.pesoRealKg ?? e.pesoBrutoKg)} · Cubado {kg(e.pesoCubadoKg)} · Taxado {kg(r?.pesoTaxadoKg)}
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.tabela}>
-          <View style={styles.th}>
-            <Text style={styles.c1}>VOL.</Text>
-            <Text style={styles.c2}>CÓDIGO DO VOLUME</Text>
-            <Text style={styles.c3}>MEDIDAS (A x L x C)</Text>
-            <Text style={styles.c4}>PESO</Text>
-            <Text style={styles.c5}>MANUSEIO</Text>
-          </View>
-          {e.volumes.map((v) => (
-            <View key={v.codigoBarras} style={styles.tr}>
-              <Text style={styles.c1}>
-                {v.volume}/{e.totalVolumes}
-              </Text>
-              <Text style={styles.c2}>{v.codigoBarras}</Text>
-              <Text style={styles.c3}>
-                {v.alturaCm !== null && v.larguraCm !== null && v.comprimentoCm !== null
-                  ? `${v.alturaCm} x ${v.larguraCm} x ${v.comprimentoCm} cm`
-                  : "—"}
-              </Text>
-              <Text style={styles.c4}>{kg(v.pesoKg)}</Text>
-              <Text style={styles.c5}>{e.codigosManuseio[v.volume - 1] || e.codigosManuseio[0] || "—"}</Text>
-            </View>
-          ))}
-        </View>
-
-        <View style={styles.quadro} wrap={false}>
-          <Text style={styles.legenda}>RECEBIMENTO NA BASE DE ORIGEM</Text>
-          <Text style={styles.quadroTexto}>
-            Recebi a carga acima, com {e.totalVolumes} volume(s), em ____/____/______ às ____:____.
+        {/* 3. Declaracao de seguranca (texto do modelo) */}
+        <Linhas x={X0 + 1.5} y={Y.declaracao + 1} largura={LARGURA - 3} linhas={["Declaro que:"]} />
+        <View style={[styles.abs, { left: X0 + 1.5, top: Y.declaracao + 1 + 2 * LINHA, width: LARGURA - 3 }]}>
+          {/* Como no modelo: alinhado a esquerda e sem hifenizar palavra. */}
+          <Text style={styles.t} hyphenationCallback={(palavra: string) => [palavra]}>
+            {DECLARACAO}
           </Text>
-          <View style={styles.colunas}>
-            <View style={[styles.coluna, styles.colunaEsquerda]}>
-              <Text style={styles.colunaTitulo}>AZUL (quem recebeu)</Text>
-              <CampoAssinatura rotulo="Nome" />
-              <CampoAssinatura rotulo="Documento" />
-              <CampoAssinatura rotulo="Assinatura" />
-            </View>
-            <View style={[styles.coluna, styles.colunaDireita]}>
-              <Text style={styles.colunaTitulo}>EXPEDIÇÃO (quem entregou)</Text>
-              <CampoAssinatura rotulo="Nome" />
-              <CampoAssinatura rotulo="Documento" />
-              <CampoAssinatura rotulo="Assinatura" />
-            </View>
-          </View>
         </View>
 
-        <Text style={styles.rodape} fixed>
-          Minuta montada pelo Vibe com os dados da AWB devolvidos pela Azul (etiqueta e rastreio) e da NF-e do pedido. AWB emitida por{" "}
-          {dados.emitidaPor || "—"}
-          {r?.status ? ` · situação na Azul: ${r.status}` : ""} · gerada em {dataHora(dados.geradaEm)}.
-        </Text>
+        {/* 4. Assinaturas e dobra */}
+        <Linhas x={X0 + 1.5} y={Y.assinaturas + 2} linhas={["EXPEDIDOR"]} />
+        <Linhas x={XM + 1.5} y={Y.assinaturas + 2} largura={X1 - XM - 3} linhas={["RECEBEDOR"]} />
+        <View style={[styles.abs, { left: X0, top: Y.fimAssinaturas, width: LARGURA, alignItems: "center" }]}>
+          <Text style={styles.t}>(Dobre aqui)</Text>
+        </View>
+        <View style={[styles.abs, { left: X0, top: Y.dobreBaixo, width: LARGURA, alignItems: "center" }]}>
+          <Text style={styles.t}>(Dobre aqui)</Text>
+        </View>
+
+        {/* 5. Destinatario */}
+        <Linhas x={XM + 1.5} y={Y.inicioMeio + 2} largura={X1 - XM - 3} linhas={linhasDoParticipante("DESTINATÁRIO", destinatario)} />
+
+        {/* 6. Codigo de barras da AWB | dados */}
+        <CodigoDeBarras valor={trk} x={X0 + 6} y={Y.dados + 2} largura={182} altura={91} />
+        {dadosDireita.map(([rotulo, v], i) => (
+          <View key={rotulo} style={[styles.abs, { left: XM + 2, top: Y.dados + 3 + i * 13.8, width: X1 - XM - 4, flexDirection: "row" }]}>
+            <Text style={[styles.t, { width: 108 }]}>{rotulo}</Text>
+            <Text style={styles.t}>{v}</Text>
+          </View>
+        ))}
+        <Linhas
+          x={XM + 2}
+          y={Y.dados + 3 + dadosDireita.length * 13.8}
+          largura={X1 - XM - 4}
+          linhas={[`No of Reference Document ${temNota ? 1 : 0} Document(s)`]}
+        />
+
+        {/* 7. REF / DESC | CUSTOMER SIGN */}
+        <Linhas x={X0 + 1.5} y={Y.linhaEsquerda + 13} linhas={[`REF ${manuseio}`, `DESC ${e.natureza || "Impressos"}`]} />
+        <View style={[styles.abs, { left: XM + 2, top: Y.linhaEsquerda + 25, flexDirection: "row", alignItems: "flex-end" }]}>
+          <Text style={styles.t}>CUSTOMER SIGN:</Text>
+          <View style={{ width: 93, marginLeft: 2, marginBottom: 2, borderBottomWidth: 0.8, borderColor: "#000" }} />
+        </View>
+
+        {/* 8. Service Taker | TRK NUMBER */}
+        <Linhas
+          x={X0 + 1.5}
+          y={Y.linhaDireita + 11}
+          linhas={[
+            "Service Taker",
+            doc(dados.remetente.documento),
+            dados.remetente.nome,
+            `FORMA DE PAGAMENTO   ${dados.formaPagamento}`,
+            `VALOR MERCADORIA     ${valor(dados.nota.valorTotal)}`,
+            `SEGURO PRÓPRIO            ${dados.seguroProprio ? "SIM" : "NAO"}`
+          ]}
+        />
+        <Linhas x={XM + 1.5} y={Y.linhaDireita + 1.5} largura={X1 - XM - 3} linhas={[`TRK NUMBER # ${trk}`]} />
+        <Linhas x={XM + 2} y={Y.linhaDireita + 19} largura={100} linhas={["MASTER", "BR-BR"]} />
+        <CodigoDeBarras valor={trk} x={XM + 2} y={Y.linhaDireita + 48} largura={72} altura={24} />
+        <Linhas x={XM + 2} y={Y.linhaDireita + 76} largura={120} linhas={[trk]} />
+        <Linhas
+          x={XM + 102}
+          y={Y.linhaDireita + 50}
+          largura={X1 - XM - 104}
+          linhas={[`Service Type: ${e.servico || "—"}`, "CTe Type Code: Normal"]}
+        />
       </Page>
     </Document>
   );

@@ -13,7 +13,6 @@ import {
 import { criarMinutaAzulElement } from "@/features/expedicao/pdf/MinutaAzulPdfDocument";
 import { escolherNotaDeTransporteDoPedido } from "@/lib/fiscal/remessa-antecipada";
 import { soDigitos } from "@/features/fiscal/lib/aviso-remessa";
-import { telefoneDestinatario } from "@/features/expedicao/lib/telefone-destinatario";
 import { chamarAzul, lerConfigAzul } from "@/lib/azul/edi";
 
 export const runtime = "nodejs";
@@ -47,7 +46,7 @@ export async function POST(request: Request) {
   if (!cfg.ok) return falhar(503, cfg.mensagem);
 
   const [{ data: exp, error }, { data: proposta }, { data: notas }] = await Promise.all([
-    supabase.from("expedicoes").select("azul_awb, azul_status, azul_emitida_por").eq("id_int", idInt).maybeSingle(),
+    supabase.from("expedicoes").select("azul_awb, azul_status").eq("id_int", idInt).maybeSingle(),
     supabase.from("propostas").select("empresa").eq("id_int", idInt).maybeSingle(),
     supabase
       .from("notas_fiscais")
@@ -68,7 +67,7 @@ export async function POST(request: Request) {
   if (!nota) return falhar(422, "A minuta precisa da NF-e autorizada do pedido.", "SEM_NFE");
   const { data: empresa } = await supabase
     .from("empresas")
-    .select("razao_social, nome_fantasia, cnpj, inscricao_estadual, cep, logradouro, numero, complemento, bairro, municipio, uf, telefone_nfe, telefone_nfse")
+    .select("razao_social, nome_fantasia, cnpj, cep, logradouro, numero, complemento, bairro")
     .eq("id", nota.id_empresa)
     .maybeSingle();
   if (!empresa) return falhar(422, "Não achei a empresa que emitiu a NF-e.", "SEM_EMPRESA");
@@ -96,17 +95,11 @@ export async function POST(request: Request) {
     remetente: {
       nome: String(empresa.razao_social ?? empresa.nome_fantasia ?? "").trim(),
       documento: soDigitos(empresa.cnpj),
-      ie: String(empresa.inscricao_estadual ?? "").trim(),
-      endereco: [
-        [empresa.logradouro, empresa.numero].map((v) => String(v ?? "").trim()).filter(Boolean).join(", "),
-        String(empresa.complemento ?? "").trim(),
-        String(empresa.bairro ?? "").trim()
-      ]
-        .filter(Boolean)
-        .join(" - "),
-      cidadeUf: [String(empresa.municipio ?? "").trim(), String(empresa.uf ?? "").trim().toUpperCase()].filter(Boolean).join("/"),
-      cep: soDigitos(empresa.cep),
-      telefone: telefoneDestinatario(empresa.telefone_nfe, empresa.telefone_nfse)
+      logradouro: String(empresa.logradouro ?? "").trim(),
+      numero: String(empresa.numero ?? "").trim(),
+      bairro: String(empresa.bairro ?? "").trim(),
+      complemento: String(empresa.complemento ?? "").trim(),
+      cep: soDigitos(empresa.cep)
     },
     nota: {
       numero: String(nota.numero_nf ?? "").trim(),
@@ -115,8 +108,9 @@ export async function POST(request: Request) {
       valorTotal: Number.isFinite(valorNota) && valorNota > 0 ? valorNota : null,
       emitidaEm: String(envio?.data_emissao ?? nota.data_autorizacao ?? "")
     },
-    contaCorrente: soDigitos(empresa.cnpj),
-    emitidaPor: String(exp?.azul_emitida_por ?? "").trim(),
+    // A emissao do Vibe manda FormaPagamento "PX" (conta corrente), ver a rota da AWB.
+    formaPagamento: "PX",
+    seguroProprio: cfg.config.seguroProprio === "1",
     geradaEm: new Date().toISOString()
   };
 
