@@ -28,6 +28,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
 import { saveProposta } from "@/features/orcamentos/services/orcamentos.service";
 import type { PropostaFormState } from "@/features/orcamentos/types";
+import { getCadastroCompleto } from "@/features/cadastros/services/cadastros.service";
+import { getClienteBonusPercent } from "@/features/orcamentos/orcamento-utils";
+import { bonusDaEdicao, bonusDaProposta } from "@/features/orcamentos/lib/bonus-da-proposta";
+import { lerBonusGravado } from "@/features/orcamentos/services/bonus-da-proposta.service";
 import {
   divergenciasFinanceiras,
   type SnapshotFinanceiro
@@ -430,7 +434,35 @@ export async function POST(request: NextRequest) {
   // gravado é o banco, depois dos triggers. Ver `lib/edicao-financeira.ts`,
   // inclusive a dívida técnica da checagem transacional que falta.
   if (temCobrancasAtivas && valorPagoRealArredondado <= 0 && !ehCaminhoFaturado && !ehAcrescimoSobreAutorizada) {
-    const snapshot = await lerSnapshotFinanceiro(supabase, idInt, propostaBanco);
+    const snapshotSemBonus = await lerSnapshotFinanceiro(supabase, idInt, propostaBanco);
+    // O bônus entra na conta do total (`itensComOBonusDoSalvar`): o gravado fez
+    // o valor da cobrança; o da venda é o que ESTE salvar aplicaria — a mesma
+    // `bonusDaEdicao` de `saveProposta`, com o mesmo cadastro. Sem conseguir
+    // ler qualquer um dos dois, não dá para afirmar que a edição é neutra.
+    let snapshot: SnapshotFinanceiro | null = null;
+    if (snapshotSemBonus) {
+      try {
+        const gravado = await lerBonusGravado(supabase, idInt);
+        const cadastroDoCliente =
+          formState.clienteNaoCadastrado || !formState.clienteId
+            ? null
+            : (await getCadastroCompleto(formState.clienteId, supabase)).cadastro;
+        snapshot = {
+          ...snapshotSemBonus,
+          bonusGravado: bonusDaProposta(gravado.percentualDaLinha),
+          bonusDaVenda: formState.isAvulso
+            ? 0
+            : bonusDaEdicao({
+                congelada: gravado.congelada,
+                percentualDaLinha: gravado.percentualDaLinha,
+                bonusDoCliente: getClienteBonusPercent(cadastroDoCliente as never)
+              })
+        };
+      } catch (erro) {
+        console.error(`[editar-paga] Falha ao ler o bônus da proposta #${idInt}:`, erro);
+        snapshot = null;
+      }
+    }
     if (!snapshot) {
       return NextResponse.json(
         { success: false, error: "Não foi possível conferir os valores desta proposta no servidor. Tente de novo." },

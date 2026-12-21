@@ -1,6 +1,6 @@
 # Proposta: aba Pedido (Boletim Técnico & Lotes)
 
-> **Última revisão:** 24/11/2026 (arrastar para mudar a ordem dos modelos). 09/11/2026
+> **Última revisão:** 21/12/2026 (com cobrança enviada e não paga, ajustar o modelo sem mudar a quantidade grava sem pedir para cancelar a cobrança, também em cliente com bônus de tabela especial). 24/11/2026 (arrastar para mudar a ordem dos modelos). 09/11/2026
 > **Caminho no menu:** Pedidos → abrir um pedido → Editar proposta → aba Pedido
 > **Endereço:** `/orcamentos/[número]/editar?tab=pedido`
 
@@ -176,6 +176,7 @@ O PDF é sempre o do mapa como está hoje no sistema de mapas. Quem publica o PD
 1. Em pedido que já tem cobrança, o botão **Gravar lote** dá lugar ao aviso "Proposta com cobrança: grava pelo Salvar da proposta".
 2. Faça as alterações na lista. O aviso muda para "Alterações pendentes: use Salvar alterações da proposta".
 3. Clique em **Salvar alterações**, na barra do rodapé. Os modelos, as exclusões e a nova quantidade do produto são gravados junto com o pedido, e a diferença de valor segue o fluxo de pedido pago.
+4. Se a cobrança foi enviada e ainda não foi paga, só a mudança de valor é recusada. Ajustar nome do modelo, cor do papel, cor de fundo, numeração, bloco, numerador ou a divisão entre os modelos, sem mudar a quantidade total do produto, grava normalmente, inclusive em cliente com bônus de tabela especial. Mudar a quantidade total continua pedindo para cancelar a cobrança antes.
 
 ### Ver a amostra da arte
 

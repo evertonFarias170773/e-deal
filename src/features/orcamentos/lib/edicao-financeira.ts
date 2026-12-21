@@ -66,6 +66,16 @@ export type SnapshotFinanceiro = {
   /** `desconto_proposta` do tipo DESCONTO_GERAL. */
   descontoGeralTipo: "VALOR" | "PERCENTUAL";
   descontoGeralValor: number;
+  /**
+   * Bônus de tabela especial GRAVADO na proposta (linha TABELA_ESPECIAL; sem
+   * linha, 0) — o que fez o total que a cobrança carrega. Ausente vale 0.
+   */
+  bonusGravado?: number;
+  /**
+   * Bônus que ESTE salvar vai aplicar (`bonusDaEdicao`: aberta → o vigente do
+   * cliente). Ausente vale o gravado (o salvar não muda o bônus).
+   */
+  bonusDaVenda?: number;
   itens: ItemFinanceiroBanco[];
 };
 
@@ -104,6 +114,34 @@ export function valorUnitarioCheioDoItem(item: {
     return total + (extra === null || extra === undefined || extra === "" ? 0 : num(extra));
   }, 0);
   return num(item.valorUnitario) + acrescimo;
+}
+
+/** Bônus válido (acima de 0 até 100) ou 0. */
+function bonusValido(valor: unknown): number {
+  const n = Number(valor);
+  return Number.isFinite(n) && n > 0 && n <= 100 ? n : 0;
+}
+
+/** Bruto menos o bônus — a mesma conta de `calculateItemSubtotal`. */
+function liquidoDoBonus(bruto: number, bonus: number): number {
+  return Math.max(0, bruto - bruto * (bonus / 100));
+}
+
+/**
+ * O subtotal que o SALVAR vai somar para este item — o mesmo critério de
+ * `itensComOBonusDoSalvar`: com bônus (ou item que carregou com bônus) refaz
+ * quantidade × unitário cheio + fixo, menos o bônus da venda; sem bônus em
+ * lugar nenhum, vale o subtotal do formulário como veio.
+ */
+function subtotalQueOSalvarSoma(
+  item: { quantidade?: unknown; valorFixo?: unknown; subtotal?: unknown; acrescimoBonus?: unknown } & Parameters<
+    typeof valorUnitarioCheioDoItem
+  >[0],
+  bonusDaVenda: number
+): number {
+  if (bonusDaVenda === 0 && !(Number(item.acrescimoBonus) > 0)) return num(item.subtotal);
+  const bruto = num(item.quantidade) * valorUnitarioCheioDoItem(item) + num(item.valorFixo);
+  return liquidoDoBonus(bruto, bonusDaVenda);
 }
 
 function ativo(statusItem: string | null | undefined): boolean {
@@ -209,6 +247,20 @@ export function divergenciasFinanceiras(
     out.push({ campo: "itens excluídos nesta edição", antes: "0", depois: String(excluidos.length) });
   }
 
+  // ── Bônus de tabela especial ─────────────────────────────────────────────
+  // O banco guarda o subtotal BRUTO do item (o gatilho calcular_valor_sub_total
+  // refaz qtd × unitário + fixo a cada gravação) e o bônus à parte, na linha
+  // TABELA_ESPECIAL. O formulário carrega o subtotal LÍQUIDO (bruto − bônus).
+  // Comparar os dois direto acusava "subtotal mudou" em TODA proposta com bônus
+  // — pedido de teste 26937 (21/12/2026): 200 no banco × 180 na tela, sem
+  // mudança nenhuma. A comparação agora é líquido × líquido, e o bônus que o
+  // salvar aplicaria entra como entrada própria: se ele mudar, o total muda.
+  const bonusGravado = bonusValido(snapshot.bonusGravado);
+  const bonusDaVenda = snapshot.bonusDaVenda === undefined ? bonusGravado : bonusValido(snapshot.bonusDaVenda);
+  if (difere(bonusDaVenda, bonusGravado)) {
+    out.push({ campo: "bônus de tabela especial do cliente", antes: `${bonusGravado}%`, depois: `${bonusDaVenda}%` });
+  }
+
   // ── Itens ────────────────────────────────────────────────────────────────
   const itensFormAtivos = (formState.itens ?? []).filter((i) => ativo(i.statusItem));
   const itensBancoAtivos = snapshot.itens.filter((i) => ativo(i.statusItem));
@@ -255,8 +307,10 @@ export function divergenciasFinanceiras(
     if (difere(item.valorFixo, banco.valorFixo)) {
       out.push({ campo: `valor fixo de "${item.nome}"`, antes: String(banco.valorFixo), depois: String(item.valorFixo) });
     }
-    if (difere(item.subtotal, banco.subtotal)) {
-      out.push({ campo: `subtotal de "${item.nome}"`, antes: String(banco.subtotal), depois: String(item.subtotal) });
+    const subtotalForm = subtotalQueOSalvarSoma(item, bonusDaVenda);
+    const subtotalBanco = liquidoDoBonus(num(banco.subtotal), bonusGravado);
+    if (difere(subtotalForm, subtotalBanco)) {
+      out.push({ campo: `subtotal de "${item.nome}"`, antes: String(subtotalBanco), depois: String(subtotalForm) });
     }
   }
 

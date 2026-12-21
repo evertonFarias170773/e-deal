@@ -122,5 +122,24 @@ checar("frete diferente continua acionando", campos(CASOS[1], { fretes: [{ id: "
 checar("desconto geral continua acionando", campos(CASOS[1], { descontoGeralValor: 10 }), ["valor do desconto geral"]);
 checar("item excluido continua acionando", campos(CASOS[1], { deletedProdutoPropostaIds: [99] }), ["itens excluídos nesta edição"]);
 
+/* 6. Bônus de tabela especial (21/12/2026) — pedido de teste 26937, números
+ *    reais: Pulseira Triband 1000 × 0,16 + 40 = 200 bruto no banco (o gatilho
+ *    grava o bruto); bônus 10% na linha TABELA_ESPECIAL e no cadastro; a tela
+ *    carrega o líquido 180. Ajustar lote não pode acionar; quantidade e bônus sim. */
+const B: Caso = { pedido: 26937, item: 8112, qtd: 1000, base: 0.16, extras: [], fixo: 40, subtotal: 200, frete: 22.18, modalidade: "CIF" };
+const bancoB = (bonusGravado: number | undefined, bonusDaVenda: number | undefined): SnapshotFinanceiro => ({ ...banco(B), bonusGravado, bonusDaVenda });
+const camposB = (mudarItem: Record<string, unknown>, bonusGravado: number | undefined = 10, bonusDaVenda: number | undefined = 10) =>
+  divergenciasFinanceiras(formulario(B, {}, { subtotal: 180, subtotalBruto: 200, acrescimoBonus: 20, nome: "Pulseira Triband", ...mudarItem }), bancoB(bonusGravado, bonusDaVenda)).map((d) => d.campo);
+checar("26937: sem mudanca (180 na tela x 200 bruto no banco) nao aciona", camposB({}), []);
+checar("26937: ajustar cor e nome do modelo nao aciona", camposB({ descricaoModelo: "Modelo B" }), []);
+checar("26937: aumentar a quantidade aciona", camposB({ quantidade: 1100, subtotal: 198, subtotalBruto: 216, acrescimoBonus: 21.6 }), ['quantidade de "Pulseira Triband"', 'subtotal de "Pulseira Triband"']);
+checar("26937: quantidade maior com subtotal velho na tela ainda aciona pelo subtotal refeito", camposB({ quantidade: 1100 }), ['quantidade de "Pulseira Triband"', 'subtotal de "Pulseira Triband"']);
+checar("26937: o bonus do cliente mudou (10% -> 5%) aciona", camposB({}, 10, 5), ["bônus de tabela especial do cliente", 'subtotal de "Pulseira Triband"']);
+checar("26937: cliente perdeu o bonus (10% -> 0) aciona", camposB({}, 10, 0).includes("bônus de tabela especial do cliente"), true);
+checar("26937: mensagem compara liquido com liquido", divergenciasFinanceiras(formulario(B, {}, { quantidade: 1100, subtotal: 198, acrescimoBonus: 21.6, nome: "Pulseira Triband" }), bancoB(10, 10)).find((d) => d.campo.startsWith("subtotal"))?.antes, "180");
+checar("sem os campos de bonus no retrato, igual a antes", divergenciasFinanceiras(formulario(SEM), { ...banco(SEM) }).length, 0);
+checar("sem bonus nenhum, tela com acrescimo antigo: o salvar refaz para 200 = banco, nao aciona", camposB({}, 0, 0), []);
+checar("sem bonus nenhum, subtotal da tela diferente sem acrescimo aciona", camposB({ subtotal: 180, acrescimoBonus: 0 }, 0, 0), ['subtotal de "Pulseira Triband"']);
+
 console.log(falhas === 0 ? "\nTODOS OS TESTES PASSARAM" : `\n${falhas} TESTE(S) FALHARAM`);
 process.exitCode = falhas === 0 ? 0 : 1;
