@@ -10,7 +10,10 @@
  * leva envio que nao e da Azul.
  *
  * SEM COLETA E SEM ENTREGA: a Ideal leva a carga a base de origem e o cliente retira
- * na base da Azul do destino. A secao mostra essa base (sigla e cidade) para conferir.
+ * na base da Azul do destino. A EXPEDICAO ESCOLHE a base (decisao do Everton, 21/12/2026,
+ * caso 26869): lista das unidades elegiveis da UF do destino, com a base que a Azul
+ * localiza para o CEP como sugestao, e busca por cidade. Depois da AWB emitida a base
+ * nao muda (so cancelando a AWB).
  *
  * GRAVA ANTES (como a prepostagem): "Preparar" e "Emitir" salvam o formulario do
  * Despachar primeiro, porque o servidor le o pedido PERSISTIDO (endereco, volumes,
@@ -20,11 +23,15 @@
  * "Etiqueta Azul" depois da AWB emitida (lib/etiqueta-do-pedido).
  */
 
-import { useMemo, useState } from "react";
-import { AlertTriangle, Loader2, Plus, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, Loader2, MapPin, Plus, Search, Trash2 } from "lucide-react";
+import { getSupabaseClient } from "@/lib/supabase/client";
 import { formatCurrency } from "@/lib/formatters/currency";
 import {
+  avisoFreteDaBaseAzul,
+  filtrarRetiradaAzul,
   NATUREZA_PADRAO_AZUL,
+  retiradaAtendeServico,
   servicoAzulDaProposta,
   SOMA_MINIMA_DIMENSOES_CM,
   validarNaturezaProduto,
@@ -95,6 +102,9 @@ export function AzulSecaoDespacho({
   const avisoServico = servicoProposta.ok ? null : servicoProposta.mensagem;
   const [natureza, setNatureza] = useState(NATUREZA_PADRAO_AZUL);
   const [unidadeDestino, setUnidadeDestino] = useState("");
+  const [buscaBase, setBuscaBase] = useState("");
+  // Base gravada com a AWB (azul_base_destino): da emissao desta sessao ou lida do banco.
+  const [baseDaAwb, setBaseDaAwb] = useState<{ base: string; nome: string; cidade: string; uf: string } | null>(null);
   const [linhas, setLinhas] = useState<LinhaVolume[]>([]);
   const [ie, setIe] = useState("");
   const [isento, setIsento] = useState(false);
@@ -119,10 +129,36 @@ export function AzulSecaoDespacho({
     [linhas]
   );
 
+  // AWB emitida: le a base gravada (migration 20261221a). Sem a coluna ou sem valor, o
+  // quadro so nao mostra a base; a etiqueta e a minuta trazem a base que a Azul devolve.
+  useEffect(() => {
+    if (!awb || baseDaAwb) return;
+    let vivo = true;
+    void (async () => {
+      const client = getSupabaseClient();
+      if (!client) return;
+      const { data, error } = await client.from("expedicoes").select("azul_base_destino").eq("id_int", idInt).maybeSingle();
+      const base = error ? "" : String((data as { azul_base_destino?: string | null } | null)?.azul_base_destino ?? "").trim();
+      if (!base || !vivo) return;
+      const { data: u } = await client.from("azul_unidades").select("nome, cidade, uf").eq("base", base).maybeSingle();
+      if (vivo) setBaseDaAwb({ base, nome: String(u?.nome ?? ""), cidade: String(u?.cidade ?? ""), uf: String(u?.uf ?? "") });
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [awb, baseDaAwb, idInt]);
+
   if (awb) {
     return (
       <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
         <p className="font-bold">AWB Azul {awb}</p>
+        {baseDaAwb ? (
+          <p className="mt-1">
+            O cliente retira em <strong>{baseDaAwb.base}</strong>
+            {baseDaAwb.nome ? ` · ${baseDaAwb.nome}` : ""}
+            {baseDaAwb.cidade ? ` · ${baseDaAwb.cidade}/${baseDaAwb.uf}` : ""}. A base não muda mais: só cancelando a AWB.
+          </p>
+        ) : null}
         <p className="mt-1">A etiqueta da Azul sai pelo botão de etiqueta, abaixo. Uma AWB por pedido.</p>
       </div>
     );
@@ -157,7 +193,7 @@ export function AzulSecaoDespacho({
     avisoServico ||
     validarNaturezaProduto(natureza) ||
     validarVolumes(volumes) ||
-    (!unidadeDestino.trim() && "Informe a sigla da base de retirada da Azul.") ||
+    (!unidadeDestino.trim() && "Escolha a base de retirada da Azul.") ||
     (!isento && !ie.trim() && "Informe a inscrição estadual do destinatário ou marque Isento.") ||
     (!email.trim() && "Informe o e-mail do destinatário.") ||
     (!telefone.trim() && "Informe o telefone do destinatário.") ||
@@ -181,7 +217,8 @@ export function AzulSecaoDespacho({
     setPreparo(r);
     // Operador ainda nao mexeu: vale o padrao do servidor ("Papelaria" ou AZUL_PRODUTO_NATUREZA).
     setNatureza((atual) => (!atual.trim() || atual === NATUREZA_PADRAO_AZUL ? r.naturezaPadrao || NATUREZA_PADRAO_AZUL : atual));
-    setUnidadeDestino(r.baseDestino?.base ?? "");
+    setUnidadeDestino(r.unidadesRetirada.find((u) => u.sugerida)?.base ?? r.baseDestino?.base ?? "");
+    setBuscaBase("");
     setLinhas(linhasIniciais(r));
     setIe(r.destinatario.ie);
     setEmail(r.destinatario.email);
@@ -213,7 +250,11 @@ export function AzulSecaoDespacho({
       confirmarAwbExistente: Boolean(awbExistente) && confirmouOutraAwb
     });
     setEmitindo(false);
-    if (r.success) onEmitida(r.awb, r.ambiente, r.rastreio);
+    if (r.success) {
+      const u = preparo?.unidadesRetirada.find((x) => x.base === (r.baseDestino ?? unidadeDestino.trim()));
+      setBaseDaAwb(u ? { base: u.base, nome: u.nome, cidade: u.cidade, uf: u.uf } : { base: r.baseDestino ?? unidadeDestino.trim(), nome: "", cidade: "", uf: "" });
+      onEmitida(r.awb, r.ambiente, r.rastreio);
+    }
     else if (r.code === "JA_TEM_AWB") {
       setAwbExistente(r.errorMessage);
       setConfirmouOutraAwb(false);
@@ -255,6 +296,11 @@ export function AzulSecaoDespacho({
     );
   }
 
+  const escolhidaBase = preparo.unidadesRetirada.find((u) => u.base === unidadeDestino) ?? null;
+  const basesFiltradas = filtrarRetiradaAzul(preparo.unidadesRetirada, buscaBase);
+  // So aviso, sem travar (teste de 21/12/2026: base de outra cidade pode mudar o STANDARD e o prazo).
+  const avisoFreteBase = avisoFreteDaBaseAzul(escolhidaBase, { cidade: preparo.destinatario.cidade, uf: preparo.destinatario.uf });
+
   return (
     <div className="space-y-3 rounded-2xl border border-sky-200 p-3 dark:border-sky-900">
       <p className={labelClass}>AWB Azul</p>
@@ -282,18 +328,75 @@ export function AzulSecaoDespacho({
       <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-2 text-xs text-slate-700 dark:border-sky-900 dark:bg-sky-950/30 dark:text-slate-200">
         <p className={labelClass}>Retirada na Azul</p>
         <p>Sem coleta e sem entrega: a Ideal leva a carga à base de origem e o cliente retira na base da Azul do destino.</p>
-        {preparo.baseDestino ? (
-          <p className="mt-2 text-sm text-slate-900 dark:text-slate-100">
-            O cliente retira em <strong>{preparo.baseDestino.base}</strong>
-            {preparo.baseDestino.cidade ? ` · ${preparo.baseDestino.cidade}/${preparo.baseDestino.uf}` : ""}
+        {escolhidaBase ? (
+          <p className="mt-2 flex items-start gap-1.5 text-sm text-slate-900 dark:text-slate-100">
+            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-sky-700 dark:text-sky-300" />
+            <span>
+              O cliente retira em <strong>{escolhidaBase.base}</strong>
+              {escolhidaBase.nome ? ` · ${escolhidaBase.nome}` : ""}
+              {escolhidaBase.cidade ? ` · ${escolhidaBase.cidade}/${escolhidaBase.uf}` : ""}
+            </span>
           </p>
         ) : (
-          <div className="mt-2 max-w-[12rem]">
-            <label className={labelClass}>Sigla da base de retirada</label>
-            <input className={inputClass} value={unidadeDestino} onChange={(e) => setUnidadeDestino(e.target.value.toUpperCase())} placeholder="Sigla" />
-          </div>
+          <p className="mt-2 text-sm font-semibold text-amber-800 dark:text-amber-300">Escolha abaixo a base onde o cliente vai retirar.</p>
         )}
-        {preparo.avisosBase.map((aviso) => (
+        <div className="mt-2">
+          <label className={labelClass} htmlFor={`busca-base-azul-${idInt}`}>
+            Base de retirada ({preparo.destinatario.uf})
+          </label>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <input
+              id={`busca-base-azul-${idInt}`}
+              className={`${inputClass} pl-8`}
+              value={buscaBase}
+              onChange={(e) => setBuscaBase(e.target.value)}
+              placeholder="Buscar por cidade, sigla ou nome"
+            />
+          </div>
+          <div role="radiogroup" aria-label="Base de retirada da Azul" className="mt-2 max-h-56 space-y-1 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-900">
+            {basesFiltradas.length === 0 ? (
+              <p className="p-2 text-slate-500">Nenhuma base da Azul encontrada{buscaBase ? ` para "${buscaBase}"` : ""}.</p>
+            ) : (
+              basesFiltradas.map((u) => {
+                const atende = retiradaAtendeServico(u, servico);
+                const marcada = u.base === unidadeDestino;
+                return (
+                  <label
+                    key={u.base}
+                    className={`flex cursor-pointer items-start gap-2 rounded-lg p-2 ${marcada ? "bg-sky-100 dark:bg-sky-900/50" : "hover:bg-slate-50 dark:hover:bg-slate-800"} ${atende ? "" : "cursor-not-allowed opacity-50"}`}
+                  >
+                    <input
+                      type="radio"
+                      name={`base-azul-${idInt}`}
+                      className="mt-0.5"
+                      checked={marcada}
+                      disabled={!atende}
+                      onChange={() => {
+                        setUnidadeDestino(u.base);
+                        setErro(null);
+                      }}
+                    />
+                    <span>
+                      <strong>{u.base}</strong> · {u.nome || "—"} · {u.cidade}/{u.uf}
+                      {u.sugerida ? <span className="ml-1 rounded bg-sky-200 px-1 text-[10px] font-bold uppercase text-sky-900 dark:bg-sky-800 dark:text-sky-100">Sugerida pela Azul</span> : null}
+                      {!atende && servico ? <span className="ml-1 text-[11px]">(não atende {servico})</span> : null}
+                    </span>
+                  </label>
+                );
+              })
+            )}
+          </div>
+          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+            {preparo.unidadesRetirada.length} base(s) da Azul em {preparo.destinatario.uf}. A sugestão é a base que a Azul indica para o CEP do destino.
+          </p>
+        </div>
+        {avisoFreteBase ? (
+          <p className="mt-2 flex items-start gap-1.5 font-semibold text-amber-800 dark:text-amber-300">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {avisoFreteBase}
+          </p>
+        ) : null}
+        {(escolhidaBase?.sugerida || !escolhidaBase ? preparo.avisosBase : []).map((aviso) => (
           <p key={aviso} className="mt-2 flex items-start gap-1.5 text-amber-800 dark:text-amber-300">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {aviso}
           </p>

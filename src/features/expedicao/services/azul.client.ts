@@ -1,5 +1,5 @@
 import { getSupabaseClient } from "@/lib/supabase/client";
-import type { BaseRetiradaAzul, EtiquetaAzul, ServicoAzul, VolumeAzul } from "../lib/azul-awb";
+import type { BaseRetiradaAzul, EtiquetaAzul, ServicoAzul, UnidadeRetiradaAzul, VolumeAzul } from "../lib/azul-awb";
 
 /**
  * Cliente das rotas da AWB da Azul. Mesmo desenho de `recotacao.client.ts`: o
@@ -30,6 +30,8 @@ export type PreparoAzul = {
   naturezaPadrao: string;
   baseDestino: BaseRetiradaAzul | null;
   avisosBase: string[];
+  /** Bases para a Expedicao escolher (21/12/2026): sugerida primeiro. */
+  unidadesRetirada: UnidadeRetiradaAzul[];
 };
 
 export type EmissaoAzulInput = {
@@ -70,7 +72,7 @@ export function prepararAwbAzul(idInt: number) {
 export type RastreioDaAwb = { decisao: "gravar" | "igual" | "manter" | "falhou"; atual: string | null; texto?: string };
 
 export function emitirAwbAzul(input: EmissaoAzulInput) {
-  return postar<{ awb: string; ambiente: "sandbox" | "producao"; rastreio?: RastreioDaAwb; medidasGravadas?: boolean }>("/api/expedicao/azul/awb", {
+  return postar<{ awb: string; ambiente: "sandbox" | "producao"; rastreio?: RastreioDaAwb; medidasGravadas?: boolean; baseDestino?: string }>("/api/expedicao/azul/awb", {
     id_int: input.idInt,
     servico: input.servico,
     natureza: input.natureza,

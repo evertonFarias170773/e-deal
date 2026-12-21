@@ -78,11 +78,14 @@ const dataIso = (texto: string, reserva: string) => {
   return Number.isFinite(ms) ? new Date(ms).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }) : "—";
 };
 
+/** Quebra so entre palavras, como o modelo (endereco longo nao vira "Con-dominio"). */
+const semHifen = (palavra: string) => [palavra];
+
 function Linhas({ x, y, linhas, largura }: { x: number; y: number; linhas: string[]; largura?: number }) {
   return (
     <View style={[styles.abs, { left: x, top: y, width: largura ?? XM - x - 4 }]}>
       {linhas.map((l, i) => (
-        <Text key={i} style={styles.t}>
+        <Text key={i} style={styles.t} hyphenationCallback={semHifen}>
           {l}
         </Text>
       ))}
@@ -164,7 +167,7 @@ export function MinutaAzulPdfDocument({ dados }: { dados: DadosMinutaAzul }) {
         <Linhas x={X0 + 1.5} y={Y.declaracao + 1} largura={LARGURA - 3} linhas={["Declaro que:"]} />
         <View style={[styles.abs, { left: X0 + 1.5, top: Y.declaracao + 1 + 2 * LINHA, width: LARGURA - 3 }]}>
           {/* Como no modelo: alinhado a esquerda e sem hifenizar palavra. */}
-          <Text style={styles.t} hyphenationCallback={(palavra: string) => [palavra]}>
+          <Text style={styles.t} hyphenationCallback={semHifen}>
             {DECLARACAO}
           </Text>
         </View>
@@ -178,6 +181,21 @@ export function MinutaAzulPdfDocument({ dados }: { dados: DadosMinutaAzul }) {
         <View style={[styles.abs, { left: X0, top: Y.dobreBaixo, width: LARGURA, alignItems: "center" }]}>
           <Text style={styles.t}>(Dobre aqui)</Text>
         </View>
+
+        {/* 5a. Base de retirada (21/12/2026): no modelo a coluna esquerda fica vazia; aqui vai a
+            base escolhida pela Expedicao, a mesma da etiqueta. */}
+        {dados.retirada ? (
+          <Linhas
+            x={X0 + 1.5}
+            y={Y.inicioMeio + 2}
+            linhas={[
+              "RETIRADA NA AZUL",
+              dados.retirada.base,
+              ...(dados.retirada.nome ? [dados.retirada.nome] : []),
+              ...(dados.retirada.cidade ? [`${dados.retirada.cidade}/${dados.retirada.uf}`] : [])
+            ]}
+          />
+        ) : null}
 
         {/* 5. Destinatario */}
         <Linhas x={XM + 1.5} y={Y.inicioMeio + 2} largura={X1 - XM - 3} linhas={linhasDoParticipante("DESTINATÁRIO", destinatario)} />

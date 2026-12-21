@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { autenticarOperadorExpedicao } from "@/features/expedicao/services/azul-auth.server";
 import { carregarContextoAzul } from "@/features/expedicao/services/azul-awb.server";
-import { avisosBaseRetirada, type BaseRetiradaAzul } from "@/features/expedicao/lib/azul-awb";
+import { avisosBaseRetirada, opcoesDeRetiradaAzul, type BaseRetiradaAzul } from "@/features/expedicao/lib/azul-awb";
 import { lerConfigAzul, localizarBaseDestino, naturezaProdutoPadrao } from "@/lib/azul/edi";
 
 export const runtime = "nodejs";
@@ -48,6 +48,16 @@ export async function POST(request: Request) {
   }
   const avisosBase = avisosBaseRetirada(baseDestino, { cidade: d.Endereco.Cidade, uf: d.Estado });
 
+  // A Expedicao escolhe a base (21/12/2026, caso 26869): unidades elegiveis da UF do
+  // destino, com a da Azul como sugestao (mesmo fora da tabela). Leitura falhou = so a sugestao.
+  const { data: unidades, error: erroUnidades } = await auth.ator.supabase
+    .from("azul_unidades")
+    .select("base, nome, cidade, uf, servicos")
+    .eq("elegivel", true)
+    .eq("uf", String(d.Estado ?? "").trim().toUpperCase());
+  if (erroUnidades) console.warn(`[azul-preparar] #${idInt}: unidades da Azul nao lidas (${erroUnidades.code ?? "erro"}).`);
+  const unidadesRetirada = opcoesDeRetiradaAzul(unidades ?? [], localizada, { cidade: d.Endereco.Cidade, uf: d.Estado });
+
   return NextResponse.json({
     success: true,
     ambiente: cfg.config.ambiente,
@@ -71,6 +81,7 @@ export async function POST(request: Request) {
     pesoPorVolumeKg: ctx.pesoPorVolumeKg,
     naturezaPadrao: naturezaProdutoPadrao(),
     baseDestino,
-    avisosBase
+    avisosBase,
+    unidadesRetirada
   });
 }

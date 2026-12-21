@@ -563,6 +563,80 @@ export function avisosBaseRetirada(base: BaseRetiradaAzul | null, destino: { cid
   return avisos;
 }
 
+/**
+ * BASE DE RETIRADA ESCOLHIDA PELA EXPEDICAO (decisao do Everton, 21/12/2026, caso 26869).
+ * Antes o Vibe usava a base que o LocalizarUnidades da Azul devolve para o CEP e a
+ * Expedicao nao mudava. Agora a base e uma escolha: unidades elegiveis de
+ * `azul_unidades` da UF do destino, com a base da Azul (a de hoje) como sugestao,
+ * mesmo quando ela nao esta na tabela (GRU06 em 21/12/2026).
+ */
+export type UnidadeRetiradaAzul = {
+  base: string;
+  nome: string;
+  cidade: string;
+  uf: string;
+  /** Servicos canonicos da tabela; vazio = a tabela nao sabe. */
+  servicos: string[];
+  /** A base que a Azul localizou para o CEP do destino. */
+  sugerida: boolean;
+  /** Esta em `azul_unidades` (elegivel). A sugerida pode estar fora. */
+  naTabela: boolean;
+};
+
+const chaveTexto = (texto: string) =>
+  String(texto ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
+
+/** Lista da escolha: sugerida primeiro, depois as da cidade do destino, depois por cidade e sigla. */
+export function opcoesDeRetiradaAzul(
+  unidades: { base: string; nome: string; cidade: string; uf: string; servicos?: string[] | null }[],
+  sugerida: { base: string; nome: string; cidade: string; uf: string } | null,
+  destino: { cidade: string; uf: string }
+): UnidadeRetiradaAzul[] {
+  const porBase = new Map<string, UnidadeRetiradaAzul>();
+  for (const u of unidades) {
+    const base = String(u.base ?? "").trim().toUpperCase();
+    if (!base || chaveTexto(u.uf) !== chaveTexto(destino.uf)) continue;
+    porBase.set(base, { base, nome: String(u.nome ?? "").trim(), cidade: String(u.cidade ?? "").trim(), uf: String(u.uf ?? "").trim().toUpperCase(), servicos: (u.servicos ?? []).map((s) => String(s).toUpperCase()), sugerida: false, naTabela: true });
+  }
+  if (sugerida?.base) {
+    const base = sugerida.base.trim().toUpperCase();
+    const existente = porBase.get(base);
+    porBase.set(base, existente ? { ...existente, sugerida: true } : { base, nome: sugerida.nome, cidade: sugerida.cidade, uf: sugerida.uf, servicos: [], sugerida: true, naTabela: false });
+  }
+  const cidadeDestino = chaveTexto(destino.cidade);
+  const peso = (u: UnidadeRetiradaAzul) => (u.sugerida ? 0 : chaveTexto(u.cidade) === cidadeDestino ? 1 : 2);
+  return [...porBase.values()].sort((a, b) => peso(a) - peso(b) || a.cidade.localeCompare(b.cidade, "pt-BR") || a.base.localeCompare(b.base));
+}
+
+/** Busca por cidade, sigla ou nome, sem acento e sem caixa. */
+export function filtrarRetiradaAzul(lista: UnidadeRetiradaAzul[], busca: string): UnidadeRetiradaAzul[] {
+  const q = chaveTexto(busca);
+  if (!q) return lista;
+  return lista.filter((u) => chaveTexto(u.cidade).includes(q) || chaveTexto(u.base).includes(q) || chaveTexto(u.nome).includes(q));
+}
+
+/** A unidade atende o servico da AWB? Servicos vazios (tabela nao sabe, ou base fora da tabela) nao barram. */
+export function retiradaAtendeServico(u: UnidadeRetiradaAzul, servico: string | null): boolean {
+  if (!servico || u.servicos.length === 0) return true;
+  return u.servicos.includes(servico.toUpperCase());
+}
+
+/**
+ * Aviso, sem travar, quando a base pode mudar o frete. Teste de 21/12/2026 (26869,
+ * Guarulhos, 3 kg): a cotacao da Azul ignora BaseDestino e cota pelo CEP; na mesma
+ * cidade o preco e igual em qualquer base, mas em outra cidade o STANDARD muda
+ * (231,78 a 249,78 em SP) e o prazo tambem (Sao Jose do Rio Preto +1 dia).
+ */
+export function avisoFreteDaBaseAzul(escolhida: UnidadeRetiradaAzul | null, destino: { cidade: string; uf: string }): string | null {
+  if (!escolhida || !escolhida.cidade) return null;
+  if (chaveTexto(escolhida.cidade) === chaveTexto(destino.cidade) && chaveTexto(escolhida.uf) === chaveTexto(destino.uf)) return null;
+  return `O frete pode mudar com esta base: ${escolhida.base} fica em ${escolhida.cidade}/${escolhida.uf}, e o frete da proposta foi cotado para ${destino.cidade}/${destino.uf}.`;
+}
+
 export function pesoInicialPorVolume(pesoKg: number | null, qtdVolumes: number | null): number | null {
   if (!pesoKg || pesoKg <= 0) return null;
   const qtd = qtdVolumes && qtdVolumes > 0 ? qtdVolumes : 1;
@@ -722,6 +796,8 @@ export type DadosMinutaAzul = {
   remetente: ParticipanteMinuta;
   /** Destinatario: nome e documento da Azul; endereco da NF-e (a Azul tira os tracos e poe "SN" no complemento vazio). */
   destinatario: ParticipanteMinuta;
+  /** Base onde o cliente retira: sigla da Azul (etiqueta) e nome/cidade de `azul_unidades` (21/12/2026). */
+  retirada: { base: string; nome: string; cidade: string; uf: string } | null;
   nota: { numero: string; serie: string; chave: string; valorTotal: number | null; emitidaEm: string };
   /** Forma de pagamento enviada na emissao: "PX" (conta corrente). O modelo do portal mostra "PP". */
   formaPagamento: string;

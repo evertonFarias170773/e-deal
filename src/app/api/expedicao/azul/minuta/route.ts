@@ -119,9 +119,22 @@ async function montarMinuta(supabase: AtorAzul["supabase"], idInt: number): Prom
   // no complemento vazio, caso 26790); sem payload, o que a Azul devolveu.
   const d = etiqueta.dados.destinatario;
   const daNota = enderecoDestinatarioDaNota(nota.payload_envio);
+  // Base de retirada: a que a Azul devolve na AWB (a escolhida na emissao); nome pela tabela.
+  const siglaRetirada = String(etiqueta.dados.unidadeDestino ?? "").trim().toUpperCase();
+  const { data: unidadeRetirada } = siglaRetirada
+    ? await supabase.from("azul_unidades").select("nome, cidade, uf").eq("base", siglaRetirada).maybeSingle()
+    : { data: null };
   const dados: DadosMinutaAzul = {
     idInt,
     etiqueta: etiqueta.dados,
+    retirada: siglaRetirada
+      ? {
+          base: siglaRetirada,
+          nome: String(unidadeRetirada?.nome ?? "").trim(),
+          cidade: String(unidadeRetirada?.cidade ?? "").trim(),
+          uf: String(unidadeRetirada?.uf ?? "").trim()
+        }
+      : null,
     destinatario: {
       nome: d.nome,
       documento: soDigitos(d.documento),

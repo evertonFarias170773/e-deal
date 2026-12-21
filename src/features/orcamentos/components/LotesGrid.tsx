@@ -341,7 +341,7 @@ export function LotesGrid({
    * do card.
    */
   const [linhas, setLinhas] = useState<Lote[]>(() =>
-    (linhasIniciais.length > 0 ? linhasIniciais : [novaLinha()]).map((l) => ({ ...l, chave: novaChave() }))
+    (linhasIniciais.length > 0 ? linhasIniciais : [novaLinhaAutomatica()]).map((l) => ({ ...l, chave: novaChave() }))
   );
   const linhasRef = useRef<Lote[]>(linhas);
   const removidosRef = useRef<number[]>([]);
@@ -579,6 +579,26 @@ export function LotesGrid({
     return `${item.nome}: ${presas.length} modelo(s) sem ${[...faltam].join(", ")}`;
   }
 
+  /**
+   * A LINHA AUTOMÁTICA NASCE COM A QUANTIDADE DO ITEM (21/12/2026).
+   *
+   * Item sem lote abria com uma linha de Qtd em branco, e em proposta com
+   * cobrança a grade repassava ao formulário a soma 0 — só abrir a aba Pedido
+   * zerava a quantidade do produto e o total do rodapé (pedido de teste 26937:
+   * R$ 202,18 → R$ 58,18). Agora ela nasce com a quantidade do item: quem só
+   * dá nome e cor grava o lote com a quantidade que o produto já tem. As linhas
+   * do "+ Linha" continuam em branco (ver `novaLinha`).
+   */
+  function novaLinhaAutomatica(): Lote {
+    const qtdDoItem = Number(item.quantidade);
+    return { ...novaLinha(), quantidade: Number.isFinite(qtdDoItem) && qtdDoItem > 0 ? qtdDoItem : "" } as Lote;
+  }
+
+  /** A linha automática em que ninguém mexeu: não é alteração a gravar nem a repassar. */
+  function automaticaIntocada(l: Lote): boolean {
+    return !l.id && linhaAutomaticaRef.current !== null && l.chave === linhaAutomaticaRef.current;
+  }
+
   function novaLinha(base?: LinhaLote): Lote {
     // Herda da linha anterior o que não costuma variar entre lotes do mesmo
     // produto e, quando não há de quem herdar, cai no cadastro do produto — é
@@ -681,7 +701,9 @@ export function LotesGrid({
   function retratoDaGrade(): string {
     const numeradas = numerar(linhasRef.current, modoRef.current);
     return JSON.stringify({
-      l: numeradas.filter((l) => l.id || l.quantidade !== "").map(montarLote),
+      // A linha automática intocada não conta: ela nasce com a Qtd do item e
+      // não é nada que alguém digitou.
+      l: numeradas.filter((l) => (l.id || l.quantidade !== "") && !automaticaIntocada(l)).map(montarLote),
       r: removidosRef.current
     });
   }
@@ -1180,7 +1202,7 @@ export function LotesGrid({
       linhaAutomaticaRef.current = null;
       return;
     }
-    const refeita = { ...novaLinha(), chave };
+    const refeita = { ...novaLinhaAutomatica(), chave };
     mutar((atual) => atual.map((l, i) => (i === indice ? refeita : l)));
     // Só padrões e checklist refazem a linha: são o que `novaLinha` lê.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1197,12 +1219,19 @@ export function LotesGrid({
     if (!onPendente) return;
     const numeradas = numerar(linhasRef.current, modoRef.current);
     // Linha nova sem os obrigatórios fica fora, como no envio da rota.
-    const gravaveis = numeradas.filter((l) => l.id || completa(l));
+    const gravaveis = numeradas.filter((l) => (l.id || completa(l)) && !automaticaIntocada(l));
     // Numerador fora da lista: o lote não vai ao Salvar (o Salvar fica segurado
     // pelo `impedimento`). A soma conta com ele, para a quantidade do item não
     // oscilar enquanto a lista carrega.
     const lotes = gravaveis.filter((l) => !segurada(l)).map((l) => ({ ...l, ...montarLote(l), chave: l.chave }));
-    onPendente({ lotes, removerIds: [...removidosRef.current], soma: somaQuantidades(gravaveis) });
+    // Nenhum lote gravável e nada excluído: a grade não tem quantidade a propor,
+    // e a do item fica como está. Antes ia 0 — e só abrir a aba Pedido, com a
+    // linha automática ainda em branco, zerava o produto no formulário (26937).
+    const soma =
+      gravaveis.length === 0 && removidosRef.current.length === 0
+        ? Number(item.quantidade) || 0
+        : somaQuantidades(gravaveis);
+    onPendente({ lotes, removerIds: [...removidosRef.current], soma });
     repassouRef.current = true;
   }
   useEffect(() => {
@@ -1242,7 +1271,9 @@ export function LotesGrid({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => () => onRegistrar?.(null), []);
 
-  const incompletas = linhas.filter((l) => !l.id && !completa(l) && (l.nome_modelo.trim() || l.quantidade !== "" || l.padrao)).length;
+  const incompletas = linhas.filter(
+    (l) => !l.id && !completa(l) && !automaticaIntocada(l) && (l.nome_modelo.trim() || l.quantidade !== "" || l.padrao)
+  ).length;
 
   return (
     <div className="space-y-3">

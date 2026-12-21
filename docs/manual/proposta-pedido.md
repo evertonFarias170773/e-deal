@@ -1,6 +1,6 @@
 # Proposta: aba Pedido (Boletim Técnico & Lotes)
 
-> **Última revisão:** 21/12/2026 (com cobrança enviada e não paga, ajustar o modelo sem mudar a quantidade grava sem pedir para cancelar a cobrança, também em cliente com bônus de tabela especial). 24/11/2026 (arrastar para mudar a ordem dos modelos). 09/11/2026
+> **Última revisão:** 21/12/2026 (produto sem modelo gravado abre com uma linha que já traz a quantidade do produto, e abrir a aba não muda a quantidade nem o total; com cobrança enviada e não paga, ajustar o modelo sem mudar a quantidade grava sem pedir para cancelar a cobrança, também em cliente com bônus de tabela especial). 24/11/2026 (arrastar para mudar a ordem dos modelos). 09/11/2026
 > **Caminho no menu:** Pedidos → abrir um pedido → Editar proposta → aba Pedido
 > **Endereço:** `/orcamentos/[número]/editar?tab=pedido`
 
@@ -68,7 +68,7 @@ As colunas dependem do produto: campo que o produto não usa não aparece.
 
 Os campos com asterisco são obrigatórios: **Modelo**, **Qtd** e, quando o produto usa cor e tem cor para escolher, **Cor papel**.
 
-Linha nova já nasce com cor, numerador, verso e bloco (50) preenchidos: ela copia a linha anterior e, quando não há anterior, usa o cadastro do produto. A **Qtd** nasce sempre em branco.
+Linha nova já nasce com cor, numerador, verso e bloco (50) preenchidos: ela copia a linha anterior e, quando não há anterior, usa o cadastro do produto. A **Qtd** nasce em branco, para ninguém gravar por engano o número da linha anterior. A exceção é a primeira linha de um produto que ainda não tem modelo gravado: ela já vem com a quantidade do produto. Abrir a aba não muda a quantidade nem o total do pedido. Dê o nome e a cor e grave. Mude a **Qtd** só se o modelo for ter outra quantidade.
 
 O **Verso** do modelo novo vem do campo **Frente e Verso** do cadastro do produto (**Produtos → Catálogo → editar o produto → Dados principais**). Produto sem valor nesse campo: o modelo nasce **SÓ FRENTE**. Isso vale só na criação do modelo:
 

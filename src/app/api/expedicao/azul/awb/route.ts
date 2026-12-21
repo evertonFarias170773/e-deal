@@ -8,6 +8,8 @@ import {
   textoConhecimentoAzul,
   mensagemAwbExistente,
   extrairAwb,
+  opcoesDeRetiradaAzul,
+  retiradaAtendeServico,
   servicoAzulDaProposta,
   TAXA_COLETA_AZUL,
   TIPO_ENTREGA_AZUL,
@@ -129,10 +131,33 @@ export async function POST(request: Request) {
   if (!destinatario.Contato.Email) return erro("Informe o e-mail do destinatário.", 422, { code: "SEM_EMAIL" });
   if (!destinatario.Contato.Telefone) return erro("Informe o telefone do destinatário.", 422, { code: "SEM_TELEFONE" });
 
+  // BASE DE RETIRADA = a escolhida pela Expedicao (decisao do Everton, 21/12/2026, caso
+  // 26869). So vale base elegivel de `azul_unidades` na UF do destino ou a que a Azul
+  // localiza para o CEP (a sugestao, mesmo fora da tabela). Sem escolha, vale a sugestao.
+  // A Azul (LocalizarUnidades, leitura) so e consultada quando a base nao esta na tabela:
+  // cada chamada a mais encurta o tempo que sobra para o Enviar (maxDuration 60 s).
   let unidadeDestino = String(body.unidade_destino ?? "").trim().toUpperCase();
-  if (!unidadeDestino) unidadeDestino = (await localizarBaseDestino(config, ctx.cepDestino))?.base ?? "";
+  const ufDestino = String(ctx.destinatario.Estado ?? "").trim().toUpperCase();
+  const { data: unidadesUf, error: erroUnidades } = await supabase
+    .from("azul_unidades")
+    .select("base, nome, cidade, uf, servicos")
+    .eq("elegivel", true)
+    .eq("uf", ufDestino);
+  if (erroUnidades) return erro("Não consegui conferir a base de retirada. Nada foi enviado à Azul.", 500);
+  const naTabela = Boolean(unidadeDestino) && (unidadesUf ?? []).some((u) => String(u.base).trim().toUpperCase() === unidadeDestino);
+  const localizada = naTabela ? null : await localizarBaseDestino(config, ctx.cepDestino);
+  if (!unidadeDestino) unidadeDestino = localizada?.base ?? "";
   if (!unidadeDestino) {
-    return erro("Não localizei a base de destino da Azul para este CEP. Informe a sigla da base no modal.", 422, { code: "SEM_BASE" });
+    return erro("Não localizei a base de destino da Azul para este CEP. Escolha a base de retirada no Despachar.", 422, { code: "SEM_BASE" });
+  }
+  const escolhida = opcoesDeRetiradaAzul(unidadesUf ?? [], localizada, { cidade: ctx.destinatario.Endereco.Cidade, uf: ufDestino }).find(
+    (u) => u.base === unidadeDestino
+  );
+  if (!escolhida) {
+    return erro(`A base ${unidadeDestino} não é uma base de retirada da Azul em ${ufDestino}. Escolha outra na lista.`, 422, { code: "BASE_INVALIDA" });
+  }
+  if (!retiradaAtendeServico(escolhida, servico)) {
+    return erro(`A base ${unidadeDestino} não atende o serviço ${servico} da Azul. Escolha outra na lista.`, 422, { code: "BASE_SEM_SERVICO" });
   }
 
   // 1b. AWB JA EXISTENTE no pedido ou no mesmo despacho (principal e complementos):
@@ -280,9 +305,15 @@ export async function POST(request: Request) {
     .eq("id_int", idInt);
   if (erroGravarVolumes) console.warn(`[azul-awb] #${idInt}: medidas dos volumes NAO gravadas (${erroGravarVolumes.code ?? "erro"}).`);
 
+  // Base de retirada em `azul_base_destino` (migration 20261221a). Escrita separada, como as
+  // medidas: sem a coluna, a AWB continua valendo (a base tambem fica na Azul e volta na
+  // etiqueta e na minuta).
+  const { error: erroGravarBase } = await supabase.from("expedicoes").update({ azul_base_destino: unidadeDestino }).eq("id_int", idInt);
+  if (erroGravarBase) console.warn(`[azul-awb] #${idInt}: base de retirada NAO gravada (${erroGravarBase.code ?? "erro"}).`);
+
   const rastreio = await gravarAwbComoRastreio(supabase, idInt, awb, servico);
 
-  return NextResponse.json({ success: true, awb, ambiente: config.ambiente, rastreio, medidasGravadas: !erroGravarVolumes });
+  return NextResponse.json({ success: true, awb, ambiente: config.ambiente, rastreio, medidasGravadas: !erroGravarVolumes, baseDestino: unidadeDestino });
 }
 
 /**

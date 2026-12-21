@@ -179,6 +179,32 @@ checar("sem base pede a sigla", avisosBaseRetirada(null, { cidade: "Rio Verde", 
   checar("nota sem logradouro: usa a Azul", enderecoDestinatarioDaNota({ numero_destinatario: "1" }), null);
 }
 
+{
+  // 21/12/2026: a Expedicao escolhe a base de retirada (caso 26869, Guarulhos/SP, ECOMM).
+  const { opcoesDeRetiradaAzul, filtrarRetiradaAzul, retiradaAtendeServico, avisoFreteDaBaseAzul } = await import("../../src/features/expedicao/lib/azul-awb.ts");
+  const tabela = [
+    { base: "CPQ04", nome: "CPQ04 LOJA CAMPINAS/SP", cidade: "Campinas", uf: "SP", servicos: ["ECOMM", "EXPRESSO"] },
+    { base: "GRU03", nome: "GRU03 - GUARULHOS/SP", cidade: "Guarulhos", uf: "SP", servicos: ["ECOMM", "EXPRESSO", "STANDARD"] },
+    { base: "GRU", nome: "GRU - AEROPORTO GUARULHOS/SP", cidade: "Guarulhos", uf: "SP", servicos: ["ECOMM"] },
+    { base: "SAO23", nome: "SAO23 - SANTANA /SP", cidade: "Sao Paulo", uf: "SP", servicos: ["EXPRESSO", "STANDARD"] },
+    { base: "POA04", nome: "POA", cidade: "Porto Alegre", uf: "RS", servicos: [] }
+  ];
+  const destino = { cidade: "Guarulhos", uf: "SP" };
+  const lista = opcoesDeRetiradaAzul(tabela, { base: "GRU06", nome: "GRU06 - GUARULHOS/SP", cidade: "Guarulhos", uf: "SP" }, destino);
+  checar("26869: sugerida (fora da tabela) primeiro, depois Guarulhos, depois o resto", lista.map((u) => u.base), ["GRU06", "GRU", "GRU03", "CPQ04", "SAO23"]);
+  checar("26869: sugerida marcada e fora da tabela", [lista[0].sugerida, lista[0].naTabela], [true, false]);
+  checar("so a UF do destino", lista.some((u) => u.base === "POA04"), false);
+  checar("busca por cidade sem acento", filtrarRetiradaAzul(lista, "guarulhos").map((u) => u.base), ["GRU06", "GRU", "GRU03"]);
+  checar("busca por sigla", filtrarRetiradaAzul(lista, "gru03").map((u) => u.base), ["GRU03"]);
+  checar("busca vazia devolve tudo", filtrarRetiradaAzul(lista, "  ").length, 5);
+  checar("sugerida da tabela nao duplica", opcoesDeRetiradaAzul(tabela, { base: "GRU03", nome: "x", cidade: "Guarulhos", uf: "SP" }, destino).filter((u) => u.base === "GRU03").length, 1);
+  const sao23 = lista.find((u) => u.base === "SAO23")!;
+  checar("base sem ECOMM nao atende ECOMM", retiradaAtendeServico(sao23, "ECOMM"), false);
+  checar("base sem servicos na tabela nao barra", retiradaAtendeServico(lista[0], "ECOMM"), true);
+  checar("mesma cidade: sem aviso de frete", avisoFreteDaBaseAzul(lista[2], destino), null);
+  checar("outra cidade: aviso de frete", String(avisoFreteDaBaseAzul(lista.find((u) => u.base === "CPQ04")!, destino)).startsWith("O frete pode mudar com esta base"), true);
+}
+
 console.log(falhas === 0 ? "\nTUDO OK" : `\n${falhas} FALHA(S)`);
 process.exitCode = falhas === 0 ? 0 : 1;
 
