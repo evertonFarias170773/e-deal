@@ -216,6 +216,17 @@ checar("sem base pede a sigla", avisosBaseRetirada(null, { cidade: "Rio Verde", 
   checar("motivo nao repete o numero", motivoComAwbCancelada("28143345", "AWB 28143345: x"), "AWB 28143345: x");
 }
 
+{
+  // 21/12/2026, 26869: a Azul devolveu a AWB cancelada ao reemitir com o mesmo NumeroPedido.
+  const { mesmaAwbAzul, numeroPedidoDaEmissaoAzul } = await import("../../src/features/expedicao/lib/azul-awb.ts");
+  checar("mesma AWB com prefixo", mesmaAwbAzul("577-28143345", "28143345"), true);
+  checar("mesma AWB com 11 digitos", mesmaAwbAzul("57728143345", "28143345"), true);
+  checar("AWB diferente", mesmaAwbAzul("577-28143346", "28143345"), false);
+  checar("vazia nao e a mesma", mesmaAwbAzul("", ""), false);
+  checar("NumeroPedido da primeira emissao", numeroPedidoDaEmissaoAzul(26869, null), "26869");
+  checar("NumeroPedido depois de cancelada", numeroPedidoDaEmissaoAzul(26869, "28143345"), "26869-28143345");
+}
+
 console.log(falhas === 0 ? "\nTUDO OK" : `\n${falhas} FALHA(S)`);
 process.exitCode = falhas === 0 ? 0 : 1;
 

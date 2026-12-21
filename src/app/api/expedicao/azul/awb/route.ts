@@ -8,7 +8,9 @@ import {
   textoConhecimentoAzul,
   mensagemAwbExistente,
   extrairAwb,
+  mesmaAwbAzul,
   motivoComAwbCancelada,
+  numeroPedidoDaEmissaoAzul,
   opcoesDeRetiradaAzul,
   retiradaAtendeServico,
   servicoAzulDaProposta,
@@ -236,7 +238,8 @@ export async function POST(request: Request) {
     })),
     ListaParticipantes: [ctx.emitente, destinatario, tomador],
     // Numero do pedido: a etiqueta (ImpressaoEtiqueta) e o rastreio aceitam busca por ele.
-    NumeroPedido: String(idInt)
+    // Depois de AWB cancelada vai "26869-28143345": com o mesmo numero a Azul devolveu a cancelada.
+    NumeroPedido: numeroPedidoDaEmissaoAzul(idInt, ctx.awbCancelada?.awb)
   };
 
   // Recusa da Azul: volta ao estado de antes (sem AWB, ou a AWB cancelada com o motivo original).
@@ -280,6 +283,18 @@ export async function POST(request: Request) {
         "O pedido fica travado até essa conferência.",
       502,
       { code: "INCERTA" }
+    );
+  }
+
+  // 4b2. A Azul devolveu a AWB JA CANCELADA (caso 26869, 21/12/2026): nada novo foi criado.
+  // Volta o pedido a CANCELADA e recusa, para nao gravar AWB morta como ativa.
+  if (ctx.awbCancelada && mesmaAwbAzul(awb, ctx.awbCancelada.awb)) {
+    await liberarReserva();
+    console.warn(`[azul-awb] #${idInt}: a Azul devolveu a AWB cancelada ${ctx.awbCancelada.awb}; nada gravado.`);
+    return erro(
+      `A Azul devolveu a AWB ${ctx.awbCancelada.awb}, que está cancelada, em vez de criar uma nova. Nenhuma AWB nova foi criada e o pedido continua com a AWB cancelada. Não imprima etiqueta nem minuta: fale com o ADM.`,
+      409,
+      { code: "AZUL_DEVOLVEU_CANCELADA" }
     );
   }
 

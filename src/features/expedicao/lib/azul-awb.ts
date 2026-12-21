@@ -656,6 +656,26 @@ export function motivoComAwbCancelada(awb: string, motivo: string): string {
   return m.startsWith(prefixo) ? m : `${prefixo} ${m}`;
 }
 
+/** Mesma AWB, com ou sem o prefixo 577 e o traco ("577-28143345" = "28143345"). */
+export function mesmaAwbAzul(a: string | null | undefined, b: string | null | undefined): boolean {
+  const n = (v: string | null | undefined) => {
+    const d = String(v ?? "").replace(/\D/g, "");
+    return d.length === 11 && d.startsWith("577") ? d.slice(3) : d;
+  };
+  const x = n(a);
+  return Boolean(x) && x === n(b);
+}
+
+/**
+ * NumeroPedido da emissao. A Azul indexa a AWB pelo NumeroPedido (Rastreio por Pedido) e,
+ * no 26869 (21/12/2026), devolveu a AWB ja cancelada quando o Vibe emitiu de novo com o
+ * mesmo numero. Depois de cancelamento, vai o pedido com a AWB cancelada: "26869-28143345".
+ */
+export function numeroPedidoDaEmissaoAzul(idInt: number, awbCancelada: string | null | undefined): string {
+  const anterior = String(awbCancelada ?? "").replace(/\D/g, "");
+  return anterior ? `${idInt}-${anterior}` : String(idInt);
+}
+
 export function pesoInicialPorVolume(pesoKg: number | null, qtdVolumes: number | null): number | null {
   if (!pesoKg || pesoKg <= 0) return null;
   const qtd = qtdVolumes && qtdVolumes > 0 ? qtdVolumes : 1;
