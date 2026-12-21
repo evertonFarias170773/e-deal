@@ -16,7 +16,8 @@ const A4_LARGURA = 595.28;
 const MARGEM = 28;
 
 const styles = StyleSheet.create({
-  page: { padding: MARGEM, fontSize: 8.5, fontFamily: "Helvetica", color: "#000" },
+  // paddingBottom reserva o rodape (absoluto, `fixed`): a tabela longa quebra antes dele.
+  page: { padding: MARGEM, paddingBottom: 64, fontSize: 8.5, fontFamily: "Helvetica", color: "#000" },
   topo: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", borderBottomWidth: 2, borderColor: "#000", paddingBottom: 6 },
   titulo: { fontSize: 15, fontFamily: "Helvetica-Bold" },
   subtitulo: { fontSize: 8, marginTop: 2 },
@@ -38,8 +39,20 @@ const styles = StyleSheet.create({
   c3: { width: "20%", paddingHorizontal: 4 },
   c4: { width: "20%", paddingHorizontal: 4 },
   c5: { width: "20%", paddingHorizontal: 4 },
-  assinatura: { flex: 1, borderTopWidth: 1, borderColor: "#000", marginTop: 26, paddingTop: 2, fontSize: 7.5, textAlign: "center" },
-  rodape: { marginTop: 10, fontSize: 7, color: "#333", lineHeight: 1.3 }
+  // Quadro de recebimento (21/12/2026): sem `flex`, para ter a altura do conteudo. Com
+  // `flex: 0` o react-pdf zerava a altura e o texto, as assinaturas e o rodape se
+  // desenhavam uns por cima dos outros.
+  quadro: { marginTop: 8, borderWidth: 1, borderColor: "#000", borderRadius: 3, padding: 8 },
+  quadroTexto: { fontSize: 8.5, lineHeight: 1.3, marginTop: 3 },
+  colunas: { flexDirection: "row", marginTop: 6 },
+  coluna: { width: "50%" },
+  colunaEsquerda: { paddingRight: 10, borderRightWidth: 0.5, borderColor: "#000" },
+  colunaDireita: { paddingLeft: 10 },
+  colunaTitulo: { fontSize: 7.5, fontFamily: "Helvetica-Bold", marginBottom: 2 },
+  campoAssinatura: { height: 30, justifyContent: "flex-end" },
+  linhaAssinatura: { borderBottomWidth: 1, borderColor: "#000" },
+  rotuloAssinatura: { fontSize: 7, marginTop: 2, color: "#333" },
+  rodape: { position: "absolute", left: MARGEM, right: MARGEM, bottom: 18, fontSize: 7, color: "#333", lineHeight: 1.3, borderTopWidth: 0.5, borderColor: "#999", paddingTop: 4 }
 });
 
 const kg = (n: number | null | undefined) =>
@@ -69,6 +82,16 @@ function CodigoDeBarras({ valor }: { valor: string }) {
       {simbolo.modulos.map((largura, i) => (
         <View key={i} style={{ width: largura * modulo, backgroundColor: i % 2 === 0 ? "#000" : "#fff" }} />
       ))}
+    </View>
+  );
+}
+
+/** Uma linha de assinatura com o rotulo embaixo: cada uma tem a sua altura. */
+function CampoAssinatura({ rotulo }: { rotulo: string }) {
+  return (
+    <View style={styles.campoAssinatura}>
+      <View style={styles.linhaAssinatura} />
+      <Text style={styles.rotuloAssinatura}>{rotulo}</Text>
     </View>
   );
 }
@@ -203,21 +226,28 @@ export function MinutaAzulPdfDocument({ dados }: { dados: DadosMinutaAzul }) {
           ))}
         </View>
 
-        <View style={[styles.caixa, { marginTop: 8, flex: 0 }]}>
+        <View style={styles.quadro} wrap={false}>
           <Text style={styles.legenda}>RECEBIMENTO NA BASE DE ORIGEM</Text>
-          <Text style={styles.texto}>Recebi a carga acima, com {e.totalVolumes} volume(s), em ____/____/______ às ____:____.</Text>
-          <View style={{ flexDirection: "row", gap: 16 }}>
-            <Text style={styles.assinatura}>Nome de quem recebeu (Azul)</Text>
-            <Text style={styles.assinatura}>Documento</Text>
-            <Text style={styles.assinatura}>Assinatura</Text>
-          </View>
-          <View style={{ flexDirection: "row", gap: 16 }}>
-            <Text style={styles.assinatura}>Entregue por (Expedição)</Text>
-            <Text style={styles.assinatura}>Assinatura</Text>
+          <Text style={styles.quadroTexto}>
+            Recebi a carga acima, com {e.totalVolumes} volume(s), em ____/____/______ às ____:____.
+          </Text>
+          <View style={styles.colunas}>
+            <View style={[styles.coluna, styles.colunaEsquerda]}>
+              <Text style={styles.colunaTitulo}>AZUL (quem recebeu)</Text>
+              <CampoAssinatura rotulo="Nome" />
+              <CampoAssinatura rotulo="Documento" />
+              <CampoAssinatura rotulo="Assinatura" />
+            </View>
+            <View style={[styles.coluna, styles.colunaDireita]}>
+              <Text style={styles.colunaTitulo}>EXPEDIÇÃO (quem entregou)</Text>
+              <CampoAssinatura rotulo="Nome" />
+              <CampoAssinatura rotulo="Documento" />
+              <CampoAssinatura rotulo="Assinatura" />
+            </View>
           </View>
         </View>
 
-        <Text style={styles.rodape}>
+        <Text style={styles.rodape} fixed>
           Minuta montada pelo Vibe com os dados da AWB devolvidos pela Azul (etiqueta e rastreio) e da NF-e do pedido. AWB emitida por{" "}
           {dados.emitidaPor || "—"}
           {r?.status ? ` · situação na Azul: ${r.status}` : ""} · gerada em {dataHora(dados.geradaEm)}.
