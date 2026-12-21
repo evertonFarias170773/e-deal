@@ -13,6 +13,7 @@ import { idEnderecoEntregaVigente } from "@/features/expedicao/lib/endereco-entr
 import { criarPrepostagem, correiosConfigurado, telefoneParaCorreios } from "@/lib/correios/cws";
 import { resolverEmpresaRemetente } from "@/lib/correios/empresa-remetente";
 import { COLUNAS_NOTA_DA_PREPOSTAGEM, notaParaPrepostagem } from "@/lib/correios/nota-da-prepostagem";
+import { declaracaoDaPrepostagem } from "@/lib/correios/declaracao-prepostagem";
 import type { NotaCandidata } from "@/lib/fiscal/nota-do-pedido";
 import { resolverPesoExpedicao } from "@/features/expedicao/lib/peso";
 import {
@@ -98,7 +99,7 @@ export async function POST(request: Request) {
   const { data: proposta } = await supabase
     .from("propostas")
     .select(
-      "id_int, cliente, id_cliente, id_faturado, empresa, cep, id_endereco_ent, modalidade_frete, id_transportadora_cliente, status_interno"
+      "id_int, cliente, id_cliente, id_faturado, empresa, cep, id_endereco_ent, modalidade_frete, id_transportadora_cliente, status_interno, valor"
     )
     .eq("id_int", idInt)
     .maybeSingle();
@@ -123,7 +124,7 @@ export async function POST(request: Request) {
       .maybeSingle(),
     supabase
       .from("produtos_proposta")
-      .select("nome_produto, modelo_descri, qtd, valor_unt, valor_sub_total")
+      .select("valor_sub_total, status_item")
       .eq("id_int", idInt),
     // NF-e para os Correios (03/11/2026): mesma escolha da Expedição; sem nota, nada muda.
     supabase
@@ -341,24 +342,12 @@ export async function POST(request: Request) {
   });
   const pesoGramas = pesoResolvidoKg !== null ? pesoResolvidoKg * 1000 : 300;
 
-  // Declaração de conteúdo com os itens reais do pedido. É o que substitui a
-  // nota quando a remessa vai sem NF-e autorizada — caso comum aqui, o próprio
-  // modal avisa e pede confirmação. Proposta avulsa não tem itens em
-  // produtos_proposta; nesse caso o cws.ts cai no genérico.
-  const itensDeclaracao = (itensPedido ?? [])
-    .map((item) => {
-      const nome = String(item.nome_produto ?? item.modelo_descri ?? "").trim();
-      if (!nome) return null;
-      const quantidade = Math.max(1, Number(item.qtd) || 1);
-      const unitario = Number(item.valor_unt) || (Number(item.valor_sub_total) || 0) / quantidade;
-      return {
-        // Campo curto no rótulo dos Correios: nome longo truncado.
-        conteudo: nome.slice(0, 60),
-        quantidade: String(quantidade),
-        valor: (Number.isFinite(unitario) ? unitario : 0).toFixed(2)
-      };
-    })
-    .filter((item): item is { conteudo: string; quantidade: string; valor: string } => item !== null);
+  // DECLARAÇÃO DA PRÉ-POSTAGEM (21/12/2026, decisão do Everton): uma linha só,
+  // "IMPRESSOS", quantidade 1 e o total dos produtos — como o site dos Correios.
+  // Com o nome de cada produto, os Correios passaram a marcar toda SEDEX
+  // interestadual com o 095 (restrição aérea). Ver `lib/correios/declaracao-prepostagem`.
+  // A Declaração de Conteúdo em papel do Despachar não muda.
+  const itensDeclaracao = declaracaoDaPrepostagem((proposta as { valor?: unknown }).valor, itensPedido);
 
   // NF-e AUTORIZADA do pedido (03/11/2026): desde 01/11/2026 os Correios exigem
   // NF-e. Vão a chave (44 dígitos) e o número; a declaração continua indo. Sem
