@@ -23,7 +23,8 @@ import type { AtorExpedicao, DespachoInput, ResultadoAcao } from "../services/ex
 import type { EnderecoCliente } from "../services/enderecos.service";
 import { correiosStatus, gerarPrepostagem } from "../services/correios.client";
 import { etiquetaDoPedido } from "../lib/etiqueta-do-pedido";
-import { despachoEhAzul, secaoAzulDoDespacho } from "../lib/azul-awb";
+import { conhecimentoNoSalvar, despachoEhAzul, secaoAzulDoDespacho, textoConhecimentoAzul } from "../lib/azul-awb";
+import { abrirMinutaAzul } from "../services/azul.client";
 import { AzulSecaoDespacho } from "./AzulSecaoDespacho";
 import { avisoCceDoAbono, podeAbonar, type FormaCobrancaTroca } from "../lib/abono-frete";
 import { ConfirmarAbonoModal, type ModoDaTroca } from "./ConfirmarAbonoModal";
@@ -362,7 +363,11 @@ export function DespacharModal({
   );
   const [qtdVolumes, setQtdVolumes] = useState(exp?.qtdVolumes?.toString() ?? pedido.volumes?.toString() ?? "1");
   const [tipoVolume, setTipoVolume] = useState(exp?.tipoVolume ?? "Pacote");
-  const [codigoRastreamento, setCodigoRastreamento] = useState(pedido.codigoRastreamento);
+  // Campo vazio com AWB do Vibe EMITIDA abre com a AWB (caso 26790, 21/12/2026): a lista
+  // podia estar desatualizada e o Confirmar despacho gravava o vazio por cima da AWB.
+  const [codigoRastreamento, setCodigoRastreamento] = useState(
+    () => conhecimentoNoSalvar(pedido.codigoRastreamento, { azulAwb: exp?.azulAwb, azulStatus: exp?.azulStatus }) ?? ""
+  );
   /**
    * O TEXTO QUE VAI COLADO NO VOLUME (02/09/2026). Coluna propria
    * (`expedicoes.obs_etiqueta`), separada da observacao logistica acima: aquela
@@ -404,6 +409,7 @@ export function DespacharModal({
     : [];
   const [transportadoras, setTransportadoras] = useState<Transportadora[]>([]);
   const [confirmaSemNf, setConfirmaSemNf] = useState(false);
+  const [abrindoMinuta, setAbrindoMinuta] = useState(false);
   /**
    * PEDIDO COMPLEMENTAR: override "Desvincular e despachar separado". Só
    * aparece quando há complemento aberto que ainda não chegou à Expedição, ou
@@ -1705,6 +1711,16 @@ export function DespacharModal({
       ? null
       : prepostagemCorreios;
 
+  // MINUTA AZUL (21/12/2026): ao lado da Etiqueta Azul. So le a AWB ja emitida (dados da
+  // Azul + NF-e); nao grava o formulario.
+  async function handleMinutaAzul() {
+    if (abrindoMinuta) return;
+    setAbrindoMinuta(true);
+    const res = await abrirMinutaAzul(pedido.idInt);
+    setAbrindoMinuta(false);
+    if (!res.success) showToast({ type: "error", title: "Erro na minuta", description: res.errorMessage });
+  }
+
   async function handleEmitirEtiqueta() {
     if (emitindoEtiqueta || salvando || acaoEtiqueta.bloqueada || faltantes.length > 0) return;
     setEmitindoEtiqueta(true);
@@ -2347,12 +2363,15 @@ export function DespacharModal({
                     setAwbAzulDaSessao(awb);
                     // O rastreio da tela acompanha o gravado: sem isto, o "Confirmar despacho"
                     // regravaria o campo vazio por cima da AWB.
-                    if (rastreio?.decisao === "gravar") setCodigoRastreamento(awb);
+                    if (rastreio?.decisao === "gravar" || rastreio?.decisao === "falhou") {
+                      // Falhou no banco: o campo ja vem preenchido e o Confirmar despacho grava.
+                      setCodigoRastreamento(rastreio.texto ?? textoConhecimentoAzul(awb, null));
+                    }
                     const nota =
                       rastreio?.decisao === "manter"
                         ? ` O conhecimento já gravado (${rastreio.atual}) foi mantido.`
                         : rastreio?.decisao === "falhou"
-                          ? " A AWB não foi gravada como conhecimento; digite-a no campo Conhecimento."
+                          ? " A AWB ainda não foi gravada como conhecimento: ela já está no campo Conhecimento e vai junto no Confirmar despacho."
                           : " Gravada como conhecimento do pedido.";
                     showToast({
                       type: "success",
@@ -2498,6 +2517,16 @@ export function DespacharModal({
             >
               {emitindoEtiqueta ? "Salvando e abrindo..." : acaoEtiqueta.label}
             </button>
+            {acaoEtiqueta.modelo === "AZUL" ? (
+              <button
+                type="button"
+                disabled={abrindoMinuta || salvando}
+                onClick={() => void handleMinutaAzul()}
+                className="w-full rounded-2xl border-2 border-sky-400 bg-white py-3 text-base font-bold uppercase tracking-wide text-sky-700 transition hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-sky-700 dark:bg-slate-900 dark:text-sky-300 dark:hover:bg-sky-950/40"
+              >
+                {abrindoMinuta ? "Abrindo..." : "Minuta Azul"}
+              </button>
+            ) : null}
             {faltantes.length > 0 ? (
               <p className="text-center text-xs font-medium text-amber-700 dark:text-amber-400">
                 Falta informar {frasearFaltantes(faltantes)} para emitir a etiqueta.

@@ -107,6 +107,18 @@ checar("rastreio vazio grava a AWB", decidirRastreioAwb(null, "12345678"), "grav
 checar("rastreio em branco grava a AWB", decidirRastreioAwb("   ", "12345678"), "gravar");
 checar("rastreio igual a AWB nao regrava", decidirRastreioAwb(" 12345678", "12345678"), "igual");
 checar("conhecimento digitado e mantido", decidirRastreioAwb("CTE-998", "12345678"), "manter");
+// Conhecimento no formato da Expedicao (caso 26790, 21/12/2026).
+{
+  const azul = await import("../../src/features/expedicao/lib/azul-awb.ts");
+  checar("texto do conhecimento com servico", azul.textoConhecimentoAzul("26831210", "expresso"), "AWB: 26831210 AZUL LOGÍSTICA EXPRESSO");
+  checar("texto do conhecimento sem servico", azul.textoConhecimentoAzul("577-26831210", null), "AWB: 26831210 AZUL LOGÍSTICA");
+  checar("conhecimento no formato da Expedicao conta como igual", decidirRastreioAwb("AWB: 26831210 AZUL LOGÍSTICA EXPRESSO", "26831210"), "igual");
+  checar("conhecimento com outra AWB e mantido", decidirRastreioAwb("AWB: 50925173 AZUL LOGÍSTICA EXPRESSO", "02916351"), "manter");
+  checar("salvar vazio com AWB EMITIDA devolve a AWB", azul.conhecimentoNoSalvar("", { azulAwb: "26831210", azulStatus: "EMITIDA" }), "AWB: 26831210 AZUL LOGÍSTICA");
+  checar("salvar vazio com AWB CANCELADA fica vazio", azul.conhecimentoNoSalvar(" ", { azulAwb: "02916351", azulStatus: "CANCELADA" }), null);
+  checar("salvar vazio sem AWB fica vazio", azul.conhecimentoNoSalvar(null, { azulAwb: null, azulStatus: null }), null);
+  checar("salvar digitado vale o digitado", azul.conhecimentoNoSalvar(" CTE-1 ", { azulAwb: "26831210", azulStatus: "EMITIDA" }), "CTE-1");
+}
 
 // Etiqueta: PDF, ZPL, link ou desconhecido (formato so aparece em producao).
 const PDF64 = "JVBERi0xLjQKJcfsj6IK";

@@ -5,6 +5,7 @@ import { carregarContextoAzul, type ParticipanteAzul } from "@/features/expedica
 import {
   awbsExistentes,
   decidirRastreioAwb,
+  textoConhecimentoAzul,
   mensagemAwbExistente,
   extrairAwb,
   SERVICOS_AZUL,
@@ -267,42 +268,51 @@ export async function POST(request: Request) {
     .eq("id_int", idInt);
   if (erroGravarVolumes) console.warn(`[azul-awb] #${idInt}: medidas dos volumes NAO gravadas (${erroGravarVolumes.code ?? "erro"}).`);
 
-  const rastreio = await gravarAwbComoRastreio(supabase, idInt, awb);
+  const rastreio = await gravarAwbComoRastreio(supabase, idInt, awb, servico);
 
   return NextResponse.json({ success: true, awb, ambiente: config.ambiente, rastreio, medidasGravadas: !erroGravarVolumes });
 }
 
 /**
- * A AWB vira o rastreio da expedicao e da OS (as telas antigas leem a OS), mas so
+ * A AWB vira o Conhecimento da expedicao e da OS (as telas antigas leem a OS), no
+ * formato que a Expedicao digita ("AWB: <numero> AZUL LOGÍSTICA <SERVICO>"), mas so
  * onde o campo esta vazio: conhecimento digitado pela Expedicao nao e apagado.
+ * A OS e espelhada mesmo quando a expedicao ja tinha a mesma AWB (caso 26790, 21/12/2026).
  */
 async function gravarAwbComoRastreio(
   supabase: SupabaseClient,
   idInt: number,
-  awb: string
-): Promise<{ decisao: "gravar" | "igual" | "manter" | "falhou"; atual: string | null }> {
+  awb: string,
+  servico: string
+): Promise<{ decisao: "gravar" | "igual" | "manter" | "falhou"; atual: string | null; texto: string }> {
+  const texto = textoConhecimentoAzul(awb, servico);
   const { data: exp, error } = await supabase.from("expedicoes").select("codigo_rastreamento").eq("id_int", idInt).maybeSingle();
-  if (error || !exp) return { decisao: "falhou", atual: null };
+  if (error || !exp) {
+    console.warn(`[azul-awb] #${idInt}: nao li o conhecimento para gravar a AWB (${error?.code ?? "sem linha"}).`);
+    return { decisao: "falhou", atual: null, texto };
+  }
   const atual = (exp.codigo_rastreamento as string | null) ?? null;
   const decisao = decidirRastreioAwb(atual, awb);
-  if (decisao !== "gravar") return { decisao, atual };
+  if (decisao === "manter") return { decisao, atual, texto };
 
-  const { data: gravou, error: erroExp } = await supabase
-    .from("expedicoes")
-    .update({ codigo_rastreamento: awb })
-    .eq("id_int", idInt)
-    .or("codigo_rastreamento.is.null,codigo_rastreamento.eq.")
-    .select("id_int")
-    .maybeSingle();
-  if (erroExp || !gravou) {
-    console.warn(`[azul-awb] #${idInt}: AWB nao gravada como rastreio da expedicao.`);
-    return { decisao: "falhou", atual };
+  if (decisao === "gravar") {
+    const { data: gravou, error: erroExp } = await supabase
+      .from("expedicoes")
+      .update({ codigo_rastreamento: texto })
+      .eq("id_int", idInt)
+      .or("codigo_rastreamento.is.null,codigo_rastreamento.eq.")
+      .select("id_int")
+      .maybeSingle();
+    if (erroExp || !gravou) {
+      console.warn(`[azul-awb] #${idInt}: AWB nao gravada como conhecimento da expedicao (${erroExp?.code ?? "nenhuma linha"}).`);
+      return { decisao: "falhou", atual, texto };
+    }
   }
   const { error: erroOs } = await supabase
     .from("propostas_os")
-    .update({ codigo_rastreamento: awb })
+    .update({ codigo_rastreamento: decisao === "gravar" ? texto : atual })
     .eq("id_int", idInt)
     .or("codigo_rastreamento.is.null,codigo_rastreamento.eq.");
-  if (erroOs) console.warn(`[azul-awb] #${idInt}: falha ao espelhar a AWB na OS.`);
-  return { decisao: "gravar", atual };
+  if (erroOs) console.warn(`[azul-awb] #${idInt}: falha ao espelhar a AWB na OS (${erroOs.code ?? "erro"}).`);
+  return { decisao, atual, texto: decisao === "gravar" ? texto : (atual ?? texto) };
 }

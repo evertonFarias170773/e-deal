@@ -1,4 +1,5 @@
 import { registrarAutoriaConhecimento } from "./conhecimento-autoria";
+import { conhecimentoNoSalvar } from "../lib/azul-awb";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import {
   categoriaDoServico,
@@ -171,17 +172,19 @@ async function transicionar(
  */
 async function lerEstadoDoConhecimento(
   idInt: number
-): Promise<{ codigo: string | null; tipo: string | null; status: string; coletado: string | null }> {
+): Promise<{ codigo: string | null; tipo: string | null; status: string; coletado: string | null; azulAwb: string | null; azulStatus: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { codigo: null, tipo: null, status: "", coletado: null };
+  if (!client) return { codigo: null, tipo: null, status: "", coletado: null, azulAwb: null, azulStatus: null };
   const [{ data: exp }, { data: prop }] = await Promise.all([
-    client.from("expedicoes").select("codigo_rastreamento, tipo_frete, coletado_em").eq("id_int", idInt).maybeSingle(),
+    client.from("expedicoes").select("codigo_rastreamento, tipo_frete, coletado_em, azul_awb, azul_status").eq("id_int", idInt).maybeSingle(),
     client.from("propostas").select("status_interno").eq("id_int", idInt).maybeSingle()
   ]);
   return {
     codigo: (exp?.codigo_rastreamento as string | null | undefined) ?? null,
     tipo: (exp?.tipo_frete as string | null | undefined) ?? null,
     coletado: (exp?.coletado_em as string | null | undefined) ?? null,
+    azulAwb: (exp?.azul_awb as string | null | undefined) ?? null,
+    azulStatus: (exp?.azul_status as string | null | undefined) ?? null,
     status: String((prop as { status_interno?: string | null } | null)?.status_interno ?? "")
   };
 }
@@ -189,7 +192,7 @@ async function lerEstadoDoConhecimento(
 /** Grava a autoria do conhecimento sem nunca falhar o salvar (so avisa no console). */
 async function registrarConhecimento(
   idInt: number,
-  antes: { codigo: string | null; tipo: string | null; status: string; coletado: string | null },
+  antes: { codigo: string | null; tipo: string | null; status: string; coletado: string | null; azulAwb?: string | null; azulStatus?: string | null },
   tipoEfetivo: string | null | undefined,
   depois: string | null | undefined,
   ator: AtorExpedicao
@@ -751,6 +754,8 @@ export async function despachar(
   // Um ISO só: o complemento que sai junto recebe exatamente a mesma data.
   const dataDespacho = new Date().toISOString();
   const estadoAntes = await lerEstadoDoConhecimento(idInt);
+  // Campo vazio nao apaga a AWB do Vibe EMITIDA: ela volta como conhecimento (caso 26790, 21/12/2026).
+  const conhecimento = conhecimentoNoSalvar(input.codigoRastreamento, estadoAntes);
   const up = await upsertExpedicao(idInt, {
     modalidade_frete: input.modalidadeFrete,
     tipo_frete: input.tipoFrete,
@@ -761,7 +766,7 @@ export async function despachar(
     qtd_volumes: input.qtdVolumes,
     tipo_volume: input.tipoVolume,
     id_endereco_entrega: input.idEnderecoEntrega,
-    codigo_rastreamento: input.codigoRastreamento || null,
+    codigo_rastreamento: conhecimento,
     // `undefined` NAO entra no upsert: o modal parou de enviar `obs` e escrever
     // `null` aqui apagaria o recado interno de quem ainda o tem gravado.
     ...(input.obs !== undefined ? { obs: input.obs || null } : {}),
@@ -778,7 +783,7 @@ export async function despachar(
       ? { coletado_em: null }
       : {})
   });
-  if (up.success) await registrarConhecimento(idInt, estadoAntes, input.tipoFrete, input.codigoRastreamento || null, ator);
+  if (up.success) await registrarConhecimento(idInt, estadoAntes, input.tipoFrete, conhecimento, ator);
   if (!up.success) {
     return { success: false, error: `Não foi possível gravar os dados do despacho (${up.error}). O pedido segue em EXPEDICAO.` };
   }
@@ -798,10 +803,10 @@ export async function despachar(
   }
 
   // Espelho para as telas legadas que leem o rastreio na OS.
-  if (input.codigoRastreamento) {
+  if (conhecimento) {
     const { error: osError } = await client
       .from("propostas_os")
-      .update({ codigo_rastreamento: input.codigoRastreamento })
+      .update({ codigo_rastreamento: conhecimento })
       .eq("id_int", idInt);
     if (osError) console.warn("[expedicao-acoes] Falha ao espelhar rastreio na OS:", osError);
   }
@@ -1110,15 +1115,17 @@ export async function salvarDadosExpedicao(
   if (dados.qtdVolumes !== undefined) campos.qtd_volumes = dados.qtdVolumes;
   if (dados.tipoVolume !== undefined) campos.tipo_volume = dados.tipoVolume;
   if (dados.idEnderecoEntrega !== undefined) campos.id_endereco_entrega = dados.idEnderecoEntrega;
-  if (dados.codigoRastreamento !== undefined) campos.codigo_rastreamento = dados.codigoRastreamento || null;
   if (dados.obs !== undefined) campos.obs = dados.obs || null;
   if (dados.obsEtiqueta !== undefined) campos.obs_etiqueta = dados.obsEtiqueta.trim() || null;
   if (dados.nfNumeroManual !== undefined) campos.nf_numero_manual = dados.nfNumeroManual.trim() || null;
   // Autoria do conhecimento: so quando o codigo vem no patch.
   const estadoAntes = dados.codigoRastreamento !== undefined ? await lerEstadoDoConhecimento(idInt) : null;
+  // Campo vazio nao apaga a AWB do Vibe EMITIDA (caso 26790, 21/12/2026).
+  const conhecimentoPatch = estadoAntes ? conhecimentoNoSalvar(dados.codigoRastreamento, estadoAntes) : null;
+  if (estadoAntes) campos.codigo_rastreamento = conhecimentoPatch;
   const resultado = await upsertExpedicao(idInt, campos);
   if (resultado.success && estadoAntes) {
-    await registrarConhecimento(idInt, estadoAntes, dados.tipoFrete ?? estadoAntes.tipo, dados.codigoRastreamento || null, ator);
+    await registrarConhecimento(idInt, estadoAntes, dados.tipoFrete ?? estadoAntes.tipo, conhecimentoPatch, ator);
   }
   return resultado;
 }

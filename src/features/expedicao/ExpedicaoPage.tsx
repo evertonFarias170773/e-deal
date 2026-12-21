@@ -38,6 +38,7 @@ import { BUSCA_MINIMA, buscarEntreguesEmQualquerData, listarPainelExpedicao } fr
 import { encerrarTeste } from "@/features/pedidos/services/encerrar-teste.client";
 import { marcarPronto, marcarEntregue, confirmarColeta } from "./services/expedicao-acoes.service";
 import { marcarPrepostagemCancelada } from "./services/correios.client";
+import { abrirMinutaAzul } from "./services/azul.client";
 import { liberarRecotacao, revogarRecotacao } from "./services/recotacao.client";
 import { itemDocumentos } from "@/features/integracoes/lisiton/url-documentos";
 import { useDocumentosLisiton } from "./hooks/useDocumentosLisiton";
@@ -588,6 +589,20 @@ export function ExpedicaoPage() {
         : []),
       // AWB da Azul: saiu do card em 09/12/2026 e vive no Despachar (AzulSecaoDespacho),
       // como a prepostagem dos Correios. A AWB aparece aqui em "Ver conhecimento".
+      // MINUTA AZUL (21/12/2026): com a AWB do Vibe EMITIDA, a minuta da carga abre daqui
+      // tambem (so le; a rota reconfere AWB, empresa e cancelamento na Azul).
+      ...(canOperar && p.expedicao?.azulAwb && p.expedicao?.azulStatus === "EMITIDA"
+        ? [
+            {
+              label: "Minuta Azul",
+              onClick: () => {
+                void abrirMinutaAzul(p.idInt).then((res) => {
+                  if (!res.success) showToast({ type: "error", title: "Erro na minuta", description: res.errorMessage });
+                });
+              }
+            }
+          ]
+        : []),
       // REENVIO (fase 1, 22/10/2026): pedido EM TRANSITO devolvido volta para a
       // Expedicao com endereco/tipo novos, sem diferenca de frete. So
       // `expedicao.reenvio`; a RPC reconfere tudo no banco.

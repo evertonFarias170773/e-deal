@@ -280,7 +280,31 @@ export type DecisaoRastreioAwb = "gravar" | "igual" | "manter";
 export function decidirRastreioAwb(atual: string | null | undefined, awb: string): DecisaoRastreioAwb {
   const a = String(atual ?? "").trim();
   if (!a) return "gravar";
-  return a.toUpperCase() === awb.trim().toUpperCase() ? "igual" : "manter";
+  return awbDoConhecimento(a) === awbDoConhecimento(awb) ? "igual" : "manter";
+}
+
+/**
+ * Texto do Conhecimento para a AWB da Azul, no formato que a Expedicao ja digitava
+ * (21/12/2026): "AWB: 50925173 AZUL LOGÍSTICA EXPRESSO". Sem servico conhecido,
+ * termina em "AZUL LOGÍSTICA".
+ */
+export function textoConhecimentoAzul(awb: string, servico?: string | null): string {
+  const s = String(servico ?? "").trim().toUpperCase();
+  return `AWB: ${awbDoConhecimento(awb)} AZUL LOGÍSTICA${s ? ` ${s}` : ""}`;
+}
+
+/**
+ * Conhecimento que vale no salvar do Despachar (caso 26790, 21/12/2026): campo vazio
+ * nao apaga a AWB do Vibe EMITIDA; ela volta como conhecimento. Digitado, vale o digitado.
+ */
+export function conhecimentoNoSalvar(
+  digitado: string | null | undefined,
+  azul: { azulAwb: string | null | undefined; azulStatus: string | null | undefined }
+): string | null {
+  const d = String(digitado ?? "").trim();
+  if (d) return d;
+  const awb = String(azul.azulAwb ?? "").trim();
+  return awb && azul.azulStatus === "EMITIDA" ? textoConhecimentoAzul(awb) : null;
 }
 
 /**
@@ -541,3 +565,59 @@ export function estadoBotaoAzul(p: {
   }
   return { visivel: true, habilitado: true, motivo: null, awb: null };
 }
+
+/**
+ * MINUTA AZUL (21/12/2026). O Toolkit da Azul nao imprime a minuta: o unico documento
+ * pronto e o DACTE (`DownloadCte/DownloadPDF`), que respondeu HTTP 500 ("Object
+ * reference not set...") para a 26831210 (Booked) e para a 50925173 (entregue). A
+ * minuta e montada pelo Vibe com os dados da etiqueta (`DadosEtiquetaAzul`), do
+ * rastreio (abaixo), da NF-e e da empresa do pedido (pdf/MinutaAzulPdfDocument).
+ */
+export type DadosRastreioMinuta = {
+  emitidaEm: string;
+  previsaoEntrega: string;
+  status: string;
+  pesoRealKg: number | null;
+  pesoTaxadoKg: number | null;
+  origemUnidade: string;
+  destinoUnidade: string;
+  destinoCidade: string;
+};
+
+/** Primeiro item de `Rastreio/Consultar`; nulo quando a resposta nao tem o formato conhecido. */
+export function dadosDoRastreioAzul(value: unknown): DadosRastreioMinuta | null {
+  const item = Array.isArray(value) ? value[0] : value;
+  if (!item || typeof item !== "object") return null;
+  const v = item as Record<string, unknown>;
+  return {
+    emitidaEm: texto(v.DataHoraEmissao),
+    previsaoEntrega: texto(v.DataEntregaPrevisao),
+    status: texto(v.CTEStatus),
+    pesoRealKg: numero(v.PesoReal),
+    pesoTaxadoKg: numero(v.PesoTaxado),
+    origemUnidade: texto(v.OrigemUnidade),
+    destinoUnidade: texto(v.DestinoUnidade),
+    destinoCidade: texto(v.DestinoCidade)
+  };
+}
+
+export type ParticipanteMinuta = {
+  nome: string;
+  documento: string;
+  ie: string;
+  endereco: string;
+  cidadeUf: string;
+  cep: string;
+  telefone: string;
+};
+
+export type DadosMinutaAzul = {
+  etiqueta: DadosEtiquetaAzul;
+  rastreio: DadosRastreioMinuta | null;
+  remetente: ParticipanteMinuta;
+  nota: { numero: string; serie: string; chave: string; valorTotal: number | null; emitidaEm: string };
+  /** CNPJ da conta corrente PX (empresa do pedido, 17/12/2026). */
+  contaCorrente: string;
+  emitidaPor: string;
+  geradaEm: string;
+};

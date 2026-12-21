@@ -66,7 +66,8 @@ export function prepararAwbAzul(idInt: number) {
   return postar<PreparoAzul>("/api/expedicao/azul/preparar", { id_int: idInt });
 }
 
-export type RastreioDaAwb = { decisao: "gravar" | "igual" | "manter" | "falhou"; atual: string | null };
+/** `texto`: o Conhecimento gravado ("AWB: <numero> AZUL LOGÍSTICA <SERVICO>") ou o que ja estava. */
+export type RastreioDaAwb = { decisao: "gravar" | "igual" | "manter" | "falhou"; atual: string | null; texto?: string };
 
 export function emitirAwbAzul(input: EmissaoAzulInput) {
   return postar<{ awb: string; ambiente: "sandbox" | "producao"; rastreio?: RastreioDaAwb; medidasGravadas?: boolean }>("/api/expedicao/azul/awb", {
@@ -150,4 +151,25 @@ export async function abrirEtiquetaAzul(idInt: number): Promise<ResultadoEtiquet
   }
   fechar();
   return { success: false, errorMessage: "A Azul devolveu a etiqueta num formato que o Vibe não reconhece." };
+}
+
+/**
+ * "Minuta Azul" (21/12/2026): PDF A4 da AWB, montado no servidor com os dados da Azul,
+ * para acompanhar a carga na entrega na base. A aba abre no clique (anti popup-block).
+ */
+export async function abrirMinutaAzul(idInt: number): Promise<{ success: true } | { success: false; errorMessage: string }> {
+  const aba = typeof window !== "undefined" ? window.open("", "_blank") : null;
+  const r = await postar<{ awb: string; base64: string }>("/api/expedicao/azul/minuta", { id_int: idInt });
+  if (!r.success) {
+    try {
+      aba?.close();
+    } catch {
+      // aba ja fechada
+    }
+    return { success: false, errorMessage: r.errorMessage };
+  }
+  const blob = pdfDeBase64(r.base64);
+  if (aba) aba.location.href = URL.createObjectURL(blob);
+  else baixarArquivo(blob, `minuta_azul_${idInt}.pdf`);
+  return { success: true };
 }
