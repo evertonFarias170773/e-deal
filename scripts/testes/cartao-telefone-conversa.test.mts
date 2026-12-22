@@ -43,7 +43,7 @@ function confere(nome: string, ok: boolean, detalhe?: unknown) {
 console.log("== A. telefoneParaApi: Edge = Vibe");
 const amostras = [
   "555484296757", "5554984296757", "54984296757", "5484296757", "5484296771", "(54) 3029-1234", "+55 51 3093-2840",
-  "59895038797", "5989503879", "16505551234", "1234567890", "", null, undefined, "abc", "55", "0054984296757",
+  "59895038797", "5989503879", "41795932643", "16505551234", "1234567890", "", null, undefined, "abc", "55", "0054984296757",
   "5511912345678", "11912345678", "1112345678", "2112345678", "99999999999", "20999999999", 51984608848, "55 21 7777-8888"
 ];
 for (const a of amostras) {
@@ -77,6 +77,10 @@ const r3 = vibe.resolverTelefonePagador({ telefoneConversa: "555430291234", what
 confere("conversa com fixo: não serve, cai no WhatsApp do cadastro", r3.valido && r3.telefone === "51984608848" && r3.origem === "WhatsApp 1", r3);
 const r4 = vibe.resolverTelefonePagador({ telefoneConversa: "59895038797", whatsapp1: "" }, cel);
 confere("conversa estrangeira: sai vazia (e sem cadastro, barrado)", !r4.valido, r4);
+const r4b = vibe.resolverTelefonePagador({ telefoneConversa: "41795932643", whatsapp1: "41 795932643" }, cel);
+confere("26914, Suíça na conversa e no cadastro: vazio, sem erro", !r4b.valido && r4b.telefone === "", r4b);
+const r4c = vibe.resolverTelefonePagador({ telefoneConversa: "41795932643", whatsapp1: "51984608848" }, cel);
+confere("Suíça na conversa e celular do Brasil no cadastro: vai o do cadastro", r4c.valido && r4c.telefone === "51984608848" && r4c.origem === "WhatsApp 1", r4c);
 const r5 = vibe.resolverTelefonePagador({ whatsapp1: "51984608848", telefoneFixo: "5130932840" }, cel);
 confere("sem conversa, celular no cadastro: igual a antes", r5.valido && r5.telefone === "51984608848" && r5.origem === "WhatsApp 1", r5);
 const r6 = vibe.resolverTelefonePagador({ telefoneConversa: "5551999998888", whatsapp1: "51984608848" }, cel);

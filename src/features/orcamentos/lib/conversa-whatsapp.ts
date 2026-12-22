@@ -59,10 +59,24 @@ export function numeroDaConversa(valor: unknown): string | null {
   return numeroEstrangeiro(n);
 }
 
-/** "(51) 99101-0423" a partir de "5551991010423"; de fora do Brasil, "+598 95038797"; sem formato conhecido, o número cru. */
+/** Códigos de país de 2 dígitos (UIT). O 1 (EUA e Canadá) e o 7 têm 1 dígito; os demais, 3. */
+const DDIS_DE_2_DIGITOS = new Set([
+  20, 27, 30, 31, 32, 33, 34, 36, 39, 40, 41, 43, 44, 45, 46, 47, 48, 49, 51, 52, 53, 54, 55, 56, 57, 58,
+  60, 61, 62, 63, 64, 65, 66, 81, 82, 84, 86, 90, 91, 92, 93, 94, 95, 98
+]);
+
+function tamanhoDoDdi(numero: string): number {
+  if (numero[0] === "1" || numero[0] === "7") return 1;
+  return DDIS_DE_2_DIGITOS.has(Number(numero.slice(0, 2))) ? 2 : 3;
+}
+
+/** "(51) 99101-0423" a partir de "5551991010423"; de fora do Brasil, o código do país na frente ("+598 95038797", "+41 795932643"); sem formato conhecido, o número cru. */
 export function numeroParaExibir(numero: string): string {
   const estrangeiro = numeroEstrangeiro(numero);
-  if (estrangeiro) return `+${estrangeiro.slice(0, 3)} ${estrangeiro.slice(3)}`;
+  if (estrangeiro) {
+    const ddi = tamanhoDoDdi(estrangeiro);
+    return `+${estrangeiro.slice(0, ddi)} ${estrangeiro.slice(ddi)}`;
+  }
   const n = numero.replace(/\D/g, "").replace(/^55/, "");
   if (n.length === 11) return `(${n.slice(0, 2)}) ${n.slice(2, 7)}-${n.slice(7)}`;
   if (n.length === 10) return `(${n.slice(0, 2)}) ${n.slice(2, 6)}-${n.slice(6)}`;

@@ -564,14 +564,15 @@ const DDDS_DO_BRASIL = new Set([
  * (ex.: Uruguai 59895038797). CÓPIA de numeroEstrangeiro em
  * src/lib/telefone/telefone-br.ts (084ba9c5): mudou lá, muda aqui.
  *   - não começa com 55;
- *   - 12 ou 13 dígitos, ou 11 dígitos cujos dois primeiros NÃO são DDD do Brasil
- *     (celular nacional gravado sem o 55 continua fora);
+ *   - 12 ou 13 dígitos, ou 11 dígitos, menos DDD do Brasil seguido do 9 (celular
+ *     nacional gravado sem o 55 continua fora). DDD do Brasil sem o 9 é DDI de fora
+ *     (22/12/2026, pedido 26914, Suíça 41795932643) - SÓ NA FONTE, sem deploy;
  *   - ids de 14/15 dígitos do WhatsApp ficam de fora.
  */
 export function numeroEstrangeiro(valor: unknown): string | null {
   const n = typeof valor === "string" || typeof valor === "number" ? String(valor).replace(/\D/g, "") : "";
   if (!/^[1-9]\d{10,12}$/.test(n) || n.startsWith("55")) return null;
-  if (n.length === 11 && DDDS_DO_BRASIL.has(Number(n.slice(0, 2)))) return null;
+  if (n.length === 11 && n[2] === "9" && DDDS_DO_BRASIL.has(Number(n.slice(0, 2)))) return null;
   return n;
 }
 

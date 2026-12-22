@@ -87,14 +87,16 @@ const DDDS_DO_BRASIL = new Set([
  * Uruguai 598 95038797). Devolve os dígitos sem mudança, ou null.
  *   - não começa com 55;
  *   - 12 ou 13 dígitos (nenhum número nacional tem esse tamanho sem o 55);
- *   - 11 dígitos só quando os dois primeiros NÃO são DDD do Brasil, para não
- *     confundir com celular nacional gravado sem o 55 (ex.: 51 98460-8848).
+ *   - 11 dígitos: fora só o que pode ser celular nacional gravado sem o 55, isto
+ *     é, DDD do Brasil seguido do 9 (ex.: 51 98460-8848). DDD do Brasil SEM o 9
+ *     na terceira posição não é número nacional de 11 dígitos: é DDI de fora
+ *     (22/12/2026, pedido 26914: Suíça 41 79 593 26 43, lido como Curitiba).
  * Ids de 14 ou 15 dígitos do WhatsApp não são telefone e ficam de fora.
  */
 export function numeroEstrangeiro(valor: unknown): string | null {
   const n = typeof valor === "string" || typeof valor === "number" ? soDigitos(valor) : "";
   if (!/^[1-9]\d{10,12}$/.test(n) || n.startsWith("55")) return null;
-  if (n.length === 11 && DDDS_DO_BRASIL.has(Number(n.slice(0, 2)))) return null;
+  if (n.length === 11 && n[2] === "9" && DDDS_DO_BRASIL.has(Number(n.slice(0, 2)))) return null;
   return n;
 }
 

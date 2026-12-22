@@ -36,11 +36,15 @@ caso("número da Olga aceito, sem mudança", () => {
   assert.deepEqual(["595981234567", "351912345678", "5491123456789"].map(numeroDaConversa), ["595981234567", "351912345678", "5491123456789"]);
 });
 
+caso("DDI igual a DDD do Brasil, sem o 9: estrangeiro (Suíça, pedido 26914, 22/12/2026)", () => {
+  assert.deepEqual(["41795932643", "13109366393"].map(numeroDaConversa), ["41795932643", "13109366393"]);
+});
+
 caso("brasileiro igual a antes", () => {
   // Aceitos como antes (com e sem o 9).
   assert.deepEqual(["5551991010423", "555184608848", "5516996256252"].map(numeroDaConversa), ["5551991010423", "555184608848", "5516996256252"]);
-  // Sem o 55 continua fora (10 e 11 dígitos com DDD do Brasil).
-  assert.deepEqual(["5184608848", "51984608848", "41712345678"].map(numeroDaConversa), [null, null, null]);
+  // Sem o 55 continua fora (10 dígitos, e 11 com DDD do Brasil e o 9).
+  assert.deepEqual(["5184608848", "51984608848", "41912345678"].map(numeroDaConversa), [null, null, null]);
   // Ids de 14/15 dígitos e lixo continuam fora.
   assert.deepEqual(["193123456789012", "98512345678901", "", "abc", "0598950387970", "123"].map(numeroDaConversa), [null, null, null, null, null, null]);
   assert.equal(numeroDaConversa(59895038797 as unknown), null);
@@ -50,7 +54,7 @@ caso("brasileiro igual a antes", () => {
 });
 
 caso("cópia da função igual à do Vibe", () => {
-  for (const v of [OLGA, "+598 95038797", "595981234567", "5491123456789", "51984608848", "41712345678", "5551991010423", "193123456789012", "", "abc"]) {
+  for (const v of [OLGA, "+598 95038797", "595981234567", "5491123456789", "51984608848", "41912345678", "41795932643", "5551991010423", "193123456789012", "", "abc"]) {
     assert.equal(numeroEstrangeiro(v), doVibe(v), v);
   }
 });
