@@ -5,6 +5,10 @@ import { sendPropostaChatMessage } from "@/features/orcamentos/services/orcament
 export const BOLETIM_ELIGIBLE_STATUSES = [
   "APROVADO",
   "APROVADO / EM ARTE",
+  // LIBERADO vale o mesmo que o legado APROVADO (decisão do Everton, 22/12/2026).
+  // Abrir a OS não libera para a produção: isso continua manual.
+  "LIBERADO",
+  "LIBERADO / EM ARTE",
   "REVISAO ATENDENTE",
   "REVISAO PRODUCAO",
   "EM PRODUCAO" // Pode fazer sentido listar para emissão retroativa se necessário

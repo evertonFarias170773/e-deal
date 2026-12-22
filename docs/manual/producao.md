@@ -1,6 +1,6 @@
 # Produção (ordens de serviço)
 
-> **Última revisão:** 25/11/2026 (o escaninho some da coluna quando o último setor fica **Pronto**). 23/11/2026 (coluna **Escaninho** no painel geral, depois de **Setores**, com selo maior). 07/11/2026
+> **Última revisão:** 22/12/2026 (o Boletim de Entrada aceita pedido em **LIBERADO**, igual a APROVADO; abrir a OS não libera para a produção). 25/11/2026 (o escaninho some da coluna quando o último setor fica **Pronto**). 23/11/2026 (coluna **Escaninho** no painel geral, depois de **Setores**, com selo maior). 07/11/2026
 > **Caminho no menu:** Produção (item direto do menu lateral, sem submenu). A OS de cada pedido abre a partir da lista. O Kanban e a Fila de impressão não estão no menu: chega-se a eles pelo endereço ou pelas abas **Fila Geral / Kanban Board / Fila de Impressão / Expedição** que aparecem no topo dessas duas telas.
 > **Endereço:** `/pedidos` (painel geral). OS: `/pedidos/boletim`. Kanban: `/pedidos/kanban` (e `/os-producao`). Fila de impressão: `/pedidos/impressao`.
 
@@ -229,6 +229,10 @@ As vias antigas continuam valendo como eram. O QR delas é um link: lido no term
 Não vale de EM PRODUCAO em diante nem em pedido com OS. A trava da **nota fiscal emitida** é a mesma descrita em "Devolver o pedido para o atendente", acima.
 
 ### Abrir a OS de um pedido que ainda não tem lotes
+
+O Boletim de Entrada aceita pedido em **APROVADO**, **LIBERADO** (desde 22/12/2026, com o mesmo valor de APROVADO), **REVISAO ATENDENTE**, **REVISAO PRODUCAO** e **EM PRODUCAO**, com vendedor e pelo menos um produto. Em NOVO ou AGUARDANDO ele recusa com "Proposta ainda não aprovada".
+
+**Abrir a OS não libera o pedido para a produção.** Um pedido em LIBERADO com a OS aberta continua fora do painel de Produção até alguém usar **Liberar para Produção**, na lista de Pedidos, com o pedido em REVISAO ATENDENTE. Depois que a OS existe, **Enviar à Fila de Faturamento** deixa de valer para pedido em APROVADO ou LIBERADO: ele entra na Fila pela liberação para a produção.
 
 1. Quando o pedido não tem lote cadastrado, a ação aparece como **Criar OS / Boletim** e a tela abre em modo de abertura.
 2. Confira o setor de cada produto em **Setor PCP** e distribua a quantidade em lotes com **Adicionar Lote**.
