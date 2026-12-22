@@ -33,7 +33,9 @@ import {
 } from "@/lib/fiscal/tipo-contribuinte";
 import { escolherEnderecoPrincipal } from "@/lib/fiscal/endereco-principal";
 import {
+  entradaDoRascunho,
   formaDaNotaPelasParcelas,
+  fraseDaEntrada,
   rotuloDaFormaFiscal,
   sugestaoPeloFaturadoComEntrada,
   type SugestaoEntradaBoleto
@@ -1603,10 +1605,17 @@ export async function createOrReuseNfeDraft(idInt: number): Promise<SupabaseNfeR
   //    intervalo do modelo — e a aba, ao abrir, deduz a condicao dessas parcelas.
   //    Sem condicao gravada, prazo minimo (`condicaoDaParcelaInicial`). Qualquer
   //    outra cobranca segue EXATAMENTE como antes, no bloco abaixo.
-  const modeloDaCobranca = isFamiliaFaturado(tipoCobranca) ? await lerModeloDaCobranca(idInt) : null;
-  const condicaoDaParcela = condicaoDaParcelaInicial(tipoCobranca, modeloDaCobranca);
+  //
+  //    FATURADO COM ENTRADA (22/12/2026, caso 26836): a nota nasce com a entrada
+  //    a vista e o restante em boleto, na condicao do restante. Se algo falhar,
+  //    cai no caminho de sempre, logo abaixo, e a conferencia ao concluir acusa.
+  const faturadoComEntrada = await lerSugestaoEntradaBoletoDoPedido(idInt).catch(() => null);
+  const nasceuComEntrada = await gerarParcelasComEntradaNoRascunho(newNfe, faturadoComEntrada, totalDaNota);
 
-  let parcelasPelaCondicao = false;
+  const modeloDaCobranca = !nasceuComEntrada && isFamiliaFaturado(tipoCobranca) ? await lerModeloDaCobranca(idInt) : null;
+  const condicaoDaParcela = nasceuComEntrada ? null : condicaoDaParcelaInicial(tipoCobranca, modeloDaCobranca);
+
+  let parcelasPelaCondicao = nasceuComEntrada;
   if (condicaoDaParcela) {
     try {
       const geracao = await gerarPagamentosNfe(
@@ -2491,6 +2500,74 @@ async function lerModeloDaCobranca(idInt: number): Promise<ModeloCobranca | null
     console.warn("[NfeService] Nao foi possivel ler a condicao da cobranca:", err);
     return null;
   }
+}
+
+/**
+ * Parcelas do rascunho de um pedido com "Faturado com entrada": a entrada na
+ * forma da cobrança dela (nunca boleto, que viraria duplicata: rejeição 853) e
+ * o restante em boleto. Depois, a frase nas Informações Complementares, na
+ * linha de baixo do que já está lá.
+ *
+ * O prazo do restante é o da condição da cobrança, contado de hoje, a mesma
+ * conta da nota faturada comum. Devolve `false`, sem entrada gravada, quando o
+ * pedido não tem o par ou quando algo falhou: quem chama gera como sempre.
+ */
+async function gerarParcelasComEntradaNoRascunho(
+  nota: SupabaseNfeRow,
+  sugestao: SugestaoEntradaBoleto | null,
+  totalDaNota: number
+): Promise<boolean> {
+  const client = getSupabaseClient();
+  const entrada = entradaDoRascunho(sugestao, totalDaNota);
+  if (!client || !sugestao || !entrada) return false;
+
+  try {
+    const condicao = condicaoDaParcelaInicial("E-FATURADO", await lerModeloDaCobranca(Number(nota.id_int)));
+    // Sem condicao gravada, vale o que a cobranca do restante diz, nunca no dia.
+    const pelaCondicao = condicao?.origem === "CONDICAO_DA_COBRANCA" ? condicao : null;
+    const geracao = await gerarPagamentosNfe(
+      nota.ref,
+      entrada.valor,
+      pelaCondicao?.qtdParcelas ?? sugestao.qtdParcelas,
+      pelaCondicao?.diasPraInicio ?? Math.max(1, sugestao.diasPraInicio),
+      pelaCondicao?.intervalo ?? sugestao.intervalo,
+      "15",
+      { arredondar: false }
+    );
+    if (!geracao?.ok) {
+      console.warn("[NfeService] rascunho com entrada: o gerador recusou:", geracao?.mensagem);
+      return false;
+    }
+    const ajuste = await ajustarEntradaDasParcelas(nota.ref, entrada.forma, entrada.data);
+    if (!ajuste.ok) {
+      // A entrada ficou em boleto e viraria duplicata: apaga o conjunto e deixa
+      // o caminho de sempre gerar as parcelas.
+      console.warn("[NfeService] rascunho com entrada: a entrada nao recebeu a forma:", ajuste.mensagem);
+      await client.from("notas_fiscais_pagamentos").delete().eq("ref", nota.ref);
+      return false;
+    }
+  } catch (err) {
+    console.warn("[NfeService] rascunho com entrada falhou:", err);
+    await client.from("notas_fiscais_pagamentos").delete().eq("ref", nota.ref);
+    return false;
+  }
+
+  // Daqui em diante as parcelas ja estao certas; falha so deixa a nota sem a frase
+  // (a tela oferece "Incluir").
+  try {
+    await sincronizarFormaDaNota(nota.id);
+    const frase = fraseDaEntrada(await getNfePagamentos(nota.id), sugestao);
+    if (frase) {
+      const { error } = await client
+        .from("notas_fiscais")
+        .update({ informacoes_complementares: complementaresComObservacao(nota.informacoes_complementares, frase) })
+        .eq("id", nota.id);
+      if (error) console.warn("[NfeService] frase da entrada nao gravada:", error.message);
+    }
+  } catch (err) {
+    console.warn("[NfeService] frase da entrada falhou:", err);
+  }
+  return true;
 }
 
 /** Data de hoje no fuso local, em YYYY-MM-DD. */

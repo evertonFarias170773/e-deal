@@ -44,8 +44,10 @@ import { useObservacoesDoPedido } from "@/features/fiscal/hooks/useObservacoesDo
 import {
   LIMITE_INFORMACOES_COMPLEMENTARES_NFE,
   complementaresComObservacao,
+  internaForaDaNota,
   observacaoJaNoTexto,
-  tamanhoNoXmlDaNfe
+  tamanhoNoXmlDaNfe,
+  textoDepoisDeReler
 } from "@/features/fiscal/lib/observacao-nota-fiscal";
 import type { AvisoDeRemessa } from "@/features/fiscal/lib/aviso-remessa";
 import {
@@ -106,17 +108,20 @@ import {
   FORMA_BOLETO,
   FORMA_PIX,
   FORMAS_DA_ENTRADA,
+  atualizarFraseDaEntrada,
   descreverParcelas,
   diferencasDoFaturadoComEntrada,
   entradaComecaLigada,
   formaDaEntradaParaOGerador,
   formaDoGeradorPelasParcelas,
+  fraseDaEntrada,
   geradorComecaFechado,
   problemaDaEntrada,
   parcelasJaTemEntradaComFormaPropria,
   rotuloDaFormaFiscal,
   salvarMudouAsParcelas,
   salvarRecriaParcelaAVista,
+  temFraseDaEntrada,
   vencimentoBarraConclusao,
   type SugestaoEntradaBoleto
 } from "@/features/nfe/lib/pagamento-entrada-boleto";
@@ -697,8 +702,16 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
     );
   };
 
+  // O que veio do banco na ultima leitura dos dois textos (22/12/2026): serve
+  // para uma releitura no meio da edicao nao apagar o que ainda nao foi salvo.
+  const textosLidos = useRef<{ info: string; internas: string } | null>(null);
+
   // Load Note and related data
-  const loadData = useCallback(async (forceInitPaymentsInvalidated = false) => {
+  //
+  // `manterTextos`: as releituras depois de uma acao (gerar parcelas, salvar
+  // item, trocar a empresa) guardam o texto digitado e nao salvo. A primeira
+  // carga e o "Reconferir" (que avisa que descarta) leem tudo do banco.
+  const loadData = useCallback(async (forceInitPaymentsInvalidated = false, manterTextos = forceInitPaymentsInvalidated) => {
     setIsLoading(true);
     try {
       const dbNote = await getNfeById(noteId);
@@ -721,8 +734,12 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
       setEspecieVolumes(dbNote.especie_volumes || "");
       setPesoLiquido(dbNote.peso_liquido || 0);
       setPesoBruto(dbNote.peso_bruto || 0);
-      setInfoComplementares(dbNote.informacoes_complementares || "");
-      setObsInternas(dbNote.observacoes_internas || "");
+      const lidosAntes = manterTextos ? textosLidos.current : null;
+      const infoNoBanco = dbNote.informacoes_complementares || "";
+      const internasNoBanco = dbNote.observacoes_internas || "";
+      setInfoComplementares((atual) => textoDepoisDeReler(atual, lidosAntes?.info ?? null, infoNoBanco));
+      setObsInternas((atual) => textoDepoisDeReler(atual, lidosAntes?.internas ?? null, internasNoBanco));
+      textosLidos.current = { info: infoNoBanco, internas: internasNoBanco };
       setDestNome(dbNote.dest_nome || "");
       setDestLogradouro(dbNote.dest_logradouro || "");
       setDestNumero(dbNote.dest_numero || "");
@@ -1062,6 +1079,21 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
     Number.isFinite(idIntParaAvisoDeRemessa) && idIntParaAvisoDeRemessa > 0 ? [idIntParaAvisoDeRemessa] : []
   );
   const observacoesDoPedido = observacoesDaNota.get(idIntParaAvisoDeRemessa) ?? null;
+
+  // FRASE DA ENTRADA (22/12/2026, caso 26836): so na nota de venda de pedido com
+  // Faturado com entrada. Sai das parcelas como estao na tela.
+  const parcelasNaTelaAgora = pagamentos.map((pg) => {
+    const editada = editedPagamentos.find((e) => e.id === pg.id);
+    return {
+      ...pg,
+      forma_pagamento: editada?.forma_pagamento ?? pg.forma_pagamento,
+      valor: editada?.valor ?? pg.valor,
+      data_vencimento: editada?.data_vencimento ?? pg.data_vencimento
+    };
+  });
+  const fraseDaEntradaAgora = ehNotaDeVenda(note?.tipo_nota) ? fraseDaEntrada(parcelasNaTelaAgora, sugestaoEntradaBoleto) : null;
+  /** Texto de gente nas Observacoes Internas, que nao sai na nota. */
+  const internaQueNaoSai = internaForaDaNota(obsInternas, infoComplementares);
 
   // Destino fiscal em efeito proprio: fica fora do loadData memoizado e depende
   // so do pedido e da empresa da nota.
@@ -1872,6 +1904,9 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
 
       const hasDeliveryAddress = useDeliveryAddress && Boolean(deliveryCep && deliveryLogradouro);
 
+      const complementaresParaSalvar = atualizarFraseDaEntrada(infoComplementares, fraseDaEntradaAgora);
+      if (complementaresParaSalvar !== infoComplementares) setInfoComplementares(complementaresParaSalvar);
+
       const headerUpdates: Partial<SupabaseNfeRow> = {
         ref: note.ref, // necessary to trigger recalculate
         natureza_operacao: naturezaOperacao,
@@ -1888,7 +1923,9 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
         especie_volumes: especieVolumes,
         peso_liquido: Number(pesoLiquido),
         peso_bruto: Number(pesoBruto),
-        informacoes_complementares: infoComplementares,
+        // A frase da entrada, se esta no texto, acompanha as parcelas que estao
+        // sendo salvas: ela nunca pode dizer uma data e a duplicata, outra.
+        informacoes_complementares: complementaresParaSalvar,
         observacoes_internas: obsInternas,
         // Aparado, e vazio vira null: assim "sem versão própria" é uma coisa só,
         // aqui e no banco.
@@ -2033,7 +2070,7 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
       const res = await trocarEmpresaNfe(note.ref, idEmpresa, user);
       if (res && res.ok) {
         showToast({ type: "success", title: "Empresa emitente alterada com sucesso!" });
-        await loadData();
+        await loadData(false, true);
       } else {
         showToast({ type: "error", title: res?.mensagem || "Falha ao trocar empresa emitente." });
       }
@@ -2455,6 +2492,12 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
           await updateNfeDraft(note.id, { ref: note.ref, pgto_is_configurado: true }, [], []);
           // O cabeçalho acompanha as parcelas: entrada PIX + boleto grava boleto.
           await sincronizarFormaDaNota(note.id);
+          // A frase da entrada que ja esta no texto passa a dizer as parcelas
+          // novas. Fica na tela ate salvar; quem a apagou nao a ganha de volta.
+          if (ehNotaDeVenda(note.tipo_nota)) {
+            const fraseNova = fraseDaEntrada(await getNfePagamentos(note.id), sugestaoEntradaBoleto);
+            setInfoComplementares((atual) => atualizarFraseDaEntrada(atual, fraseNova));
+          }
         } catch (err) {
           console.warn("Failed to update pgto_is_configurado:", err);
         }
@@ -2559,10 +2602,28 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
    *   passa a ser a da emissão, dentro do EmissaoNfeModal. A revisão do
    *   rascunho e a validação continuam obrigatórias nos dois caminhos.
    */
-  async function handleConcludeDraft(emitirDepois = false) {
+  async function handleConcludeDraft(emitirDepois = false, internaConferida = false) {
     if (!note) return;
     if (isReadOnly) {
       showToast({ type: "warning", title: "Não é possível concluir notas somente leitura." });
+      return;
+    }
+
+    // Texto escrito nas Observacoes Internas nao sai na nota (22/12/2026, NF
+    // 49288). Pergunta antes; sem texto ali, nada muda.
+    if (internaQueNaoSai && !internaConferida) {
+      setConfirmModal({
+        isOpen: true,
+        title: "Este texto não vai sair na nota",
+        message: `Está em Observações Internas, que o cliente não vê:\n"${internaQueNaoSai}"\nPara sair na nota, ele precisa estar nas Informações Complementares.`,
+        confirmText: "Continuar sem ele na nota",
+        cancelText: "Voltar e corrigir",
+        showCancel: true,
+        onConfirm: () => handleConcludeDraft(emitirDepois, true),
+        onCancel: () => {
+          irParaBloco("Informações adicionais");
+        }
+      });
       return;
     }
 
@@ -4897,6 +4958,30 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
                     ) : null}
                   </div>
                 ) : null}
+                {fraseDaEntradaAgora && !isReadOnly && !observacaoJaNoTexto(infoComplementares, fraseDaEntradaAgora) ? (
+                  <div data-frase-entrada-fora-do-texto className="mt-3 rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-950">
+                    <p className="font-bold">
+                      {temFraseDaEntrada(infoComplementares)
+                        ? "A frase da entrada neste texto está diferente das parcelas ou do pagamento de agora."
+                        : "A frase da entrada não está neste texto."}
+                    </p>
+                    <p className="mt-1 break-words">{fraseDaEntradaAgora}</p>
+                    <button
+                      type="button"
+                      data-incluir-frase-entrada
+                      onClick={() =>
+                        setInfoComplementares((atual) =>
+                          temFraseDaEntrada(atual)
+                            ? atualizarFraseDaEntrada(atual, fraseDaEntradaAgora)
+                            : complementaresComObservacao(atual, fraseDaEntradaAgora)
+                        )
+                      }
+                      className="mt-2 inline-flex items-center rounded-lg bg-sky-700 px-3 py-1.5 font-semibold text-white hover:bg-sky-800"
+                    >
+                      {temFraseDaEntrada(infoComplementares) ? "Atualizar a frase da entrada" : "Incluir a frase da entrada"}
+                    </button>
+                  </div>
+                ) : null}
                 {observacoesDoPedido?.interna ? (
                   <p className="mt-2 text-xs text-slate-500">
                     As <strong>Observações e Condições</strong> do pedido (bloco 10) são internas e não vão para a nota. Veja no selo <strong>Obs. interna</strong>, no topo.
@@ -4905,15 +4990,28 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-500 mb-1">Observações Internas (Somente ERP - Não constam no XML)</label>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">Observações Internas (NÃO saem na nota)</label>
                 <textarea
                   rows={3}
                   value={obsInternas}
                   disabled={isReadOnly}
                   onChange={(e) => setObsInternas(e.target.value)}
-                  placeholder="Anotações internas do time de faturamento."
+                  placeholder="Só para a equipe. O que o cliente precisa ler vai no campo de cima."
                   className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm bg-white outline-none focus:border-[#0b2f4a] font-medium"
                 />
+                {internaQueNaoSai && !isReadOnly ? (
+                  <div data-interna-fora-da-nota className="mt-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+                    <p className="font-bold">Este texto não sai na nota: o cliente não vai ver.</p>
+                    <button
+                      type="button"
+                      data-levar-interna-para-nota
+                      onClick={() => setInfoComplementares((atual) => complementaresComObservacao(atual, internaQueNaoSai))}
+                      className="mt-2 inline-flex items-center rounded-lg bg-amber-700 px-3 py-1.5 font-semibold text-white hover:bg-amber-800"
+                    >
+                      Copiar para as Informações Complementares
+                    </button>
+                  </div>
+                ) : null}
               </div>
             </div>
           </div>

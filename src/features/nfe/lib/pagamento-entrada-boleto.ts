@@ -18,6 +18,7 @@
 import {
   acharEntradaDoFaturado,
   ehRestanteDeFaturadoComEntrada,
+  situacaoDaEntrada,
   type LinhaDoPedido
 } from "@/features/cobrancas/lib/revisao-faturado-com-entrada";
 
@@ -93,6 +94,8 @@ export type SugestaoEntradaBoleto = {
   /** Data paga, ou o vencimento se ainda não foi paga. */
   dataEntrada: string;
   entradaPaga: boolean;
+  /** Paga E conferida pelo Financeiro: só assim a frase da nota diz "paga". */
+  entradaConfirmada: boolean;
   valorRestante: number;
   qtdParcelas: number;
   /** Dias de hoje até o vencimento do restante (o gerador conta a partir de hoje). */
@@ -131,6 +134,7 @@ export function sugestaoPeloFaturadoComEntrada(
       valorEntrada: Number(entrada.valor) || 0,
       dataEntrada,
       entradaPaga,
+      entradaConfirmada: situacaoDaEntrada(entrada).codigo === "PAGA_CONFERIDA",
       valorRestante: Number(restante.valor) || 0,
       qtdParcelas: qtd,
       diasPraInicio: Math.max(0, diasEntre(hojeIso, vencimentoRestante)),
@@ -415,4 +419,91 @@ export function parcelasJaTemEntradaComFormaPropria(
       String(p.tipo_registro ?? "") === "ENTRADA" &&
       String(p.forma_pagamento ?? FORMA_BOLETO) !== FORMA_BOLETO
   );
+}
+
+// ---------------------------------------------------------------------------
+// Rascunho que já nasce com entrada + boleto, e a frase das Informações
+// Complementares (22/12/2026, caso 26836 / NF 49288).
+// ---------------------------------------------------------------------------
+
+/**
+ * A entrada com que o rascunho nasce, ou `null` para nascer como sempre.
+ * Só entrada à vista (PIX): entrada cobrada em boleto viraria duplicata.
+ */
+export function entradaDoRascunho(
+  sugestao: SugestaoEntradaBoleto | null,
+  totalDaNota: number
+): { forma: string; valor: number; data: string } | null {
+  if (!sugestao) return null;
+  const problema = problemaDaEntrada({ forma: sugestao.formaEntrada, valor: sugestao.valorEntrada, totalDaNota });
+  if (problema) return null;
+  return { forma: sugestao.formaEntrada, valor: sugestao.valorEntrada, data: sugestao.dataEntrada };
+}
+
+const COMO_FOI_A_ENTRADA: Record<string, string> = {
+  "01": " em dinheiro",
+  "03": " no cartão de crédito",
+  "04": " no cartão de débito",
+  "17": " via PIX"
+};
+
+/** "R$ 5.500,00" com espaço comum: o do `toLocaleString` é o U+00A0, que não deve ir ao XML. */
+function reaisParaANota(valorEmCentavos: number): string {
+  return formatarReais(valorEmCentavos / 100).replace(/\u00a0/g, " ");
+}
+
+function dataBr(iso: string | null | undefined): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso ?? ""));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : null;
+}
+
+/**
+ * "Entrada de R$ 5.500,00 paga via PIX. Saldo de R$ 8.250,00 em boleto,
+ * vencimento 12/01/2027." Valores e datas saem das PARCELAS da nota, para a
+ * frase nunca discordar das duplicatas. "paga" só com a cobrança de entrada
+ * confirmada e a parcela no mesmo valor e forma dela. `null` quando a nota não
+ * é entrada à vista + boleto(s), ou o pedido não tem Faturado com entrada.
+ */
+export function fraseDaEntrada(
+  parcelas: readonly (ParcelaFiscal & { data_vencimento?: string | null })[],
+  sugestao: Pick<SugestaoEntradaBoleto, "formaEntrada" | "valorEntrada" | "entradaConfirmada"> | null
+): string | null {
+  if (!sugestao) return null;
+  const lista = ativas(parcelas);
+  const entradas = lista.filter(ehEntrada);
+  const boletos = lista.filter((p) => !ehEntrada(p));
+  if (entradas.length !== 1 || boletos.length === 0) return null;
+  const forma = String(entradas[0].forma_pagamento ?? "");
+  const valorEntrada = centavos(entradas[0].valor);
+  if (!forma || forma === FORMA_BOLETO || valorEntrada <= 0) return null;
+  if (boletos.some((p) => String(p.forma_pagamento ?? "") !== FORMA_BOLETO)) return null;
+  const datas = boletos
+    .map((p) => String(p.data_vencimento ?? "").slice(0, 10))
+    .sort()
+    .map(dataBr);
+  if (datas.some((d) => !d)) return null;
+
+  const paga = sugestao.entradaConfirmada && forma === sugestao.formaEntrada && valorEntrada === centavos(sugestao.valorEntrada);
+  const saldo = boletos.reduce((acc, p) => acc + centavos(p.valor), 0);
+  const quando =
+    datas.length === 1
+      ? `em boleto, vencimento ${datas[0]}`
+      : `em ${datas.length} boletos, vencimentos ${datas.slice(0, -1).join(", ")} e ${datas[datas.length - 1]}`;
+  return `Entrada de ${reaisParaANota(valorEntrada)}${paga ? " paga" : ""}${COMO_FOI_A_ENTRADA[forma] ?? ""}. Saldo de ${reaisParaANota(saldo)} ${quando}.`;
+}
+
+/** Uma frase no formato acima, como o Vibe a escreve. Texto reescrito por alguém não casa. */
+const FRASE_DA_ENTRADA =
+  /Entrada de R\$ [\d.]+,\d{2}(?: paga)?(?: em dinheiro| no cartão de crédito| no cartão de débito| via PIX)?\. Saldo de R\$ [\d.]+,\d{2} em (?:boleto, vencimento|\d+ boletos, vencimentos) \d{2}\/\d{2}\/\d{4}(?:(?:, | e )\d{2}\/\d{2}\/\d{4})*\./;
+
+/** O texto já tem uma frase automática (igual ou de parcelas antigas)? */
+export function temFraseDaEntrada(texto: string | null | undefined): boolean {
+  return FRASE_DA_ENTRADA.test(String(texto ?? ""));
+}
+
+/** Troca a frase automática que já está no texto pela atual. Sem frase no texto, não mexe em nada. */
+export function atualizarFraseDaEntrada(texto: string | null | undefined, frase: string | null): string {
+  const atual = String(texto ?? "");
+  if (!frase) return atual;
+  return atual.replace(FRASE_DA_ENTRADA, () => frase);
 }

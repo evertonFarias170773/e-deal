@@ -89,3 +89,36 @@ export function conferirTamanhoDaObservacao(observacao: string | null | undefine
 function normalizarParaComparar(texto: string): string {
   return texto.replace(/\s+/g, " ").trim().toLowerCase();
 }
+
+/** Avisos que o banco escreve sozinho nas Observações Internas; não são texto de ninguém. */
+const AVISO_AUTOMATICO_INTERNO = /^Status voltou para PENDENTE automaticamente porque .*$/i;
+
+/**
+ * O que uma PESSOA escreveu nas Observações Internas da nota, que não vão para
+ * o XML nem para a DANFE (22/12/2026, NF 49288: o texto do Financeiro foi
+ * escrito ali e não saiu na nota). Vazio quando só há avisos automáticos ou
+ * quando o texto já está nas Informações Complementares.
+ */
+export function internaForaDaNota(observacoesInternas: string | null | undefined, complementares: string | null | undefined): string {
+  const texto = observacaoLimpa(observacoesInternas)
+    .split("\n")
+    .map((linha) =>
+      linha
+        .split(" | ")
+        .filter((parte) => !AVISO_AUTOMATICO_INTERNO.test(parte.trim()))
+        .join(" | ")
+    )
+    .join("\n")
+    .trim();
+  return texto && !observacaoJaNoTexto(complementares, texto) ? texto : "";
+}
+
+/**
+ * O texto de um campo depois de a tela reler a nota. Se a pessoa mudou o campo
+ * desde a última leitura e ainda não salvou, fica o que ela escreveu; senão,
+ * vale o do banco. Gerar parcelas ou salvar um item relia a nota e apagava o
+ * que estava digitado.
+ */
+export function textoDepoisDeReler(naTela: string, lidoAntes: string | null, noBanco: string): string {
+  return lidoAntes === null || naTela === lidoAntes ? noBanco : naTela;
+}
