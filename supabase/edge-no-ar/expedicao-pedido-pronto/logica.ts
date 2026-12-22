@@ -79,7 +79,7 @@ export function recusaPorNumero(motivo: string | null | undefined): boolean {
 
 // --- Diálogos (07/11/2026) ---
 
-export type CampoDialogo = "Pedido_Atual" | "Nota_Fiscal" | "Cidade_Destino" | "Sedex_Conhecimento" | "Transportadora";
+export type CampoDialogo = "Pedido_Atual" | "Nota_Fiscal" | "Cidade_Destino" | "Sedex_Conhecimento" | "Transportadora" | "AWB_AZUL";
 export type NomeDialogo = "Sedex" | "Motoboy" | "Retira" | "Veppo" | "Azul" | "Transportadora";
 
 /**
@@ -93,7 +93,8 @@ export const DIALOGOS: Record<NomeDialogo, { id: string; campos: readonly CampoD
   Motoboy: { id: "6aef36709e91cf335ffdf6fd", campos: ["Pedido_Atual", "Nota_Fiscal"] },
   Retira: { id: "6aef3674e2ff0962de8545fc", campos: ["Pedido_Atual", "Nota_Fiscal"] },
   Veppo: { id: "6aef3678e11ead8b0e4f40b6", campos: ["Cidade_Destino", "Pedido_Atual", "Nota_Fiscal"] },
-  Azul: { id: "6aef367de2ff0962de8545ff", campos: ["Pedido_Atual", "Nota_Fiscal", "Cidade_Destino"] },
+  // v31 (22/12/2026, pedido do Edison): AWB_AZUL, só o número.
+  Azul: { id: "6aef367de2ff0962de8545ff", campos: ["Pedido_Atual", "Nota_Fiscal", "Cidade_Destino", "AWB_AZUL"] },
   // v26 (13/11/2026): o modelo do Transportadora ganhou o campo Transportadora (nome curto).
   Transportadora: { id: "6aef36a7eab83021c5d20230", campos: ["Cidade_Destino", "Pedido_Atual", "Nota_Fiscal", "Transportadora"] }
 };
@@ -138,6 +139,36 @@ export const SEM_TRANSPORTADORA = "O pedido não tem transportadora no despacho.
 
 export const SEM_MODELO = "Sem modelo de mensagem para esta forma de envio.";
 export const SEM_ETIQUETA = "Gere a etiqueta dos Correios antes.";
+export const SEM_AWB = "Preencha a AWB antes de avisar o cliente.";
+
+/**
+ * AWBs válidas num texto (v31, 22/12/2026), só os 8 dígitos, sem repetir. Aceita com
+ * ou sem o prefixo 577 da Azul. Válida = o último dígito é o resto por 7 dos sete
+ * primeiros (dígito verificador da AWB; bate nas 48 AWBs gravadas até aqui).
+ * Cópia da regra da tela em src/features/expedicao/lib/azul-awb.ts: mudou lá, muda aqui.
+ */
+export function awbsValidas(texto: unknown): string[] {
+  const achadas: string[] = [];
+  for (const m of String(texto ?? "").matchAll(/(?<!\d)(?:577[\s.-]*(\d{4})\s?(\d{4})|(\d{8}))(?!\d)/g)) {
+    const n = m[3] ?? `${m[1]}${m[2]}`;
+    if (Number(n.slice(0, 7)) % 7 === Number(n[7]) && !achadas.includes(n)) achadas.push(n);
+  }
+  return achadas;
+}
+
+/**
+ * AWB_AZUL do diálogo: 577 + 8 dígitos; várias separadas por vírgula; null = sem AWB.
+ * A EMITIDA pelo Vibe vale (com as outras do Conhecimento, se ela estiver lá); senão,
+ * as do Conhecimento. A CANCELADA nunca vai, nem se continuar escrita no Conhecimento.
+ */
+export function awbParaODialogo(e: { azulAwb: unknown; azulStatus: unknown; conhecimento: unknown }): string | null {
+  const status = String(e.azulStatus ?? "").trim().toUpperCase();
+  const doVibe = awbsValidas(e.azulAwb)[0] ?? null;
+  let lista = awbsValidas(e.conhecimento);
+  if (status === "CANCELADA") lista = lista.filter((n) => n !== doVibe);
+  else if (status === "EMITIDA" && doVibe && !lista.includes(doVibe)) lista = [doVibe];
+  return lista.length ? lista.map((n) => `577${n}`).join(", ") : null;
+}
 
 /**
  * Status em que o aviso de pedido pronto pode sair. Até 10/11/2026 só na bancada
@@ -161,6 +192,8 @@ export function statusPermiteAvisoPronto(status: string | null | undefined): boo
 export type DespachoDaTela = {
   despacho: DespachoFrete;
   rastreio: string | null;
+  /** O mesmo campo da tela, inteiro: na transportadora é o Conhecimento (v31). */
+  conhecimento: string | null;
   idEnderecoEntrega: string | null;
 };
 
@@ -179,6 +212,7 @@ export function despachoDaTela(v: unknown): DespachoDaTela | null {
       id_transportadora_cliente: Number.isInteger(id) && id > 0 ? id : null
     },
     rastreio: texto(o.rastreio, 40),
+    conhecimento: texto(o.rastreio, 500),
     idEnderecoEntrega: endereco && /^[0-9a-f-]{36}$/i.test(endereco) ? endereco : null
   };
 }
@@ -207,6 +241,8 @@ export type EntradaDialogo = {
   orcamento: OrcamentoFrete;
   /** Código de rastreio dos Correios válido (prepostagem não cancelada). */
   rastreioCorreios: string | null;
+  /** AWB_AZUL pronta (awbParaODialogo); só o diálogo Azul usa. */
+  awbAzul?: string | null;
 };
 
 export type EscolhaDialogo = { dialogo: NomeDialogo | null; bloqueio: string | null; origem: "despacho" | "orcamento" | null };
@@ -298,6 +334,8 @@ export function escolherDialogo(e: EntradaDialogo): EscolhaDialogo {
     if (!e.rastreioCorreios) return { dialogo: "Sedex", bloqueio: SEM_ETIQUETA, origem };
     return { dialogo: "Sedex", bloqueio: null, origem };
   }
+  // v31: Azul sem AWB não avisa. O despacho segue normal.
+  if (forma === "Azul" && !e.awbAzul) return { dialogo: "Azul", bloqueio: SEM_AWB, origem };
   return { dialogo: forma, bloqueio: null, origem };
 }
 
@@ -349,14 +387,15 @@ export function cidadeDestino(cidade: string | null | undefined, uf: string | nu
  */
 export function camposDoDialogo(
   dialogo: NomeDialogo,
-  v: { idInt: number; notaFiscal: string; cidadeDestino: string | null; rastreio: string | null; transportadora?: string | null }
+  v: { idInt: number; notaFiscal: string; cidadeDestino: string | null; rastreio: string | null; transportadora?: string | null; awbAzul?: string | null }
 ): Record<string, string> {
   const valores: Record<CampoDialogo, string | null> = {
     Pedido_Atual: String(v.idInt),
     Nota_Fiscal: v.notaFiscal || "—",
     Cidade_Destino: v.cidadeDestino,
     Sedex_Conhecimento: v.rastreio,
-    Transportadora: v.transportadora ?? null
+    Transportadora: v.transportadora ?? null,
+    AWB_AZUL: v.awbAzul ?? null
   };
   const campos: Record<string, string> = {};
   for (const nome of DIALOGOS[dialogo].campos) {
@@ -365,6 +404,7 @@ export function camposDoDialogo(
       if (nome === "Sedex_Conhecimento") throw new Recusa(409, SEM_ETIQUETA);
       if (nome === "Cidade_Destino") throw new Recusa(422, "O pedido não tem cidade de entrega. Confira o endereço de entrega.");
       if (nome === "Transportadora") throw new Recusa(422, SEM_TRANSPORTADORA);
+      if (nome === "AWB_AZUL") throw new Recusa(409, SEM_AWB);
       throw new Recusa(422, `Campo ${nome} sem valor.`);
     }
     campos[`field__${nome}`] = valor;
@@ -386,7 +426,8 @@ export const VALORES_TESTE = {
   Sedex_Conhecimento: "TESTE000000BR",
   Cidade_Destino: "Porto Alegre/RS",
   Nota_Fiscal: "—",
-  Transportadora: "São Miguel"
+  Transportadora: "São Miguel",
+  AWB_AZUL: "57712345675"
 } as const;
 
 /**
@@ -410,14 +451,15 @@ export function conferirTeste(modoTeste: boolean, idClientePedido: unknown, idCl
  */
 export function camposDeTeste(
   dialogo: NomeDialogo,
-  v: { idInt: number; notaFiscal: string; cidadeDestino: string | null; rastreio: string | null; transportadora?: string | null }
+  v: { idInt: number; notaFiscal: string; cidadeDestino: string | null; rastreio: string | null; transportadora?: string | null; awbAzul?: string | null }
 ): { campos: Record<string, string>; valores: Partial<Record<CampoDialogo, string>>; deTeste: CampoDialogo[] } {
   const doPedido: Record<CampoDialogo, string | null> = {
     Pedido_Atual: String(v.idInt),
     Nota_Fiscal: v.notaFiscal && v.notaFiscal !== "—" ? v.notaFiscal : null,
     Cidade_Destino: v.cidadeDestino,
     Sedex_Conhecimento: v.rastreio,
-    Transportadora: v.transportadora ?? null
+    Transportadora: v.transportadora ?? null,
+    AWB_AZUL: v.awbAzul ?? null
   };
   const campos: Record<string, string> = {};
   const valores: Partial<Record<CampoDialogo, string>> = {};

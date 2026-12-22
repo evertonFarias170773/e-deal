@@ -167,6 +167,7 @@ import {
   numeroDaConversa,
   type Conversa,
   envioRecusado,
+  awbParaODialogo,
   escolherDialogo,
   limpar,
   modoTesteLigado,
@@ -380,6 +381,8 @@ type Frete = {
   idCliente: number | null;
   /** Nome curto para o campo Transportadora (v26): despacho vence orçamento. */
   transportadora: string | null;
+  /** AWB_AZUL do diálogo Azul (v31); null = sem AWB válida. */
+  awbAzul: string | null;
 };
 
 /**
@@ -398,7 +401,7 @@ async function fretesDosPedidos(ids: number[], tela: DespachoDaTela | null = nul
       admin
         .from("expedicoes")
         .select(
-          "id_int, tipo_frete, modalidade_frete, categoria_frete, transportadora_nome, id_transportadora_cliente, id_endereco_entrega, codigo_rastreamento, correios_codigo_objeto, prepostagem_cancelada_em"
+          "id_int, tipo_frete, modalidade_frete, categoria_frete, transportadora_nome, id_transportadora_cliente, id_endereco_entrega, codigo_rastreamento, correios_codigo_objeto, prepostagem_cancelada_em, azul_awb, azul_status"
         )
         .in("id_int", lote),
       admin.from("cotacao_frete").select("id_int, servico, id").in("id_int", lote).eq("escolhido", true).order("id", { ascending: false })
@@ -431,6 +434,11 @@ async function fretesDosPedidos(ids: number[], tela: DespachoDaTela | null = nul
         : e && !e.prepostagem_cancelada_em
           ? rastreioCorreiosValido(e.correios_codigo_objeto as string | null, e.codigo_rastreamento as string | null)
           : null;
+      const awbAzul = awbParaODialogo({
+        azulAwb: e?.azul_awb,
+        azulStatus: e?.azul_status,
+        conhecimento: tela ? tela.conhecimento : e?.codigo_rastreamento
+      });
       const entrada = {
         despacho: tela
           ? tela.despacho
@@ -450,14 +458,15 @@ async function fretesDosPedidos(ids: number[], tela: DespachoDaTela | null = nul
           nomeTransportadora: nomes.get(Number(p.id_transportadora_cliente)) ?? null,
           servicoCotacao: cots.get(idInt) ?? p.frete_escolhido ?? null
         },
-        rastreioCorreios: rastreio
+        rastreioCorreios: rastreio,
+        awbAzul
       };
       const escolha = escolherDialogo(entrada);
       const transportadora = transportadoraDoAviso(entrada, escolha);
       const idEndereco =
         tela?.idEnderecoEntrega ?? (String((e?.id_endereco_entrega as string | null) ?? p.id_endereco_ent ?? "").trim() || null);
       const idCliente = Number(p.id_cliente);
-      mapa.set(idInt, { escolha, rastreio, idEndereco, idCliente: Number.isFinite(idCliente) ? idCliente : null, transportadora });
+      mapa.set(idInt, { escolha, rastreio, idEndereco, idCliente: Number.isFinite(idCliente) ? idCliente : null, transportadora, awbAzul });
     }
   }
   return mapa;
@@ -541,7 +550,7 @@ async function contextoDoPedido(
     const { data: end } = await admin.from("enderecos").select("cidade, uf").eq("id", frete.idEndereco).maybeSingle();
     cidade = cidadeDestino(end?.cidade, end?.uf);
   }
-  const valores = { idInt, notaFiscal: await notaDoPedido(idInt), cidadeDestino: cidade, rastreio: frete.rastreio, transportadora: frete.transportadora };
+  const valores = { idInt, notaFiscal: await notaDoPedido(idInt), cidadeDestino: cidade, rastreio: frete.rastreio, transportadora: frete.transportadora, awbAzul: frete.awbAzul };
   if (dialogoTeste) {
     const t = camposDeTeste(dialogo, valores);
     return { idCliente: p.id_cliente, idContato, contato, dialogo, campos: t.campos, teste: { valores: t.valores, de_teste: t.deTeste }, homologacao: false, chatEscolhido: null };

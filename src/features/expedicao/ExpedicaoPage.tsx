@@ -75,7 +75,7 @@ import { useVinculosDoPainel } from "./hooks/useVinculosDoPainel";
 import { useInstrucoesDeEntrega } from "./hooks/useInstrucoesDeEntrega";
 import { AvisoInstrucaoEntrega } from "./components/AvisoInstrucaoEntrega";
 import { AvisarClienteModal } from "./components/AvisarClienteModal";
-import { statusPermiteAvisoPronto } from "./services/aviso-pronto.client";
+import { deveOferecerAvisoAzul, statusPermiteAvisoPronto } from "./services/aviso-pronto.client";
 import { classeFaixaDoCard, destaqueDoCard } from "./lib/vinculos-do-painel";
 import type { EtapaExpedicao, PedidoExpedicao, TipoFreteNormalizado } from "./types";
 
@@ -228,6 +228,14 @@ export function ExpedicaoPage() {
   // "Confirmar despacho" (caixa na janela do despacho); o botão saiu da frente do
   // card e o reenvio fica no menu ⋯, em "Avisar cliente" (AvisarClienteModal).
   const [pedidoAviso, setPedidoAviso] = useState<PedidoExpedicao | null>(null);
+  // Lembrete da AWB (22/12/2026): a janela "Avisar cliente" abriu porque a AWB foi salva.
+  const [avisoPorAwb, setAvisoPorAwb] = useState(false);
+  /** Oferece o aviso do pedido Azul ainda sem aviso. So abre a janela: quem envia e a pessoa. */
+  async function oferecerAvisoDaAwb(p: PedidoExpedicao) {
+    if (!statusPermiteAvisoPronto(p.statusInterno) || !(await deveOferecerAvisoAzul(p.idInt))) return;
+    setAvisoPorAwb(true);
+    setPedidoAviso(p);
+  }
   // Telefone do destinatario editavel no despacho: quem pode editar cadastros (`cadastros.edit`).
   const podeEditarCadastro = Boolean(user?.isSuperAdmin || user?.isAdmin || hasPermissao(user, "cadastros.edit"));
   /**
@@ -1661,6 +1669,7 @@ export function ExpedicaoPage() {
           podeAvisarCliente={Boolean(canOperar)}
           onClose={() => setPedidoDespacho(null)}
           onDone={() => { setPedidoDespacho(null); void recarregar(); }}
+          onAwbSalva={() => void oferecerAvisoDaAwb(pedidoDespacho.pedido)}
         />
       )}
       {pedidoAviso && (
@@ -1669,7 +1678,8 @@ export function ExpedicaoPage() {
           statusInterno={pedidoAviso.statusInterno}
           podeOperar={Boolean(canOperar)}
           ehAdm={Boolean(user?.isSuperAdmin || user?.isAdmin)}
-          onClose={() => setPedidoAviso(null)}
+          porAwbSalva={avisoPorAwb}
+          onClose={() => { setPedidoAviso(null); setAvisoPorAwb(false); }}
         />
       )}
       {pedidoRetirada && (

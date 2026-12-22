@@ -339,7 +339,7 @@ A API do ChatGuru que o Vibe usa (`chat_update_custom_fields`, `dialog_execute`,
 | Motoboy | 6aef36709e91cf335ffdf6fd | Pedido_Atual, Nota_Fiscal |
 | Retira | 6aef3674e2ff0962de8545fc | Pedido_Atual, Nota_Fiscal |
 | Veppo | 6aef3678e11ead8b0e4f40b6 | Cidade_Destino, Pedido_Atual, Nota_Fiscal |
-| Azul | 6aef367de2ff0962de8545ff | Pedido_Atual, Nota_Fiscal, Cidade_Destino |
+| Azul | 6aef367de2ff0962de8545ff | Pedido_Atual, Nota_Fiscal, Cidade_Destino, AWB_AZUL (desde 22/12/2026, só o número: 577 + 8 dígitos, várias separadas por vírgula) |
 | Transportadora | 6aef36a7eab83021c5d20230 | Cidade_Destino, Pedido_Atual, Nota_Fiscal, Transportadora (desde 13/11/2026, nome curto) |
 | Pedido em Produção | 6071c6dbe34a18c2cc684747 | Link_do_Cliente (desde 09/11/2026; desde 10/11 só o final, numero_pedido-token, como o Imposition; desde 13/11 com #arte no fim, só neste aviso) |
 | Envio de arte (Imposition) | 6aef191d04236cee4e7075c1 | Link_do_Cliente, Pedido_Atual |

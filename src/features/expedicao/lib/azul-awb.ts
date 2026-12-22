@@ -72,6 +72,26 @@ export function awbDoConhecimento(texto: string | null | undefined): string {
   return m ? m[1] : t;
 }
 
+/**
+ * AWBs válidas num texto (22/12/2026), só os 8 dígitos, com ou sem o prefixo 577. Válida
+ * = o último dígito é o resto por 7 dos sete primeiros. É a regra do aviso de pedido
+ * pronto; a Edge expedicao-pedido-pronto tem uma cópia (logica.ts): mudou aqui, muda lá.
+ */
+export function awbsValidas(texto: unknown): string[] {
+  const achadas: string[] = [];
+  for (const m of String(texto ?? "").matchAll(/(?<!\d)(?:577[\s.-]*(\d{4})\s?(\d{4})|(\d{8}))(?!\d)/g)) {
+    const n = m[3] ?? `${m[1]}${m[2]}`;
+    if (Number(n.slice(0, 7)) % 7 === Number(n[7]) && !achadas.includes(n)) achadas.push(n);
+  }
+  return achadas;
+}
+
+/** O salvar trouxe AWB que o pedido não tinha? É quando a tela oferece "Avisar cliente". */
+export function salvouAwbNova(antes: unknown, depois: unknown): boolean {
+  const tinha = awbsValidas(antes);
+  return awbsValidas(depois).some((n) => !tinha.includes(n));
+}
+
 export function awbsExistentes(
   linhas: ReadonlyArray<{ idInt: number; azulAwb: string | null; codigoRastreamento: string | null }>
 ): AwbExistente[] {

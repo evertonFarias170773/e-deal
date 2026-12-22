@@ -2,7 +2,7 @@
  * Aviso "pedido pronto" v23 (10/11/2026): o aviso sai no "Confirmar despacho".
  * Regras puras da versão no ar, supabase/edge-no-ar/expedicao-pedido-pronto/logica.ts.
  *
- *   node --experimental-strip-types scripts/testes/expedicao-aviso-pronto-v23.test.mts
+ *   node --experimental-strip-types --import ./scripts/testes/_alias-hook.mjs scripts/testes/expedicao-aviso-pronto-v23.test.mts
  *
  * SEM rede e SEM banco.
  *   A. status: EXPEDICAO, A RETIRAR e EM TRANSITO aceitam; o resto recusa;
@@ -17,12 +17,16 @@
  *      só no diálogo Transportadora) e #arte só no link do Colocando em Produção;
  *   G. v27: texto do Orçamento Whatsapp e os 120 s;
  *   H. v28: com conversa principal o contato da tabela contatos não é exigido;
- *   I. v29: orçamento para todas as conversas de Contatos do pedido.
+ *   I. v29: orçamento para todas as conversas de Contatos do pedido;
+ *   J. v31: AWB_AZUL no diálogo Azul, e a cópia da regra na tela.
  */
 import assert from "node:assert/strict";
 import {
+  SEM_AWB,
   SEM_ETIQUETA,
   SEM_TRANSPORTADORA,
+  awbParaODialogo,
+  awbsValidas,
   SEM_TEXTO_ORCAMENTO,
   LIMITE_ORCAMENTO,
   camposDoDialogo,
@@ -44,6 +48,7 @@ import {
   rastreioCorreiosValido,
   statusPermiteAvisoPronto
 } from "../../supabase/edge-no-ar/expedicao-pedido-pronto/logica.ts";
+import { awbsValidas as awbsDaTela, salvouAwbNova } from "../../src/features/expedicao/lib/azul-awb.ts";
 
 let n = 0;
 function caso(nome: string, fn: () => void) {
@@ -78,6 +83,7 @@ caso("B. despacho da tela", () => {
       id_transportadora_cliente: 12
     },
     rastreio: "AB123456789BR",
+    conhecimento: "AB123456789BR",
     idEnderecoEntrega: "0f8fad5b-d9cb-469f-a165-70867728950e"
   });
   const lixo = despachoDaTela({ tipo_frete: 5, id_transportadora_cliente: -3, id_endereco_entrega: "1; drop" });
@@ -136,7 +142,7 @@ caso("E. v25: Azul pelo cadastro 808", () => {
     transportadora_nome: "SVT TRANSPORTES",
     id_transportadora_cliente: 808
   };
-  assert.deepEqual(escolherDialogo({ despacho: azul, orcamento: orcamentoVazio, rastreioCorreios: null }), {
+  assert.deepEqual(escolherDialogo({ despacho: azul, orcamento: orcamentoVazio, rastreioCorreios: null, awbAzul: "57731193875" }), {
     dialogo: "Azul",
     bloqueio: null,
     origem: "despacho"
@@ -230,7 +236,7 @@ caso("F. v26: campo Transportadora e #arte", () => {
   const e3 = { despacho: { tipo_frete: "TRANSPORTADORA", transportadora_nome: "" }, orcamento, rastreioCorreios: null };
   assert.equal(transportadoraDoAviso(e3, escolherDialogo(e3)), "Troca");
 
-  // Campo só no diálogo Transportadora; Veppo e Azul sem mudança.
+  // Campo só no diálogo Transportadora; Veppo sem mudança; Azul com a AWB (v31).
   const v = { idInt: 24880, notaFiscal: "123", cidadeDestino: "Porto Alegre/RS", rastreio: null, transportadora: "São Miguel" };
   assert.deepEqual(camposDoDialogo("Transportadora", v), {
     field__Cidade_Destino: "Porto Alegre/RS",
@@ -238,7 +244,7 @@ caso("F. v26: campo Transportadora e #arte", () => {
     field__Nota_Fiscal: "123",
     field__Transportadora: "São Miguel"
   });
-  assert.deepEqual(Object.keys(camposDoDialogo("Azul", v)), ["field__Pedido_Atual", "field__Nota_Fiscal", "field__Cidade_Destino"]);
+  assert.deepEqual(Object.keys(camposDoDialogo("Azul", { ...v, awbAzul: "57731193875" })), ["field__Pedido_Atual", "field__Nota_Fiscal", "field__Cidade_Destino", "field__AWB_AZUL"]);
   assert.deepEqual(Object.keys(camposDoDialogo("Veppo", v)), ["field__Cidade_Destino", "field__Pedido_Atual", "field__Nota_Fiscal"]);
   assert.throws(() => camposDoDialogo("Transportadora", { ...v, transportadora: null }), { message: SEM_TRANSPORTADORA });
 
@@ -310,6 +316,48 @@ caso("I. v29: orçamento para as conversas de Contatos do pedido", () => {
   assert.throws(() => conversasDoOrcamento([{ chat_id: "  " }], doCliente), { message: SEM_CONVERSA_ORCAMENTO });
   // Todas fora do cliente: nada válido, todas em `fora`.
   assert.deepEqual(conversasDoOrcamento([{ chat_id: edison.chat_id, nome: "Edison" }], []).validas, []);
+});
+
+caso("J. v31: AWB_AZUL no diálogo Azul", () => {
+  const awb = (conhecimento: unknown, azulAwb: unknown = null, azulStatus: unknown = null) => awbParaODialogo({ azulAwb, azulStatus, conhecimento });
+  // Só o número, com 577; digitado já com 577 não repete.
+  assert.equal(awb("AWB: 54281850 AZUL LOGÍSTICA EXPRESSO"), "57754281850");
+  for (const t of ["57754281850", "577-54281850", "577 54281850", "577-5428 1850", "AWB: 577-54281850 AZUL"]) assert.equal(awb(t), "57754281850", t);
+  // AWB que começa por 577 e tem só 8 dígitos leva o prefixo.
+  assert.equal(awb("57700005"), "57757700005");
+  // Texto real do 25427: três AWBs; "3 AWBs 11 VOLUMES" não vira número.
+  assert.equal(
+    awb("AWBs: 06567282  /  06565716 /  06565403 AZUL LOGÍSTICA ECOMM - São 3 AWBs 11 VOLUMES"),
+    "57706567282, 57706565716, 57706565403"
+  );
+  assert.equal(awb("54281850 / 577-54281850"), "57754281850");
+  // Sem número válido = sem AWB: vazio, texto, dígito trocado, tamanho errado, rastreio dos Correios.
+  for (const t of [null, "", "AZUL LOGÍSTICA", "AWB: 54281851", "5428185", "542818500", "123456789012", "AD808643484BR"]) assert.equal(awb(t), null, String(t));
+  // Vibe: a emitida vale; a cancelada nunca vai, nem escrita no Conhecimento (26869).
+  assert.equal(awb(null, "31193875", "EMITIDA"), "57731193875");
+  assert.equal(awb("AWB: 50925173 AZUL", "02916351", "EMITIDA"), "57702916351");
+  assert.equal(awb("AWB: 28143345 AZUL LOGÍSTICA", "28143345", "CANCELADA"), null);
+  assert.equal(awb("AWB: 57504241 AZUL LOGÍSTICA ECOMMERCE", "28143345", "CANCELADA"), "57757504241");
+  assert.equal(awb(null, null, "INCERTA"), null);
+
+  // Azul sem AWB: não avisa, com o motivo. Outra forma de envio não olha a AWB.
+  const azul = { tipo_frete: "TRANSPORTADORA", modalidade_frete: "CIF", transportadora_nome: "AZUL", id_transportadora_cliente: 70362 };
+  assert.deepEqual(escolherDialogo({ despacho: azul, orcamento: {}, rastreioCorreios: null, awbAzul: null }), { dialogo: "Azul", bloqueio: SEM_AWB, origem: "despacho" });
+  assert.equal(SEM_AWB, "Preencha a AWB antes de avisar o cliente.");
+  assert.equal(escolherDialogo({ despacho: { ...azul, transportadora_nome: "VEPPO", id_transportadora_cliente: null }, orcamento: {}, rastreioCorreios: null }).bloqueio, null);
+  const v = { idInt: 1, notaFiscal: "2", cidadeDestino: "Recife/PE", rastreio: null };
+  assert.throws(() => camposDoDialogo("Azul", v), { message: SEM_AWB });
+  assert.equal(camposDoDialogo("Azul", { ...v, awbAzul: "57754281850" }).field__AWB_AZUL, "57754281850");
+  // Janela do despacho: o Conhecimento digitado chega inteiro (o 25427 passa de 40 letras).
+  const longo = "AWBs: 06567282  /  06565716 /  06565403 AZUL LOGÍSTICA ECOMM - São 3 AWBs 11 VOLUMES";
+  assert.equal(despachoDaTela({ rastreio: longo })?.conhecimento, longo);
+
+  // A cópia da tela dá o mesmo resultado, e o lembrete só vale para AWB nova.
+  for (const t of [longo, "577-5428 1850", "54281851", "", null, "57700005"]) assert.deepEqual(awbsDaTela(t), awbsValidas(t), String(t));
+  assert.equal(salvouAwbNova(null, "AWB: 54281850"), true);
+  assert.equal(salvouAwbNova("AWB: 54281850", "AWB: 54281850 AZUL"), false);
+  assert.equal(salvouAwbNova("AWB: 54281850", ""), false);
+  assert.equal(salvouAwbNova("", "aguardando AWB"), false);
 });
 
 console.log(`\n${n} casos ok`);

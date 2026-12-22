@@ -1,6 +1,16 @@
-# expedicao-pedido-pronto: versão 33 do painel no ar (fora de supabase/functions de propósito)
+# expedicao-pedido-pronto: versão 34 do painel no ar (fora de supabase/functions de propósito)
 
-**Versão 33 no painel da Supabase, no ar desde 22/12/2026 10:45 (Brasília), conferida arquivo a arquivo igual ao pacote enviado (index.ts e logica.ts desta pasta).** Deploy autorizado pelo Everton só desta função. Antes estava no ar a versão 32, com o código da v30; o index.ts não mudou. Duas mudanças:
+**Versão 34 no painel da Supabase (v31 do código), no ar desde 22/12/2026 18:34 (Brasília), conferida arquivo a arquivo igual a esta pasta.** Deploy autorizado pelo Everton só desta mudança; verify_jwt e secrets sem mudança. É a 33 com a AWB no aviso da Azul:
+- Diálogo Azul (6aef367de2ff0962de8545ff): campo novo `AWB_AZUL`, só o número, 577 + 8 dígitos, várias separadas por vírgula (`awbParaODialogo`). Vale a AWB EMITIDA pelo Vibe (com as outras do Conhecimento, se ela estiver lá); senão, as do Conhecimento (`expedicoes.codigo_rastreamento`). A CANCELADA nunca vai.
+- AWB válida = 8 dígitos com o verificador certo (7 primeiros, resto por 7 = último), com ou sem o 577 na frente (`awbsValidas`, cópia da regra da tela em `src/features/expedicao/lib/azul-awb.ts`: mudou lá, muda aqui).
+- Azul sem AWB: `listar` e `preparar` devolvem o bloqueio `SEM_AWB` e o envio é recusado. O despacho não depende disso. Os outros cinco diálogos não mudaram.
+- Tela: ao salvar AWB ou Conhecimento de pedido da Azul ainda sem aviso, abre a janela Avisar cliente (`deveOferecerAvisoAzul`). Nunca envia sozinha.
+- Prova só por leitura, com o código da 33 e o da 34 sobre pedidos reais, sem envio: 26926 (AWB do Vibe) 57731193875; 26717 (portal) 57754281850; 25427 (várias) "57706567282, 57706565716, 57706565403"; 26822 (sem AWB) recusado; 26869 (uma cancelada, outra do portal) só 57757504241; 60 pedidos de outras formas de envio iguais à 33. O envio com o campo novo não foi testado por nós: o diálogo foi testado pelo Edison no ChatGuru.
+- Teste: caso J de `scripts/testes/expedicao-aviso-pronto-v23.test.mts`.
+- Desfazer: subir de novo a versão 33 (no git, esta pasta em 6b0c19e1). A cópia de deploy de `transportadoras-parceiras.ts` é a mesma da 33.
+- A v19 da janela (`supabase/functions/`) não tem esta mudança.
+
+**Versão 33 ficou no ar em 22/12/2026, das 10:45 às 18:34 (Brasília), conferida arquivo a arquivo igual ao pacote enviado (index.ts e logica.ts desta pasta).** Deploy autorizado pelo Everton só desta função. Antes estava no ar a versão 32, com o código da v30; o index.ts não mudou. Duas mudanças:
 - Pedido 26914 (conversa 41795932643, Suíça): `numeroEstrangeiro` aceita 11 dígitos com DDD do Brasil sem o 9 na terceira posição. Celular nacional gravado sem o 55 (51997062006) continua fora.
 - Azul (3d236643, de 09/12/2026): reconhecida pelos cadastros 70362 e 808 (`IDS_AZUL`) na escolha do diálogo. Nos despachos com AZUL no nome da transportadora o diálogo já era o Azul; a mudança cobre o despacho identificado só pelo cadastro.
 - A cópia de deploy de `transportadoras-parceiras.ts` mudou junto (AZUL 70362, `ID_SVT_AZUL_ANTIGO`, `IDS_AZUL`): quem subir de novo parte da cópia que está no ar.

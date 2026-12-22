@@ -23,7 +23,7 @@ import type { AtorExpedicao, DespachoInput, ResultadoAcao } from "../services/ex
 import type { EnderecoCliente } from "../services/enderecos.service";
 import { correiosStatus, gerarPrepostagem } from "../services/correios.client";
 import { etiquetaDoPedido } from "../lib/etiqueta-do-pedido";
-import { conhecimentoNoSalvar, despachoEhAzul, secaoAzulDoDespacho, textoConhecimentoAzul } from "../lib/azul-awb";
+import { conhecimentoNoSalvar, despachoEhAzul, salvouAwbNova, secaoAzulDoDespacho, textoConhecimentoAzul } from "../lib/azul-awb";
 import { abrirMinutaAzul } from "../services/azul.client";
 import { AzulSecaoDespacho } from "./AzulSecaoDespacho";
 import { avisoCceDoAbono, podeAbonar, type FormaCobrancaTroca } from "../lib/abono-frete";
@@ -202,7 +202,8 @@ export function DespacharModal({
   instrucaoEntrega,
   urlDocumentos,
   podeAvisarCliente = false,
-  onAviso
+  onAviso,
+  onAwbSalva
 }: {
   pedido: PedidoExpedicao;
   /**
@@ -242,6 +243,12 @@ export function DespacharModal({
   podeAvisarCliente?: boolean;
   /** Atualiza o aviso do pedido no painel depois do envio. */
   onAviso?: (idInt: number, aviso: AvisoPronto | null | undefined, modoTeste?: boolean, recusa?: RecusaPorNumero | null) => void;
+  /**
+   * Lembrete da AWB (22/12/2026): a janela fechou depois de salvar uma AWB nova sem
+   * passar pelo Confirmar despacho (que já tem a caixa do aviso). O painel confere se o
+   * pedido é Azul e ainda sem aviso e oferece "Avisar cliente". Nada é enviado aqui.
+   */
+  onAwbSalva?: () => void;
 }) {
   const { showToast } = useAppToast();
   const exp = pedido.expedicao;
@@ -440,6 +447,13 @@ export function DespacharModal({
   const [prepostagemGeradaAgora, setPrepostagemGeradaAgora] = useState(false);
   /** AWB Azul emitida NESTA sessao do modal (a foto da lista nao se atualiza aqui). */
   const [awbAzulDaSessao, setAwbAzulDaSessao] = useState<string | null>(null);
+  /** Uma AWB nova foi gravada nesta sessao pelo Conhecimento (rascunho, edicao ou antes de emitir). */
+  const [awbNovaSalva, setAwbNovaSalva] = useState(false);
+  /** Fecha a janela e, se uma AWB nova foi salva, pede ao painel o lembrete do aviso. */
+  function fecharComLembrete(fechar: () => void, salvouAgora = false) {
+    fechar();
+    if (podeAvisarCliente && (salvouAgora || awbNovaSalva || awbAzulDaSessao)) onAwbSalva?.();
+  }
   /**
    * O codigo que a prepostagem tem AGORA, quando mudou nesta sessao (gerada aqui, ou informado pelo
    * servidor ao recusar). `exp` e a foto da abertura do modal: sem isto o segundo clique em SEDEX/PAC achava
@@ -1450,7 +1464,8 @@ export function DespacharModal({
         }
         if (r) showToast({ type: "success", title: r.titulo, description: r.texto });
       }
-      onDone();
+      if (modoEdicao) fecharComLembrete(onDone, salvouAwbNova(pedido.codigoRastreamento, codigoRastreamento));
+      else onDone();
     } else {
       if (res.code === "COMPLEMENTO_NAO_PAGO" && res.complementos) {
         setComplementosNaoPagos(
@@ -1519,6 +1534,7 @@ export function DespacharModal({
       nfNumeroManual: temNotaAutorizada ? "" : nfNumeroManual.trim()
     }, ator);
     setSalvando(false);
+    if (res.success && salvouAwbNova(pedido.codigoRastreamento, codigoRastreamento)) setAwbNovaSalva(true);
     return res;
   }
 
@@ -1533,7 +1549,7 @@ export function DespacharModal({
         title: "Dados salvos",
         description: `#${pedido.idInt} guardado sem despachar. O pedido segue na Expedição.`
       });
-      onDone();
+      fecharComLembrete(onDone, salvouAwbNova(pedido.codigoRastreamento, codigoRastreamento));
     } else {
       showToast({ type: "error", title: "Não foi possível salvar", description: res.error });
     }
@@ -1815,7 +1831,7 @@ export function DespacharModal({
               </span>
             )}
           </div>
-          <button type="button" onClick={resultadoAviso ? onDone : onClose} disabled={salvando || avisando} className="rounded-2xl bg-slate-100 p-2 text-slate-700 transition hover:bg-slate-200 disabled:opacity-50 dark:bg-slate-800 dark:text-slate-300">
+          <button type="button" onClick={resultadoAviso ? onDone : () => fecharComLembrete(onClose)} disabled={salvando || avisando} className="rounded-2xl bg-slate-100 p-2 text-slate-700 transition hover:bg-slate-200 disabled:opacity-50 dark:bg-slate-800 dark:text-slate-300">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -2768,7 +2784,7 @@ export function DespacharModal({
           </div>
         ) : (
         <div className="flex items-center justify-end gap-3 border-t border-slate-100 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-900/60">
-          <button type="button" onClick={onClose} disabled={salvando || avisando} className="rounded-2xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+          <button type="button" onClick={() => fecharComLembrete(onClose)} disabled={salvando || avisando} className="rounded-2xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
             Cancelar
           </button>
           {!modoEdicao && (

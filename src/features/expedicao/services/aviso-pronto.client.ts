@@ -199,6 +199,21 @@ export function prepararAvisoPronto(idInt: number, despacho: DespachoParaAviso) 
   return chamar({ acao: "preparar", id_int: idInt, despacho });
 }
 
+/**
+ * Lembrete da AWB (22/12/2026): depois de salvar a AWB, a tela oferece "Avisar cliente"
+ * se o pedido é Azul (o servidor diz o diálogo), pode ser avisado e o cliente ainda não
+ * recebeu o aviso. Só leitura; falha na leitura = não oferece. Nunca envia.
+ */
+export async function deveOferecerAvisoAzul(idInt: number): Promise<boolean> {
+  const res = await listarAvisosPronto([idInt]);
+  return res.ok && avisoAzulPendente(res.modelos?.[String(idInt)], res.avisos?.[String(idInt)]);
+}
+
+export function avisoAzulPendente(modelo: ModeloAviso | null | undefined, aviso: AvisoPronto | null | undefined): boolean {
+  if (modelo?.dialogo !== "Azul" || modelo.bloqueio) return false;
+  return !aviso || (aviso.estado === "falhou" && !travaCompartilhadaPresa(aviso));
+}
+
 /** Seleção da tela no formato do servidor (chat_ids ou todas). */
 function comSelecao(selecao?: SelecaoConversas): Record<string, unknown> {
   if (!selecao) return {};

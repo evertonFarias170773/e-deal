@@ -16,12 +16,15 @@ export function AvisarClienteModal({
   statusInterno,
   podeOperar,
   ehAdm,
+  porAwbSalva = false,
   onClose
 }: {
   idInt: number;
   statusInterno: string;
   podeOperar: boolean;
   ehAdm: boolean;
+  /** Aberta pelo lembrete da AWB (22/12/2026): pedido Azul com a AWB salva e ainda sem aviso. */
+  porAwbSalva?: boolean;
   onClose: () => void;
 }) {
   const pedidos = useMemo(() => [{ idInt, statusInterno }], [idInt, statusInterno]);
@@ -45,6 +48,11 @@ export function AvisarClienteModal({
           </button>
         </div>
         <div className="space-y-2 p-6 text-sm text-slate-700 dark:text-slate-300">
+          {porAwbSalva && (
+            <p className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 font-semibold text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
+              A AWB foi salva e o cliente ainda não recebeu o aviso. Quer avisar agora? Nada é enviado sem o seu clique.
+            </p>
+          )}
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Aviso de pedido pronto pelo WhatsApp da Ideal (ChatGuru). Ele sai no Confirmar despacho; aqui fica o reenvio.
           </p>
