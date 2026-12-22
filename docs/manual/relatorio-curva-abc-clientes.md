@@ -1,6 +1,6 @@
 # Relatório: Curva ABC de clientes
 
-> **Última revisão:** 05/11/2026
+> **Última revisão:** 22/12/2026
 > **Caminho no menu:** Relatórios → Vendas → Curva ABC de clientes
 > **Endereço:** `/relatorios/vendas/curva-abc-clientes`
 
@@ -8,7 +8,7 @@
 
 Ordena os clientes pelo valor vendido a cada um no período e mostra quanto cada cliente pesa no total, o acumulado e a classe: **A** (os que completam os primeiros 80% do valor), **B** (até 95%) e **C** (o restante). Serve para ver em quem a venda está concentrada e levar o ranking para uma planilha.
 
-O relatório só mostra números; não altera nada. Ele **não** é a mesma conta do ranking que existe na tela de Clientes: aquele conta só os pedidos que estão hoje no status Aprovado, sem período. Este conta as vendas fechadas no período escolhido.
+O relatório só mostra números; não altera nada. Ele **não** é a mesma conta do ranking que existe na tela de Clientes: aquele conta só os pedidos que estão hoje em Liberado (inclusive os antigos gravados como Aprovado), sem período. Este conta as vendas fechadas no período escolhido.
 
 ## Quem acessa
 
@@ -60,7 +60,7 @@ Os filtros ficam no endereço da página: copiar o link leva quem receber ao mes
 
 ## O que não confundir
 
-- **Curva ABC de clientes** conta o valor das vendas fechadas no período. A tela de Clientes tem um ranking antigo que conta só os pedidos hoje em Aprovado, sem período; os números não coincidem de propósito.
+- **Curva ABC de clientes** conta o valor das vendas fechadas no período. A tela de Clientes tem um ranking antigo que conta só os pedidos hoje em Liberado (inclusive os antigos gravados como Aprovado), sem período; os números não coincidem de propósito.
 - **% do total** é a fatia do cliente; **% acumulado** é a soma das fatias até ele, e é com ela que a classe é definida.
 
 ## Erros comuns

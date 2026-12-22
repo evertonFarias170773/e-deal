@@ -878,14 +878,22 @@ RECEBIDO
 A comparação é exata, sobre o valor em maiúsculas. Proposta cancelada não volta ao
 fluxo por trigger nenhum: a reativação é ato deliberado na tela.
 
-**Fora da guarda**, o status é recalculado só a partir do quadro de pagamentos:
+**`LIBERADO` só cai se a cobertura conferida se perder** (22/12/2026, casos 26331 e
+26333, `20261222a_liberado_so_cai_sem_cobertura`; decisão do dono). Enquanto as cobranças
+conferidas cobrirem o total ao centavo, a função retorna sem gravar. Gerar título, trocar
+o pagador, mudar o vencimento, salvar o orçamento com o mesmo total ou ter uma cobrança
+extra em aberto não tira o pedido de `LIBERADO`. Desfazer a conferência, cancelar cobrança
+ou aumentar o total, quando deixam saldo descoberto, continuam rebaixando pela tabela
+abaixo. Cobrança `PAID` ainda não conferida não conta para manter `LIBERADO`.
+
+**Fora dessas duas guardas**, o status é recalculado só a partir do quadro de pagamentos:
 
 | situação dos pagamentos | `status_interno` gravado |
 |---|---|
 | nenhum pagamento | `NOVO` |
 | todos cancelados | `NOVO` (proposta a refaturar; esta função não cancela proposta) |
 | algum `A_RECEBER`, ou `A_VENCER`/`PAID` não confirmado | `AGUARDANDO` |
-| algum `A_VENCER` ou `PAID` **confirmado** | `APROVADO` |
+| algum `A_VENCER` ou `PAID` **confirmado**, com cobertura integral | `APROVADO` |
 | qualquer outro caso com pagamento | `AGUARDANDO` |
 
 `APROVADO` é o valor legado que o motor de status depois leva a `LIBERADO` (ou a
@@ -902,11 +910,9 @@ APROVADO
 
 Para a família financeira isso é o desenho. Duas consequências a conhecer:
 
-- **`LIBERADO` e `LIBERADO / EM ARTE` não são protegidos.** Salvar o orçamento de um
-  pedido liberado (o save escreve em `produtos_proposta` e `cotacao_frete`) o regrava
-  como `APROVADO` se houver pagamento confirmado — e como `AGUARDANDO` se houver
-  cobrança pendente. Quem mexer em `produtos_proposta` fora da tela precisa restaurar
-  o status no mesmo passo.
+- **`LIBERADO` sem cobertura conferida é rebaixado** para `AGUARDANDO` ou `NOVO`. Com a
+  cobertura íntegra ele fica (regra de 22/12/2026, acima). `LIBERADO / EM ARTE` gravado
+  não tem essa proteção; hoje nenhum pedido tem esse valor no banco.
 - **Os sufixos não sobrevivem ao recálculo.** A função grava o valor base:
   `AGUARDANDO / PENDENTE`, `* / EM ARTE` e `*_ARTE_APROVADA` voltam para `NOVO`,
   `AGUARDANDO` ou `APROVADO`. No caso de `*_ARTE_APROVADA` o motor de status os

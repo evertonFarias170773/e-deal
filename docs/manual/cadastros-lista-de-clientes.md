@@ -1,6 +1,6 @@
 # Clientes: lista de cadastros
 
-> **Última revisão:** 10/12/2026 (filtro **Tipo** ganhou **Fornecedores**, que inclui transportadora com dados de pagamento; o cadastro de fornecedor e o de transportadora têm o quadro **Dados de pagamento do fornecedor**). 02/12/2026, 25/11/2026
+> **Última revisão:** 22/12/2026 (**Qtd/Pedidos** e **Data Ult Pedido** contam também os pedidos em Liberado). 10/12/2026 (filtro **Tipo** ganhou **Fornecedores**, que inclui transportadora com dados de pagamento; o cadastro de fornecedor e o de transportadora têm o quadro **Dados de pagamento do fornecedor**). 02/12/2026, 25/11/2026
 > **Caminho no menu:** Clientes
 > **Endereço:** `/cadastros`
 
@@ -159,6 +159,7 @@ Clicar na linha do cliente (fora do menu) abre o cadastro direto para editar.
 
 ## O que não confundir
 
+- **Qtd/Pedidos** e **Data Ult Pedido** consideram só os pedidos que estão hoje em Liberado (inclusive os antigos gravados como Aprovado). Pedido que já seguiu para a produção, a expedição ou a entrega não entra nessa conta.
 - **Ver cadastro** abre a ficha só para ver; clicar na linha ou **Editar cadastro** abre para editar.
 - **Inativar cadastro** não apaga: o cadastro some da lista de ativos e volta a aparecer com **Mostrar inativos**.
 - Esta lista e a busca do campo **1. Cliente** da Nova proposta seguem a mesma regra para telefone e WhatsApp, mas são telas diferentes.

@@ -1,6 +1,6 @@
 # Relatório: Vendas por cidade
 
-> **Última revisão:** 05/11/2026
+> **Última revisão:** 22/12/2026
 > **Caminho no menu:** Relatórios → Vendas → Vendas por cidade
 > **Endereço:** `/relatorios/vendas/vendas-por-cidade`
 
@@ -8,7 +8,7 @@
 
 Mostra, por cidade, quanto foi vendido no período, quantos clientes e quantos pedidos, e a fatia de cada cidade no total. Serve para ver onde a venda está geograficamente e levar a lista para uma planilha.
 
-O relatório só mostra números; não altera nada. Ele **não** é a mesma conta do ranking de cidades que existe na tela de Clientes: aquele conta só os pedidos que estão hoje no status Aprovado, sem período. Este conta as vendas fechadas no período escolhido.
+O relatório só mostra números; não altera nada. Ele **não** é a mesma conta do ranking de cidades que existe na tela de Clientes: aquele conta só os pedidos que estão hoje em Liberado (inclusive os antigos gravados como Aprovado), sem período. Este conta as vendas fechadas no período escolhido.
 
 ## Quem acessa
 
@@ -62,7 +62,7 @@ Os filtros ficam no endereço da página: copiar o link leva quem receber ao mes
 
 ## O que não confundir
 
-- **Vendas por cidade** conta o valor das vendas fechadas no período. A tela de Clientes tem um ranking antigo que conta só os pedidos hoje em Aprovado, sem período; os números não coincidem de propósito.
+- **Vendas por cidade** conta o valor das vendas fechadas no período. A tela de Clientes tem um ranking antigo que conta só os pedidos hoje em Liberado (inclusive os antigos gravados como Aprovado), sem período; os números não coincidem de propósito.
 - **Cidade do cliente** e **cidade de entrega** podem ser diferentes. Este relatório usa a do cliente, para mostrar onde estão os clientes.
 
 ## Erros comuns
