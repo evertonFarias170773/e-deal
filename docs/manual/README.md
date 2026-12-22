@@ -100,6 +100,7 @@ Cada ficha cobre uma tela ou um fluxo e segue sempre o mesmo formato ([_MODELO.m
 - [Usuários: desconectar todos](configuracoes-usuarios-desconectar-todos.md) (só Super Administrador; todos entram de novo, quem clicou continua)
 - [Contas a Pagar: contas bancárias e categorias](configuracoes-contas-a-pagar.md) (contas de onde as empresas pagam, saldo inicial e plano de categorias)
 - [Fretes](configuracoes-fretes.md) (margem da Azul e da VEPPO, fontes ligadas, cidades da VEPPO, unidades da Azul, hora de corte e histórico; permissão **Configurar Fretes**)
+- [Dias sem expediente](configuracoes-dias-sem-expediente.md) (dias em que a empresa não trabalha e que não contam no prazo de entrega, como véspera de Natal e férias coletivas; só Super Administrador)
 
 ## Como manter
 

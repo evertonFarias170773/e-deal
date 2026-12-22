@@ -5,6 +5,7 @@ import {
   Bot,
   Boxes,
   Building2,
+  CalendarOff,
   ClipboardCheck,
   ClipboardList,
   Cpu,
@@ -291,6 +292,8 @@ export const navigationSections: NavigationSection[] = [
       { label: "Contas a Pagar", href: "/configuracoes/contas-a-pagar", icon: Landmark, requiresPermissao: "contas_pagar.admin", abreSecaoConfig: true },
       // Configuração de frete pela diretoria (20/12/2026): só "Configurar Fretes".
       { label: "Fretes", href: "/configuracoes/fretes", icon: Truck, requiresPermissao: "fretes.configurar", abreSecaoConfig: true },
+      // Datas que o prazo de entrega pula (22/12/2026): só o Super Administrador (o próprio '*').
+      { label: "Dias sem expediente", href: "/configuracoes/dias-sem-expediente", icon: CalendarOff, requiresPermissao: "*", abreSecaoConfig: true },
       { label: "Integrações", href: "/configuracoes/integracoes", icon: Blocks, disabled: true },
       { label: "Faturamento e Cobranças", href: "/configuracoes/faturamento", icon: Receipt, disabled: true },
       { label: "Parâmetros Fiscais", href: "/configuracoes/fiscal", icon: SlidersHorizontal, disabled: true }

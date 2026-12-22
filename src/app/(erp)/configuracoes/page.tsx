@@ -13,7 +13,8 @@ import {
   ShieldCheck,
   PackageCheck,
   Landmark,
-  Truck
+  Truck,
+  CalendarOff
 } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { hasPermissao } from "@/features/auth/usuarios.service";
@@ -115,8 +116,10 @@ export default function ConfiguracoesHubPage() {
   // Contas a Pagar (10/12/2026): so "Administrar Contas a Pagar", sem o atalho de isAdmin (regra do banco).
   const podeContasPagar = hasPermissao(user, "contas_pagar.admin");
   const podeFretes = hasPermissao(user, "fretes.configurar");
+  // Dias sem expediente (22/12/2026): só o Super Administrador (o próprio '*').
+  const podeDiasSemExpediente = hasPermissao(user, "*");
 
-  if (!isAuthorized && !podeEmpresas && !podeIntegracaoLisiton && !podeContasPagar && !podeFretes) {
+  if (!isAuthorized && !podeEmpresas && !podeIntegracaoLisiton && !podeContasPagar && !podeFretes && !podeDiasSemExpediente) {
     return (
       <div className="max-w-7xl mx-auto py-6 px-4">
         <AcessoNegado />
@@ -199,6 +202,14 @@ export default function ConfiguracoesHubPage() {
             description="Margem por transportadora e serviço, fontes ligadas, cidades da VEPPO, unidades da Azul, hora de corte e quem pode editar o valor do frete, com o histórico."
             href="/configuracoes/fretes"
             icon={Truck}
+          />
+        ) : null}
+        {podeDiasSemExpediente ? (
+          <ConfigHubCard
+            title="Dias sem expediente"
+            description="Datas em que a empresa não trabalha e que não contam no prazo de entrega das próximas OS, com os feriados nacionais e o histórico."
+            href="/configuracoes/dias-sem-expediente"
+            icon={CalendarOff}
           />
         ) : null}
         <ConfigHubCard

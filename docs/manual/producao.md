@@ -1,6 +1,6 @@
 # Produção (ordens de serviço)
 
-> **Última revisão:** 22/12/2026 (o Boletim de Entrada aceita pedido em **LIBERADO**, igual a APROVADO; abrir a OS não libera para a produção). 25/11/2026 (o escaninho some da coluna quando o último setor fica **Pronto**). 23/11/2026 (coluna **Escaninho** no painel geral, depois de **Setores**, com selo maior). 07/11/2026
+> **Última revisão:** 22/12/2026 (os dias de [Configurações → Dias sem expediente](configuracoes-dias-sem-expediente.md) também não contam na **Data Limite de Entrega** das próximas OS; antes, no mesmo dia: o Boletim de Entrada aceita pedido em **LIBERADO**, igual a APROVADO; abrir a OS não libera para a produção). 25/11/2026 (o escaninho some da coluna quando o último setor fica **Pronto**). 23/11/2026 (coluna **Escaninho** no painel geral, depois de **Setores**, com selo maior). 07/11/2026
 > **Caminho no menu:** Produção (item direto do menu lateral, sem submenu). A OS de cada pedido abre a partir da lista. O Kanban e a Fila de impressão não estão no menu: chega-se a eles pelo endereço ou pelas abas **Fila Geral / Kanban Board / Fila de Impressão / Expedição** que aparecem no topo dessas duas telas.
 > **Endereço:** `/pedidos` (painel geral). OS: `/pedidos/boletim`. Kanban: `/pedidos/kanban` (e `/os-producao`). Fila de impressão: `/pedidos/impressao`.
 
@@ -260,7 +260,7 @@ O Boletim de Entrada aceita pedido em **APROVADO**, **LIBERADO** (desde 22/12/20
 - O status do pedido segue o setor menos adiantado. Em empate, vale a fase pausada. Pausar não faz o setor avançar.
 - Marcar todos os setores como **Pronto** não manda o pedido para a Expedição. Isso é feito com **Marcar pronto**, na Expedição, ou pelo QR.
 - A tela da OS não tem mais a aba **Revisão** nem o botão **Confirmar revisão e liberar para Expedição**: a conferência final de peso e volumes deixou de ser feita aqui. A passagem para a Expedição é o **Marcar pronto**.
-- A **Data Limite de Entrega** é calculada uma vez: o maior prazo de produção (em dias úteis) entre os produtos do pedido, contado a partir do dia da liberação, pulando sábado, domingo e feriado. Reabrir a OS não recalcula; vale o que está gravado.
+- A **Data Limite de Entrega** é calculada uma vez: o maior prazo de produção (em dias úteis) entre os produtos do pedido, contado a partir do dia da liberação, pulando sábado, domingo, feriado e dia sem expediente. Reabrir a OS não recalcula; vale o que está gravado.
 - A **Hora do Prazo** vem do tipo de frete do pedido: Correios 15:00, Veppo 16:00, Motoboy 15:30, Aéreo 15:00, Rodoviário 14:00, Retira 16:00, Extras 15:00. Se o frete do pedido não estiver classificado, a hora vem vazia.
 - Se nenhum produto tem prazo de produção cadastrado, a data vem vazia. O sistema não inventa prazo.
 - Data e hora são do pedido, não do setor: salvar em uma aba grava a mesma data e hora em todos os setores.

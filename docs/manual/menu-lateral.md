@@ -1,6 +1,6 @@
 # Menu lateral e menu do usuário (Testar menu novo, menu colorido por setor)
 
-> **Última revisão:** 22/12/2026 (item **Reportar problema**, no grupo Equipe, só para quem está na lista de acesso dele). 20/12/2026 (item **Fretes** em Configurações, só para quem tem **Configurar Fretes**; abre a seção Configurações mesmo sem as outras permissões dela). 16/12/2026 (saiu de Configurações o item **Usuários** marcado "em breve", que repetia **Usuários e Perfis**: a senha provisória e o cadastro de usuários ficam em **Usuários e Perfis**; no menu novo, nome longo quebra em duas linhas em vez de ser cortado, e o "em breve" fica embaixo do nome). 13/12/2026
+> **Última revisão:** 22/12/2026 (item **Dias sem expediente** em Configurações, só para o Super Administrador; antes, no mesmo dia: item **Reportar problema**, no grupo Equipe, só para quem está na lista de acesso dele). 20/12/2026 (item **Fretes** em Configurações, só para quem tem **Configurar Fretes**; abre a seção Configurações mesmo sem as outras permissões dela). 16/12/2026 (saiu de Configurações o item **Usuários** marcado "em breve", que repetia **Usuários e Perfis**: a senha provisória e o cadastro de usuários ficam em **Usuários e Perfis**; no menu novo, nome longo quebra em duas linhas em vez de ser cortado, e o "em breve" fica embaixo do nome). 13/12/2026
 > **Caminho no menu:** menu do usuário (canto superior direito, no seu nome) → Testar menu novo
 > **Endereço:** em todas as telas
 
