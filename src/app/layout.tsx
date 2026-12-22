@@ -1,17 +1,20 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { Inter } from "next/font/google";
+import localFont from "next/font/local";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 import { AppProviders } from "@/components/app-shell/AppProviders";
 import { APP_DESCRIPTION, APP_NAME } from "@/constants/brand";
 
-// next/font/google — sem warning de lint, otimizado e auto-hospedado pelo Next.js
-const inter = Inter({
-  subsets: ["latin"],
+// Inter 4.1 oficial (github.com/rsms/inter, licença OFL gravada no próprio arquivo), guardada
+// no projeto. O next/font/google baixava a fonte em cada build, e o deploy falhava quando o
+// Google mudava o formato do endereço (vercel/next.js#99114, 22/12/2026).
+// O <html> desliga o ajuste óptico, que a versão do Google não tinha e mudaria os títulos grandes.
+const inter = localFont({
+  src: "./fonts/InterVariable.woff2",
   display: "swap",
   variable: "--font-inter",
-  weight: ["400", "500", "600", "700", "800"]
+  weight: "100 900"
 });
 
 export const metadata: Metadata = {
@@ -32,7 +35,7 @@ export default function RootLayout({
   children: ReactNode;
 }>) {
   return (
-    <html lang="pt-BR" suppressHydrationWarning className={inter.variable}>
+    <html lang="pt-BR" suppressHydrationWarning className={inter.variable} style={{ fontOpticalSizing: "none" }}>
       <head>
         {/* Script anti-flash: aplica classe dark antes do React hidratar */}
         <script
