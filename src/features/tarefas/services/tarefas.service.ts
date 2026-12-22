@@ -43,6 +43,25 @@ function cliente() {
   return supabase;
 }
 
+/**
+ * Junta o chamado que gerou cada tarefa, para o botao "Abrir chamado". So o Super
+ * Admin pergunta (a aba de chamados e so dele) e o RLS devolve so o que ele pode
+ * abrir. Falha aqui nao derruba a lista: a tarefa so fica sem o botao.
+ */
+async function comChamado(tarefas: Tarefa[], superAdmin: boolean): Promise<Tarefa[]> {
+  if (!superAdmin || tarefas.length === 0) return tarefas;
+  const { data, error } = await cliente()
+    .from("chamados")
+    .select("id, conversa_id, tarefa_id")
+    .in("tarefa_id", tarefas.map((t) => t.id));
+  if (error) {
+    console.warn("[tarefas] Falha ao ler os chamados:", error.message);
+    return tarefas;
+  }
+  const porTarefa = new Map((data ?? []).map((c) => [c.tarefa_id as number, { id: c.id as number, conversa_id: c.conversa_id as number }]));
+  return tarefas.map((t) => (porTarefa.has(t.id) ? { ...t, chamado: porTarefa.get(t.id) } : t));
+}
+
 /** Tarefas em que sou destinatario escolhido (para o filtro de Minhas). */
 async function idsOndeSouDestinatario(userId: string): Promise<number[]> {
   const { data, error } = await cliente()
@@ -60,6 +79,7 @@ export async function listarTarefas(params: {
   userId: string;
   /** Participo das Tarefas? So quem participa recebe as tarefas "para todos". */
   participa: boolean;
+  superAdmin: boolean;
 }): Promise<Tarefa[]> {
   const statuses = params.situacao === "abertas" ? TAREFA_STATUS_ATIVOS : TAREFA_STATUS_ENCERRADOS;
   let query = cliente().from("tarefas_equipe").select(SELECT_TAREFA).in("status", statuses);
@@ -89,11 +109,11 @@ export async function listarTarefas(params: {
 
   const { data, error } = await query;
   if (error) throw new Error(error.message);
-  return ((data ?? []) as LinhaTarefa[]).map(paraTarefa);
+  return comChamado(((data ?? []) as LinhaTarefa[]).map(paraTarefa), params.superAdmin);
 }
 
 /** Tarefas ligadas a um pedido (as que o usuario pode ver). */
-export async function listarTarefasDoPedido(idInt: number): Promise<Tarefa[]> {
+export async function listarTarefasDoPedido(idInt: number, superAdmin: boolean): Promise<Tarefa[]> {
   const { data, error } = await cliente()
     .from("tarefas_equipe")
     .select(SELECT_TAREFA)
@@ -102,7 +122,7 @@ export async function listarTarefasDoPedido(idInt: number): Promise<Tarefa[]> {
     .order("created_at", { ascending: false })
     .limit(100);
   if (error) throw new Error(error.message);
-  return ((data ?? []) as LinhaTarefa[]).map(paraTarefa);
+  return comChamado(((data ?? []) as LinhaTarefa[]).map(paraTarefa), superAdmin);
 }
 
 /**

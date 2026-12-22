@@ -42,6 +42,11 @@ export function podeAlterarPrazoPrioridade(t: Tarefa, userId: string, admin: boo
   );
 }
 
+/** O gestor cai no chamado; quem so conversa nao tem a aba Chamados e cai na conversa dele. */
+export function linkDoChamado(c: { id: number; conversa_id: number }) {
+  return `/reportar-problema?aba=chamados&chamado=${c.id}&conversa=${c.conversa_id}`;
+}
+
 /** "AAAA-MM-DD" (prazo) ou timestamp ISO → "dd/mm/aaaa". */
 export function dataBR(valor: string | null) {
   if (!valor) return "";

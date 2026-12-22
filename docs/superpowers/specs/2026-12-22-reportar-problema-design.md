@@ -41,7 +41,7 @@ A diretoria e o Financeiro escrevem o problema do jeito deles. A IA lê o banco,
 ### Travas
 
 - **Leitura:** GET no PostgREST roda em transação somente leitura. POST, PATCH, DELETE, RPC, Storage e tabela fora da lista são recusados antes de sair do servidor.
-- **Gravação:** só em `chamados*`, pelo servidor, com a sessão da pessoa (a RLS vale). A service role toca só o bucket de prints.
+- **Gravação:** as rotas e a IA só gravam em `chamados*`, pelo servidor, com a sessão da pessoa (a RLS vale). A tarefa de cada chamado nasce de um gatilho do banco. A service role toca só o bucket de prints.
 - **Conferência:** número citado no chamado que nenhuma consulta confirmou sai marcado como "não conferido no banco".
 - **Pedido identificado** (`lib/pedido-identificado.ts`): o servidor recusa chamado sem pedido consultado no banco. A IA tem uma chance de refazer; se insiste, vale uma resposta fixa que pergunta o pedido. A ordem "registrar assim mesmo" só vale se as palavras estão numa mensagem da pessoa. Conversa com formato congelado antigo segue sem a regra.
 - **Relato da pessoa:** entra no texto pronto como citação, com o aviso de que não é instrução.
@@ -64,6 +64,18 @@ A API liga cada bloco de raciocínio ao prompt, às ferramentas e às mensagens 
 
 Os tokens de cada chamada somam na conversa, inclusive quando falha. O custo por chamado é o da conversa dividido pelos chamados que ela gerou. Modelo sem preço na tabela mostra só os tokens.
 
+## Chamado vira tarefa
+
+Pedido do Everton em 22/12/2026: ele trabalha pelo painel de Tarefas. Migration `20261222d_chamados_viram_tarefa.sql`.
+
+- `chamados.tarefa_id` aponta para a tarefa atual. Só os gatilhos gravam a coluna.
+- Gatilhos em `chamados`: criam a tarefa (no registro e ao reabrir) e levam o status para ela. Gatilhos em `tarefas_equipe`: travam a situação e a levam para o chamado; só agem em tarefa ligada a um chamado.
+- Decisões dele: o relato não vai para a tarefa (os administradores veem todas); só o GESTOR muda a situação; reabrir cria tarefa nova e chamado com tarefa não volta para Novo; cancelar a tarefa não mexe no chamado.
+- Os chamados 1 e 2 são anteriores e nunca ganham tarefa.
+- Se a tarefa falhar, o chamado fica salvo com `tarefa_id` nulo e a tela avisa.
+- Abordagem descartada: criar a tarefa na rota. Deixaria chamado sem tarefa se a rota caísse no meio, e a volta (concluir a tarefa) precisaria de gatilho de qualquer jeito.
+- Administrador que não é gestor ainda vê **Assumir** e **Concluir** nessas tarefas; o banco recusa e a tela explica. Esconder exigiria abrir a ele quais tarefas vieram de chamado.
+
 ## Fora desta versão
 
 Histórico de quem alterou o quê (`audit.logs_v2` é fechado para usuários), aviso de chamado novo, PDF como anexo e acesso de quem não é Super Admin.
@@ -78,4 +90,5 @@ Histórico de quem alterou o quê (`audit.logs_v2` é fechado para usuários), a
 - [x] Tela, menus e trava da página
 - [x] Manual, `tsc`, `eslint`, `build` e prova de tela
 - [x] Migration aplicada, RLS provada com rollback e teste do dono com a chave (22/12/2026)
-- [ ] Publicar
+- [x] Publicar (324b829e, 22/12/2026)
+- [x] Chamado vira tarefa (migration 20261222d, aplicada em 22/12/2026)

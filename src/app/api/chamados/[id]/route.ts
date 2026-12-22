@@ -19,6 +19,8 @@ export async function PATCH(request: NextRequest, contexto: { params: Promise<{ 
 
   const { data, error } = await aberto.ctx.supabase.from("chamados").update({ status }).eq("id", id).select("id, status, status_em").maybeSingle();
   if (error) {
+    // P0001: recusa dos gatilhos, já em português (chamado com tarefa não volta para Novo).
+    if (error.code === "P0001") return recusa(error.message, 409, "RECUSADO");
     console.error("[api/chamados] status:", error.code);
     return recusa("Não foi possível mudar o status.", 500, "ERRO_BANCO");
   }

@@ -76,6 +76,8 @@ export type Chamado = {
   dados_lidos: DadoLido[];
   /** Só vem para o gestor. */
   texto_pronto?: string;
+  /** Só vem para o gestor. Tarefa atual do chamado; null = sem tarefa. */
+  tarefa_id?: number | null;
   status: StatusChamado;
   status_em: string;
   created_at: string;

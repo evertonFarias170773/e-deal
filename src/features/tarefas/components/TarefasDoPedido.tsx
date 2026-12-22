@@ -33,6 +33,7 @@ export function TarefasDoPedido({
   const { versao, recarregar, novas } = useTarefas();
   const userId = user?.id ?? "";
   const admin = Boolean(user?.isAdmin || user?.isSuperAdmin);
+  const superAdmin = Boolean(user?.isSuperAdmin);
 
   const [tarefas, setTarefas] = useState<Tarefa[]>([]);
   const [nomes, setNomes] = useState<Map<string, string>>(new Map());
@@ -43,7 +44,7 @@ export function TarefasDoPedido({
   useEffect(() => {
     if (!userId) return;
     let vivo = true;
-    Promise.all([listarTarefasDoPedido(idInt), mapaNomesUsuarios()])
+    Promise.all([listarTarefasDoPedido(idInt, superAdmin), mapaNomesUsuarios()])
       .then(([lista, mapa]) => {
         if (!vivo) return;
         setTarefas(lista);
@@ -54,7 +55,7 @@ export function TarefasDoPedido({
     return () => {
       vivo = false;
     };
-  }, [idInt, userId, versao]);
+  }, [idInt, userId, superAdmin, versao]);
 
   const nome = (id: string | null) => (id ? nomes.get(id) ?? "—" : "—");
   const aberta = tarefas.find((t) => t.id === abertaId) ?? null;

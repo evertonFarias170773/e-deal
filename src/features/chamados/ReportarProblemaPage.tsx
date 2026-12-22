@@ -22,7 +22,8 @@ export function ReportarProblemaPage() {
     () => ({
       aba: { codec: codecs.enumOf(ABAS), default: "conversa" as Aba },
       status: { codec: codecs.enumOf(STATUS_CHAMADO), default: "NOVO" as StatusChamado },
-      conversa: { codec: codecs.texto(), default: "" }
+      conversa: { codec: codecs.texto(), default: "" },
+      chamado: { codec: codecs.texto(), default: "" }
     }),
     []
   );
@@ -32,7 +33,8 @@ export function ReportarProblemaPage() {
   if (papel === null || !user) return <AccessDenied />;
 
   const aba: Aba = papel === "GESTOR" ? filters.aba : "conversa";
-  const conversaId = /^\d{1,15}$/.test(filters.conversa) ? Number(filters.conversa) : null;
+  const numero = (v: string) => (/^\d{1,15}$/.test(v) ? Number(v) : null);
+  const conversaId = numero(filters.conversa);
 
   return (
     <div className="space-y-5">
@@ -69,9 +71,11 @@ export function ReportarProblemaPage() {
         />
       ) : (
         <ChamadosPainel
+          chamadoId={numero(filters.chamado)}
+          onVerTodos={() => setFilter("chamado", "")}
           status={filters.status}
           onTrocarStatus={(s) => setFilter("status", s)}
-          onAbrirConversa={(id) => setFilters({ aba: "conversa", conversa: String(id) })}
+          onAbrirConversa={(id) => setFilters({ aba: "conversa", conversa: String(id), chamado: "" })}
         />
       )}
     </div>

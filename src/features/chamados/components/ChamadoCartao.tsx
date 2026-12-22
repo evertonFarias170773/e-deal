@@ -105,7 +105,7 @@ export function ChamadoCartao({ chamado: c, onMudarStatus, onAbrirConversa }: Pr
               className="rounded-lg border px-2 py-2 text-sm"
               style={{ background: "var(--background)", borderColor: "var(--border)", color: "var(--foreground)" }}
             >
-              {STATUS_CHAMADO.map((s) => (
+              {STATUS_CHAMADO.filter((s) => s !== "NOVO" || c.status === "NOVO" || !c.tarefa_id).map((s) => (
                 <option key={s} value={s}>
                   {ROTULO_STATUS[s]}
                 </option>
@@ -157,6 +157,7 @@ export function ChamadoCartao({ chamado: c, onMudarStatus, onAbrirConversa }: Pr
           </button>
         ) : null}
         {c.uso ? <span>{resumoDoUso(c.uso, c.chamadosDaConversa)}</span> : null}
+        {c.tarefa_id === null ? <span>Sem tarefa no painel</span> : null}
         {onMudarStatus && c.status !== "NOVO" ? <span>Status desde {dataHora(c.status_em)}</span> : null}
       </div>
       {aberto ? (

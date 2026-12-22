@@ -1,6 +1,6 @@
 # Tarefas
 
-> **Última revisão:** 05/11/2026 (Trocar forma de pagamento no menu de ações da cobrança)
+> **Última revisão:** 22/12/2026 (tarefa criada por um chamado de Reportar problema)
 > **Caminho no menu:** Tarefas (item direto do menu lateral, sem subitem; fica logo abaixo de Financeiro). O ícone de lista na barra do topo leva para a mesma tela.
 > **Endereço:** `/tarefas`
 
@@ -10,14 +10,14 @@
 
 Administradores também usam a tela para registrar e acompanhar **Melhorias**, que são pedidos de ajuste do sistema feitos ao DEV.
 
-O que entra na lista são somente as tarefas criadas nesta central (pelo botão **Nova tarefa**, daqui ou de outras telas) e as tarefas que o próprio sistema cria quando um pagamento combinado falha. As pendências antigas de proposta não aparecem aqui; elas ficaram na tela antiga, só para consulta (veja "Consultar a Central de Pendências antiga").
+O que entra na lista são somente as tarefas criadas nesta central (pelo botão **Nova tarefa**, daqui ou de outras telas) e as tarefas que o próprio sistema cria: quando um pagamento combinado falha e quando alguém registra um chamado em [Reportar problema](reportar-problema.md). As pendências antigas de proposta não aparecem aqui; elas ficaram na tela antiga, só para consulta (veja "Consultar a Central de Pendências antiga").
 
 ## Quem acessa
 
 - O item **Tarefas** aparece no menu para todos os usuários.
 - Para criar tarefa, receber tarefa, aparecer na lista **Para quem** e entrar em **Todos da equipe**, o seu perfil precisa ter a permissão **Participar das Tarefas** (em Configurações → Perfis e Permissões, grupo Tarefas). Contas de teste ficam de fora mesmo com a permissão.
 - Cada pessoa vê apenas as tarefas em que está envolvida: as que criou, as que recebeu (foi escolhida em **Para quem**), as que assumiu e as enviadas para **Todos da equipe**.
-- Administradores veem todas as tarefas, têm as abas **Todas** e **Melhorias** e podem assumir, concluir e cancelar qualquer tarefa.
+- Administradores veem todas as tarefas, têm as abas **Todas** e **Melhorias** e podem assumir, concluir e cancelar qualquer tarefa, menos a que veio de um chamado: nessa, só quem cuida dos chamados muda a situação.
 - Melhorias só são vistas e criadas por administradores.
 - Não existe atribuição a um setor. A tarefa vai para uma ou mais pessoas escolhidas pelo nome, ou para todos.
 
@@ -40,6 +40,7 @@ Nomes exatamente como aparecem na tela.
 | **Em aberto** | Seletor à direita das abas | Mostra as tarefas Aberta e Em andamento. |
 | **Encerradas** | Seletor à direita das abas | Mostra as tarefas Concluída e Cancelada. |
 | Linha da tarefa (clicável) | Lista | Abre a janela de detalhe da tarefa. |
+| **Abrir chamado** | Linha da tarefa, à direita, quando ela veio de um chamado que você pode ver | Abre o chamado em Reportar problema. Para quem só conversa, abre a conversa. |
 | **Pedido N** | Linha da tarefa, à direita, quando há pedido ligado | Abre a proposta daquele pedido. |
 | **Cliente N** | Linha da tarefa, à direita, quando há cliente ligado | Abre o cadastro daquele cliente. |
 | **Assumir** | Linha da tarefa Aberta, para quem a recebeu ou para administrador | Passa a tarefa para **Em andamento** com você como responsável. Durante a gravação mostra "Assumindo…". |
@@ -69,6 +70,7 @@ Nomes exatamente como aparecem na tela.
 
 | Nome na tela | Onde fica | O que faz |
 |---|---|---|
+| **Abrir chamado nº N** (link) | Linha **Chamado**, quando a tarefa veio de um chamado que você pode ver | Abre o chamado em Reportar problema. |
 | Número do pedido (link) | Linha **Pedido** | Abre a proposta. |
 | Código do cliente (link) | Linha **Cliente** | Abre o cadastro do cliente. |
 | **Alterar prazo ou prioridade** | Abaixo das linhas de dados, com a tarefa em aberto, para quem criou, quem recebeu, o responsável e administrador | Abre o quadro com os campos **Prazo (vazio = sem prazo)** e **Prioridade**. |
@@ -233,6 +235,8 @@ Essa tela guarda as pendências de proposta do modelo anterior. Não dá mais pa
 - O pedido e o cliente informados precisam existir. Se não existirem, a tarefa não é criada.
 - Quem recebe o sinal de novidade: quem recebeu a tarefa e ainda não abriu; e, a cada mensagem, mudança de situação ou mudança de prazo ou prioridade feita por outra pessoa, quem criou, o responsável, as pessoas escolhidas em **Para quem** e quem já escreveu na conversa. Em tarefa para **Todos da equipe**, as mensagens e mudanças avisam só quem criou, o responsável e quem já escreveu, para não piscar para a equipe inteira a cada mensagem. Você nunca é avisado da sua própria ação.
 - Quando um pagamento combinado falha depois de o crédito já ter sido usado, o sistema cria sozinho uma tarefa de prioridade **Alta**, ligada ao pedido, com o título "Erro no pagamento combinado" (ou "Erro ao gerar ... do pagamento combinado"). Ela vai para os administradores do setor Financeiro; se não houver nenhum, vai para todos os administradores. Quem aparece como autor é o operador que disparou o pagamento.
+- Cada chamado registrado em [Reportar problema](reportar-problema.md) vira uma tarefa para quem cuida dos chamados, criada em nome de quem relatou. Só quem cuida dos chamados pode assumir, concluir ou cancelar essa tarefa; administrador e quem relatou não podem, mesmo vendo os botões. Conversar, anexar e mudar prazo ou prioridade seguem a regra normal.
+- Nessa tarefa, assumir põe o chamado em **Em andamento** e concluir marca o chamado como **Resolvido**. Cancelar não muda o chamado.
 - A lista mostra até 300 tarefas por visão.
 - O sino da barra do topo é das menções no chat das propostas. Ele não mostra tarefas.
 
@@ -264,6 +268,7 @@ Essa tela guarda as pendências de proposta do modelo anterior. Não dá mais pa
 | O botão **Salvar** da nova tarefa fica apagado | Falta o título ou falta escolher para quem é a tarefa | Preencha **O que precisa ser feito** e marque **Todos da equipe** ou ao menos uma pessoa |
 | "Seu usuário ainda não tem acesso para criar tarefas." | O seu perfil não tem a permissão **Participar das Tarefas**, ou a conta é de teste | Peça a um administrador para marcar a permissão no seu perfil |
 | "Uma das pessoas escolhidas não é um usuário ativo da equipe." | A pessoa escolhida deixou de participar das Tarefas | Tire essa pessoa de **Para quem** e salve de novo |
+| "Esta tarefa veio de um chamado: só quem cuida dos chamados muda a situação dela." | A tarefa foi criada por um chamado de Reportar problema | Fale com quem cuida dos chamados; você pode escrever na conversa da tarefa |
 | "Pedido não encontrado. Confira o número." | O número digitado em **Nº do pedido** não existe | Corrija o número ou deixe o campo vazio |
 | "Cliente não encontrado. Confira o código." | O código digitado em **Código do cliente** não existe | Corrija o código ou deixe o campo vazio |
 | "...: só PDF ou imagem (PNG, JPG, WEBP, GIF)." | O arquivo escolhido é de outro tipo | Converta para PDF ou imagem e anexe de novo |
@@ -291,6 +296,7 @@ Essa tela guarda as pendências de proposta do modelo anterior. Não dá mais pa
 - [Pedidos (lista)](pedidos.md)
 - [Conferência](conferencia.md)
 - [Proposta: aba Pagamentos](proposta-pagamentos.md)
+- [Reportar problema](reportar-problema.md)
 - [Manual do Vibe (índice)](README.md)
 
 ## Arquivos de origem
@@ -309,3 +315,4 @@ Arquivos de código de onde esta ficha saiu. O `scripts/checar-manual.mjs` lê e
 - `src/features/cadastros/CadastroDetailPage.tsx`
 - `src/app/api/cobrancas/pagamento-combinado/route.ts`
 - `src/features/usuarios-perfis/catalogo-permissoes.ts`
+- `supabase/migrations/20261222d_chamados_viram_tarefa.sql`

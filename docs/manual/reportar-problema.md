@@ -11,6 +11,8 @@ Você conta, em uma conversa, o que está errado no Vibe, do jeito que falaria, 
 
 A IA só consulta. Ela não muda pedido, cobrança, nota nem cadastro.
 
+Cada chamado registrado vira, sozinho, uma tarefa no painel [Tarefas](tarefas.md) de quem cuida dos chamados. Quem cria a tarefa é o Vibe, não a IA.
+
 ## Quem acessa
 
 - Nesta primeira versão, o Everton (cuida dos chamados) e a Edina (só conversa). Ser Administrador ou Super Administrador não basta: é preciso estar na lista de acesso da aba.
@@ -38,6 +40,7 @@ A IA só consulta. Ela não muda pedido, cobrança, nota nem cadastro.
 | **Abrir conversa** | No chamado, na aba **Chamados** | Abre a conversa que gerou o chamado |
 | Lista de status | No chamado, na aba **Chamados** | Muda para **Novo**, **Em andamento** ou **Resolvido** |
 | **Novo** / **Em andamento** / **Resolvido** | Topo da aba **Chamados** | Filtra a lista pelo status |
+| **Ver todos os chamados** | Topo da aba **Chamados**, quando você chegou por uma tarefa | Sai do chamado aberto e volta para a lista |
 
 ## Passo a passo
 
@@ -79,7 +82,15 @@ Quem só conversa vê o status no próprio chamado, reabrindo a conversa. A list
 1. Abra a aba **Chamados**. Ela começa em **Novo**.
 2. Ao começar a resolver, mude o status para **Em andamento**. Ao terminar, para **Resolvido**.
 
-O chamado troca de lista assim que o status muda.
+O chamado troca de lista assim que o status muda, e a tarefa dele acompanha:
+
+| Status do chamado | Situação da tarefa |
+|---|---|
+| **Novo** | Aberta |
+| **Em andamento** | Em andamento, com quem mudou o status |
+| **Resolvido** | Concluída |
+
+Vale também ao contrário: assumir a tarefa põe o chamado em **Em andamento**, e concluir a tarefa marca o chamado como **Resolvido**.
 
 ### Ver quanto custou
 
@@ -98,13 +109,19 @@ O gasto é da conversa. Se ela gerou mais de um chamado, o valor é dividido por
 - Conversa começada antes desta regra segue sem ela: para usar a busca de notas, comece uma **Nova conversa**.
 - "Não conferido no banco" quer dizer que o número está no relato ou no print, mas nenhuma consulta o encontrou. Confira antes de agir.
 - Conversa e chamado não podem ser apagados pela tela.
+- A tarefa leva o título, o número do chamado, a sessão, a urgência, quem relatou e o pedido. O relato, os prints e o texto pronto ficam só no chamado, porque os administradores veem todas as tarefas.
+- Chamado de urgência alta vira tarefa de prioridade Alta. Os outros viram Normal.
+- Chamado que já tem tarefa não volta para **Novo**.
+- Voltar um chamado de **Resolvido** para **Em andamento** cria outra tarefa, porque tarefa concluída não reabre.
+- Cancelar a tarefa não muda o chamado: ele continua aberto até alguém mudar o status dele.
+- "Sem tarefa no painel" aparece no chamado registrado antes de 22/12/2026 ou quando a tarefa não pôde ser criada. O chamado vale do mesmo jeito; acompanhe por aqui.
 - O texto e os prints são enviados à IA da Anthropic para análise. Não mande senha.
 - CPF, CNPJ, linha digitável, chave PIX e links de pagamento não são consultados pela IA. O que estiver escrito no print ela consegue ler.
 
 ## O que não confundir
 
 - **Reportar problema** x **Maestro**: o Maestro explica como usar o Vibe; aqui você registra o que está errado.
-- **Reportar problema** x **Tarefas**: Tarefas é pedido a um colega; aqui o destino é a correção do sistema.
+- **Reportar problema** x **Tarefas**: Tarefas é pedido a um colega; aqui o destino é a correção do sistema. O chamado gera uma tarefa, mas criar uma tarefa não gera chamado.
 - Conversa x chamado: a conversa é o bate-papo; o chamado é o resultado, um por problema.
 
 ## Erros comuns
@@ -114,6 +131,7 @@ O gasto é da conversa. Se ela gerou mais de um chamado, o valor é dividido por
 | "A análise demorou mais que o limite." | O problema exigiu muitas consultas | Clique em **Tentar de novo**: continua do que já foi lido |
 | "A resposta anterior ainda está sendo preparada." | A mesma conversa está respondendo, talvez em outra janela | Espere até 2 minutos |
 | "Ainda não registrei: ... Falta saber de qual pedido se trata." | O chamado estava sem pedido | Diga o número do pedido ou o cliente, ou responda "registrar assim mesmo" |
+| "Este chamado já tem tarefa e não volta para Novo." | O chamado já foi para o painel de Tarefas | Use **Em andamento** ou **Resolvido** |
 | "A IA ainda não está configurada" | Falta a chave da IA no servidor | Avise o Everton |
 | "A IA não aceitou responder a esta mensagem." | A IA recusou o conteúdo | Escreva de outro jeito ou comece outra conversa |
 | "A conta da IA está sem crédito." | Acabou o saldo da conta da IA | Avise o Everton |

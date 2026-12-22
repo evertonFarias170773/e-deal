@@ -39,6 +39,7 @@ import {
   podeConcluir,
   dataBR,
   dataHoraBR,
+  linkDoChamado,
   prazoVencido
 } from "@/features/tarefas/lib/regras";
 import { ModalBase, campoClasse, campoEstilo, rotuloClasse } from "@/features/tarefas/components/ModalBase";
@@ -454,6 +455,16 @@ export function TarefaDetalheModal({
           ) : null}
           <dt style={{ color: "var(--muted)" }}>Prioridade</dt>
           <dd>{PRIORIDADE_ROTULO[t.prioridade]}</dd>
+          {t.chamado ? (
+            <>
+              <dt style={{ color: "var(--muted)" }}>Chamado</dt>
+              <dd>
+                <Link href={linkDoChamado(t.chamado)} className="font-semibold underline" style={{ color: "var(--primary)" }}>
+                  Abrir chamado nº {t.chamado.id}
+                </Link>
+              </dd>
+            </>
+          ) : null}
           {t.id_int ? (
             <>
               <dt style={{ color: "var(--muted)" }}>Pedido</dt>

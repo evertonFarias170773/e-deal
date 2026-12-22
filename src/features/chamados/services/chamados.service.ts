@@ -60,17 +60,18 @@ export async function lerMensagens(conversaId: number): Promise<{ mensagens: Men
 export type ChamadoComUso = Chamado & { uso: UsoDaConversa | null; chamadosDaConversa: number };
 
 /**
- * `conversaId`: só os da conversa aberta. Sem ele: a lista do gestor.
- * O texto pronto e o custo são do gestor: para os outros, nem são pedidos ao banco.
+ * `conversaId`: só os da conversa aberta. `id`: só aquele chamado. Sem os dois: a lista do gestor.
+ * O texto pronto, o custo e a tarefa são do gestor: para os outros, nem são pedidos ao banco.
  */
-export async function listarChamados(filtro: { gestor: boolean; status?: StatusChamado; conversaId?: number }): Promise<ChamadoComUso[]> {
+export async function listarChamados(filtro: { gestor: boolean; status?: StatusChamado; conversaId?: number; id?: number }): Promise<ChamadoComUso[]> {
   let consulta = banco()
     .from("chamados")
-    .select(filtro.gestor ? `${COLUNAS_CHAMADO}, texto_pronto` : COLUNAS_CHAMADO)
+    .select(filtro.gestor ? `${COLUNAS_CHAMADO}, texto_pronto, tarefa_id` : COLUNAS_CHAMADO)
     .order("created_at", { ascending: false })
     .limit(200);
   if (filtro.status) consulta = consulta.eq("status", filtro.status);
   if (filtro.conversaId) consulta = consulta.eq("conversa_id", filtro.conversaId);
+  if (filtro.id) consulta = consulta.eq("id", filtro.id);
   const { data, error } = await consulta;
   if (error) throw new Error(error.message);
   const chamados = (data ?? []) as unknown as Chamado[];

@@ -26,6 +26,7 @@ import {
   podeAssumir,
   podeConcluir,
   dataBR,
+  linkDoChamado,
   prazoVencido,
   descreverDestino
 } from "@/features/tarefas/lib/regras";
@@ -45,6 +46,7 @@ export function TarefasPage() {
   const { showToast } = useAppToast();
   const { versao, recarregar, participa, novas } = useTarefas();
   const admin = Boolean(user?.isAdmin || user?.isSuperAdmin);
+  const superAdmin = Boolean(user?.isSuperAdmin);
   const userId = user?.id ?? "";
 
   const schema = useMemo(
@@ -80,7 +82,7 @@ export function TarefasPage() {
     if (!userId) return;
     let vivo = true;
     Promise.resolve().then(() => vivo && setCarregando(true));
-    listarTarefas({ aba, situacao, userId, participa })
+    listarTarefas({ aba, situacao, userId, participa, superAdmin })
       .then((lista) => {
         if (!vivo) return;
         setTarefas(lista);
@@ -91,7 +93,7 @@ export function TarefasPage() {
     return () => {
       vivo = false;
     };
-  }, [aba, situacao, userId, participa, versao]);
+  }, [aba, situacao, userId, participa, superAdmin, versao]);
 
   const nome = (id: string | null) => (id ? nomes.get(id) ?? "—" : "—");
   const abasVisiveis = ABAS.filter((a) => admin || (a !== "todas" && a !== "melhorias"));
@@ -242,6 +244,15 @@ export function TarefasPage() {
                   </div>
                 </button>
                 <div className="flex shrink-0 items-center gap-2">
+                  {t.chamado ? (
+                    <Link
+                      href={linkDoChamado(t.chamado)}
+                      className="rounded-lg border px-2.5 py-1.5 text-xs font-semibold"
+                      style={{ borderColor: "var(--border)", color: "var(--primary)" }}
+                    >
+                      Abrir chamado
+                    </Link>
+                  ) : null}
                   {t.id_int ? (
                     <Link
                       href={`/orcamentos/${t.id_int}`}

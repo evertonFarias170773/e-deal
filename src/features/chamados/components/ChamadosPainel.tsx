@@ -9,21 +9,25 @@ import { listarChamados, mudarStatus, type ChamadoComUso } from "@/features/cham
 import { ROTULO_STATUS, STATUS_CHAMADO, type StatusChamado } from "@/features/chamados/types";
 
 type Props = {
+  /** Aberto pelo link da tarefa: mostra só este chamado, em qualquer status. */
+  chamadoId: number | null;
+  onVerTodos: () => void;
   status: StatusChamado;
   onTrocarStatus: (s: StatusChamado) => void;
   onAbrirConversa: (id: number) => void;
 };
 
-export function ChamadosPainel({ status, onTrocarStatus, onAbrirConversa }: Props) {
+export function ChamadosPainel({ chamadoId, onVerTodos, status, onTrocarStatus, onAbrirConversa }: Props) {
   const { showToast } = useAppToast();
-  const [lido, setLido] = useState<{ status: StatusChamado; lista: ChamadoComUso[]; erro: string | null } | null>(null);
+  const [lido, setLido] = useState<{ chave: string; lista: ChamadoComUso[]; erro: string | null } | null>(null);
 
+  const chave = chamadoId ? `id ${chamadoId}` : status;
   const carregar = useCallback(
     () =>
-      listarChamados({ gestor: true, status })
-        .then((lista) => ({ status, lista, erro: null }))
-        .catch((e: unknown) => ({ status, lista: [], erro: e instanceof Error ? e.message : "Falha ao carregar." })),
-    [status]
+      listarChamados({ gestor: true, ...(chamadoId ? { id: chamadoId } : { status }) })
+        .then((lista) => ({ chave, lista, erro: null }))
+        .catch((e: unknown) => ({ chave, lista: [], erro: e instanceof Error ? e.message : "Falha ao carregar." })),
+    [chave, chamadoId, status]
   );
 
   useEffect(() => {
@@ -34,28 +38,34 @@ export function ChamadosPainel({ status, onTrocarStatus, onAbrirConversa }: Prop
     };
   }, [carregar]);
 
-  const atual = lido?.status === status ? lido : null;
+  const atual = lido?.chave === chave ? lido : null;
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Status dos chamados">
-        {STATUS_CHAMADO.map((s) => (
-          <button
-            key={s}
-            type="button"
-            aria-pressed={s === status}
-            onClick={() => onTrocarStatus(s)}
-            className="rounded-lg border px-3 py-1.5 text-xs font-semibold"
-            style={
-              s === status
-                ? { background: "var(--card)", color: "var(--foreground)", borderColor: "var(--primary)" }
-                : { background: "var(--card)", color: "var(--muted)", borderColor: "var(--border)" }
-            }
-          >
-            {ROTULO_STATUS[s]}
-          </button>
-        ))}
-      </div>
+      {chamadoId ? (
+        <button type="button" onClick={onVerTodos} className="text-sm font-semibold" style={{ color: "var(--primary)" }}>
+          Ver todos os chamados
+        </button>
+      ) : (
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Status dos chamados">
+          {STATUS_CHAMADO.map((s) => (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={s === status}
+              onClick={() => onTrocarStatus(s)}
+              className="rounded-lg border px-3 py-1.5 text-xs font-semibold"
+              style={
+                s === status
+                  ? { background: "var(--card)", color: "var(--foreground)", borderColor: "var(--primary)" }
+                  : { background: "var(--card)", color: "var(--muted)", borderColor: "var(--border)" }
+              }
+            >
+              {ROTULO_STATUS[s]}
+            </button>
+          ))}
+        </div>
+      )}
 
       {!atual ? (
         <p className="py-10 text-center text-sm" style={{ color: "var(--muted)" }}>
@@ -68,7 +78,7 @@ export function ChamadosPainel({ status, onTrocarStatus, onAbrirConversa }: Prop
       ) : atual.lista.length === 0 ? (
         <EmptyState
           icon={ClipboardCheck}
-          title={`Nenhum chamado em "${ROTULO_STATUS[status]}"`}
+          title={chamadoId ? `Chamado nº ${chamadoId} não encontrado` : `Nenhum chamado em "${ROTULO_STATUS[status]}"`}
           description="Os chamados nascem da conversa, um por problema."
         />
       ) : (

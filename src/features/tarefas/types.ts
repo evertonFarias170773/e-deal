@@ -54,6 +54,8 @@ export type Tarefa = {
   alteracoes?: TarefaAlteracao[] | null;
   /** user_id dos destinatarios escolhidos (vazio em tarefa para todos e em melhoria). */
   destinatarios: string[];
+  /** Chamado de "Reportar problema" que gerou a tarefa. So vem para quem pode abrir o chamado. */
+  chamado?: { id: number; conversa_id: number };
 };
 
 export type TarefaAnexo = {

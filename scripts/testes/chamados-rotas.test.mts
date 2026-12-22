@@ -52,6 +52,7 @@ let logado = true;
 let papel: string | null = "GESTOR";
 let erroNoAcesso = false;
 let travou = true;
+let recusaDoGatilho = false;
 let donoDaConversa = "eu";
 let mensagens: Record<string, unknown>[] = [];
 let respostasDaIa: { status?: number; corpo: unknown }[] = [];
@@ -104,6 +105,7 @@ globalThis.fetch = (async (entrada: RequestInfo | URL, init?: RequestInit) => {
     if (metodo === "HEAD") return new Response(null, { headers: { "content-range": "*/0" } });
     return Response.json(metodo === "GET" ? [{ caminho: "conversa/7/a.png", tipo_mime: "image/png" }] : []);
   }
+  if (caminho === "/rest/v1/chamados" && recusaDoGatilho) return Response.json({ code: "P0001", message: "Este chamado já tem tarefa e não volta para Novo." }, { status: 400 });
   if (caminho === "/rest/v1/chamados") return Response.json([{ id: 1, status: "RESOLVIDO", status_em: "x" }]);
   if (caminho === "/rest/v1/pagamentos_v2") return Response.json([{ id_pagamento: "26400-D", id_int: 26400, valor: 10 }]);
   return Response.json([]);
@@ -152,6 +154,13 @@ await teste("gestor muda o status; valor fora da lista é recusado", async () =>
   assert.equal((await mudar("1", { status: "APAGADO" })).status, 400);
   assert.equal((await mudar("1", { status: "RESOLVIDO" })).status, 200);
   assert.deepEqual(saidas.filter((s) => s.metodo === "PATCH").map((s) => [s.caminho, s.corpo]), [["/rest/v1/chamados", '{"status":"RESOLVIDO"}']]);
+});
+await teste("recusa do gatilho da tarefa chega à tela com a frase do banco", async () => {
+  recusaDoGatilho = true;
+  const r = await mudar("1", { status: "NOVO" });
+  recusaDoGatilho = false;
+  assert.equal(r.status, 409);
+  assert.match(JSON.stringify(await r.json()), /não volta para Novo/);
 });
 await teste("conversa de outra pessoa: 404, nem o gestor escreve nela", async () => {
   donoDaConversa = "outro";
