@@ -91,4 +91,5 @@ Histórico de quem alterou o quê (`audit.logs_v2` é fechado para usuários), a
 - [x] Manual, `tsc`, `eslint`, `build` e prova de tela
 - [x] Migration aplicada, RLS provada com rollback e teste do dono com a chave (22/12/2026)
 - [x] Publicar (324b829e, 22/12/2026)
+- [x] Ditado por microfone (`hooks/useDitado.ts`): ditado do navegador em pt-BR, só preenche o campo, sem envio automático e sem áudio no Vibe. Voz testada pelo dono no Chrome em 22/12/2026; no Edge o navegador responde erro de rede, e o aviso manda usar o Chrome
 - [x] Chamado vira tarefa (migration 20261222d, aplicada em 22/12/2026)

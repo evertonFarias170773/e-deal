@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ImagePlus, Loader2, Plus, RotateCcw, Send, X } from "lucide-react";
+import { ImagePlus, Loader2, Mic, Plus, RotateCcw, Send, Square, X } from "lucide-react";
 import { useAppToast } from "@/components/common/AppToast";
 import {
   imagemDaAreaDeTransferencia,
@@ -11,6 +11,7 @@ import {
 } from "@/features/maestro/core/simple/maestro-imagem.client";
 import { ChamadoCartao } from "@/features/chamados/components/ChamadoCartao";
 import { PrintDaMensagem } from "@/features/chamados/components/PrintDaMensagem";
+import { useDitado } from "@/features/chamados/hooks/useDitado";
 import {
   enviarMensagem,
   lerMensagens,
@@ -45,7 +46,20 @@ export function ConversaPainel({ userId, gestor, conversaId, onTrocarConversa }:
   const [erro, setErro] = useState<string | null>(null);
   const arquivo = useRef<HTMLInputElement>(null);
   const fim = useRef<HTMLDivElement>(null);
+  const campo = useRef<HTMLTextAreaElement>(null);
   const conversaAtual = useRef(conversaId);
+
+  // O ditado só preenche o campo. Enquanto ouve, o campo e o envio ficam travados.
+  const { disponivel: temDitado, ouvindo, alternar: alternarDitado, desligar: desligarDitado } = useDitado({
+    maximo: MAX_TEXTO,
+    aoTexto: setTexto,
+    aoFim: (aviso) => {
+      // O aviso é uma janela: focar o campo atrás dela deixaria um Enter enviar sem revisão.
+      if (aviso) showToast({ type: "error", title: "Ditado", description: aviso });
+      else campo.current?.focus();
+    }
+  });
+  useEffect(() => desligarDitado, [conversaId, desligarDitado]);
 
   // Conversa de outra pessoa (aberta pela lista do gestor) é só leitura.
   const minha = conversaId === null || conversas.some((c) => c.id === conversaId);
@@ -91,7 +105,7 @@ export function ConversaPainel({ userId, gestor, conversaId, onTrocarConversa }:
 
   const enviar = async (repetir: boolean) => {
     const digitado = texto.trim();
-    if (enviando || (!repetir && !digitado && prints.length === 0)) return;
+    if (enviando || ouvindo || (!repetir && !digitado && prints.length === 0)) return;
     const enviados = prints;
     setEnviando(true);
     setErro(null);
@@ -205,7 +219,12 @@ export function ConversaPainel({ userId, gestor, conversaId, onTrocarConversa }:
             >
               <span>{erro ?? "A última mensagem ficou sem resposta."}</span>
               {aguardando && !enviando && minha ? (
-                <button type="button" onClick={() => void enviar(true)} className="inline-flex items-center gap-1.5 font-bold">
+                <button
+                  type="button"
+                  disabled={ouvindo}
+                  onClick={() => void enviar(true)}
+                  className="inline-flex items-center gap-1.5 font-bold disabled:opacity-50"
+                >
                   <RotateCcw className="h-4 w-4" />
                   Tentar de novo
                 </button>
@@ -240,6 +259,12 @@ export function ConversaPainel({ userId, gestor, conversaId, onTrocarConversa }:
                   ))}
                 </div>
               ) : null}
+              {ouvindo ? (
+                <p role="status" className="mb-2 flex items-center gap-2 text-sm font-semibold text-red-700 dark:text-red-300">
+                  <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-600" />
+                  Ouvindo... Clique no botão vermelho para parar e revisar.
+                </p>
+              ) : null}
               <div className="flex items-end gap-2">
                 <button
                   type="button"
@@ -252,6 +277,19 @@ export function ConversaPainel({ userId, gestor, conversaId, onTrocarConversa }:
                 >
                   <ImagePlus className="h-5 w-5" />
                 </button>
+                {temDitado ? (
+                  <button
+                    type="button"
+                    aria-label={ouvindo ? "Parar de ouvir" : "Falar"}
+                    title={ouvindo ? "Parar de ouvir" : "Falar"}
+                    disabled={enviando}
+                    onClick={() => alternarDitado(texto)}
+                    className={`rounded-xl border p-2.5 disabled:opacity-50 ${ouvindo ? "border-red-600 bg-red-600 text-white" : ""}`}
+                    style={ouvindo ? undefined : { borderColor: "var(--border)" }}
+                  >
+                    {ouvindo ? <Square className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+                  </button>
+                ) : null}
                 <input
                   ref={arquivo}
                   type="file"
@@ -264,6 +302,8 @@ export function ConversaPainel({ userId, gestor, conversaId, onTrocarConversa }:
                   }}
                 />
                 <textarea
+                  ref={campo}
+                  readOnly={ouvindo}
                   aria-label="Descreva o problema"
                   placeholder="Descreva o problema"
                   rows={2}
@@ -287,7 +327,7 @@ export function ConversaPainel({ userId, gestor, conversaId, onTrocarConversa }:
                 />
                 <button
                   type="submit"
-                  disabled={enviando || (!texto.trim() && prints.length === 0)}
+                  disabled={enviando || ouvindo || (!texto.trim() && prints.length === 0)}
                   className="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold disabled:opacity-50"
                   style={{ background: "var(--primary)", color: "var(--primary-foreground)" }}
                 >

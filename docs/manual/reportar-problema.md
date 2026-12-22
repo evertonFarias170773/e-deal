@@ -31,6 +31,7 @@ Cada chamado registrado vira, sozinho, uma tarefa no painel [Tarefas](tarefas.md
 | **Nova conversa** | À esquerda do chat (no celular, acima) | Começa um assunto do zero |
 | Título da conversa | Lista abaixo de **Nova conversa** | Reabre uma das suas 30 conversas mais recentes |
 | Ícone de imagem (texto: "Anexar print") | Ao lado do campo de escrever | Escolhe um print no computador |
+| Ícone de microfone (texto: "Falar") | Ao lado do ícone de imagem, nos navegadores que têm ditado | Escreve no campo o que você fala. Enquanto ouve, fica vermelho (texto: "Parar de ouvir") |
 | **Descreva o problema** | Campo de escrever | Onde você conta o problema. Enter envia; Shift + Enter pula linha; Ctrl+V cola o print |
 | Ícone X (texto: "Tirar print") | Sobre a miniatura do print | Tira o print antes de enviar |
 | **Enviar** | À direita do campo | Manda a mensagem |
@@ -53,6 +54,15 @@ Cada chamado registrado vira, sozinho, uma tarefa no painel [Tarefas](tarefas.md
 5. Se a IA fizer uma pergunta, responda na mesma conversa. Ela pergunta uma coisa por vez. Se não souber, diga que não sabe.
 6. Se você não disse o pedido, a IA procura e mostra os pedidos que podem ser. Responda qual é. Sem pedido, o chamado não é registrado (veja abaixo).
 7. Quando ela entender, o chamado aparece embaixo, em **Chamados desta conversa**.
+
+### Falar em vez de digitar
+
+1. Clique no ícone de microfone. Na primeira vez, o navegador pergunta se o site pode usar o microfone: permita.
+2. Fale. Aparece "Ouvindo..." e o texto entra no campo, depois do que já estava escrito.
+3. Clique no botão vermelho para parar. Depois de um tempo em silêncio, o navegador também pode parar sozinho; o texto fica.
+4. Revise, principalmente os números de pedido, cobrança e nota, e clique em **Enviar**.
+
+O ditado nunca envia sozinho: enquanto ele ouve, o campo e o **Enviar** ficam travados.
 
 ### Quando você não sabe o número do pedido
 
@@ -116,6 +126,8 @@ O gasto é da conversa. Se ela gerou mais de um chamado, o valor é dividido por
 - Cancelar a tarefa não muda o chamado: ele continua aberto até alguém mudar o status dele.
 - "Sem tarefa no painel" aparece no chamado registrado antes de 22/12/2026 ou quando a tarefa não pôde ser criada. O chamado vale do mesmo jeito; acompanhe por aqui.
 - O texto e os prints são enviados à IA da Anthropic para análise. Não mande senha.
+- O Vibe não grava áudio: só recebe o texto que você enviar. Para virar texto, a fala é tratada pelo navegador; no Chrome, ela vai para os servidores do Google. Não dite senha.
+- Para falar, use o Google Chrome. No Edge o microfone aparece, mas o ditado pode não funcionar. No Firefox não aparece: digite.
 - CPF, CNPJ, linha digitável, chave PIX e links de pagamento não são consultados pela IA. O que estiver escrito no print ela consegue ler.
 
 ## O que não confundir
@@ -131,6 +143,10 @@ O gasto é da conversa. Se ela gerou mais de um chamado, o valor é dividido por
 | "A análise demorou mais que o limite." | O problema exigiu muitas consultas | Clique em **Tentar de novo**: continua do que já foi lido |
 | "A resposta anterior ainda está sendo preparada." | A mesma conversa está respondendo, talvez em outra janela | Espere até 2 minutos |
 | "Ainda não registrei: ... Falta saber de qual pedido se trata." | O chamado estava sem pedido | Diga o número do pedido ou o cliente, ou responda "registrar assim mesmo" |
+| "O navegador bloqueou o microfone." | A permissão foi negada | Clique no ícone ao lado do endereço do site, permita o microfone e tente de novo |
+| "Nenhum microfone encontrado." | O computador não tem microfone ligado | Ligue um microfone ou digite |
+| "Não ouvi nada." | O navegador não captou fala | Confira o microfone e fale de novo |
+| "O ditado funciona melhor no Google Chrome." | Você está no Edge, e ele não conseguiu transcrever a fala | Abra o Vibe no Chrome ou digite |
 | "Este chamado já tem tarefa e não volta para Novo." | O chamado já foi para o painel de Tarefas | Use **Em andamento** ou **Resolvido** |
 | "A IA ainda não está configurada" | Falta a chave da IA no servidor | Avise o Everton |
 | "A IA não aceitou responder a esta mensagem." | A IA recusou o conteúdo | Escreva de outro jeito ou comece outra conversa |
