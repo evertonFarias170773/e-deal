@@ -370,7 +370,7 @@ Authorization: Bearer <token>
 - `pagamentos`: sem cobrança cancelada, estornada ou recusada. `situacao_codigo` pode ser `PAGO`, `EM_CONFERENCIA` (pago, à espera da conferência), `A_VENCER`, `VENCIDO` ou `A_PAGAR`. `link` é a página da cobrança no banco e só vem em cobrança aberta e não vencida.
 - `valores`: o total e o pago seguem a mesma conta da área do cliente `/p/`. Em pedido cancelado, `a_pagar` é 0.
 - `link_pagamento`: a área do cliente `/p/`, só quando o pedido espera pagamento e há saldo. Quando há saldo mas não há link (valor em revisão, pedido avulso, cadastro sem CPF/CNPJ...), `aviso_pagamento` traz o motivo em texto para o cliente.
-- `notas`: NF-e, NF-e de remessa e NFS-e **autorizadas, de produção e não canceladas**, o mesmo filtro do portal do parceiro. `pdf` e `xml` são caminhos desta API, `null` quando o arquivo não foi guardado.
+- `notas`: `tipo` é "NF-e", "NF-e de remessa", "NF-e de devolução" (desde 21/12/2026) ou "NFS-e". Só notas **autorizadas, de produção e não canceladas**, o mesmo filtro do portal do parceiro. `pdf` e `xml` são caminhos desta API, `null` quando o arquivo não foi guardado.
 - `link_arte`: o link ativo do portal de aprovação de arte do pedido, o mesmo do botão da lista do Vibe. `null` quando não há link.
 - Nunca vêm: custo, margem, comissão, observações, chat, vendedor, dados do pagador ou faturado, PIX copia-e-cola.
 

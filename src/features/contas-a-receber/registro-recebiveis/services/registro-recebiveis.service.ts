@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { tituloEstaAtivo, tituloOcupaACobranca } from "@/features/contas-a-receber/lib/titulo-da-cobranca";
 import { PAGAMENTOS_V2_SELECT } from "@/features/cobrancas/services/pagamentos-v2.service";
 import { mapSupabasePagamentoV2RowToCobranca } from "@/features/cobrancas/mappers";
+import { comPagadorAtual, lerPagadoresAtuais } from "@/features/cobrancas/lib/pagador-atual";
 import type { SupabasePagamentoV2Row } from "@/features/cobrancas/types.supabase";
 import type { Cobranca } from "@/features/cobrancas/types";
 import type {
@@ -163,6 +164,16 @@ export async function getRecebiveisParaRegistro(): Promise<RecebiveisParaRegistr
     };
   }
 
+  // Sem título, a cobrança acompanha o pagador atual do pedido (22/12/2026).
+  const pagadores = await lerPagadoresAtuais(client, idInts);
+
+  if (!pagadores) {
+    return {
+      itens: [],
+      errorMessage: "Não foi possível conferir o pagador atual dos pedidos."
+    };
+  }
+
   // Pedido que ja gerou titulo — boleto ou deposito, que sao a mesma linha em
   // `boletos` e so diferem por `deposito_conta` — sai desta lista: ele passa a
   // viver na Carteira. E o mesmo desfecho de quando o boleto e gerado aqui na
@@ -174,7 +185,7 @@ export async function getRecebiveisParaRegistro(): Promise<RecebiveisParaRegistr
   // `id_pagamento`, segue escondendo o pedido inteiro (ver titulo-da-cobranca).
   const itens: RecebivelParaRegistro[] = mapeados
     .map(({ row, cobranca }) => ({
-      cobranca,
+      cobranca: comPagadorAtual(cobranca, pagadores.get(cobranca.id_int)),
       plano: resolvePlano(row),
       possuiBoletos:
         cobranca.id_int > 0 &&

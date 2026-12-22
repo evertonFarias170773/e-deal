@@ -11,6 +11,7 @@ import { useAuth } from "@/features/auth/AuthProvider";
 import type { Cobranca, ModeloCobranca } from "@/features/cobrancas/types";
 import { listarModelosCobranca, parcelasDoModelo } from "@/features/cobrancas/services/modelos-cobranca";
 import { referenciaDoBoleto, referenciaRepetida, referenciasDoLancamento } from "@/features/cobrancas/lib/referencia-do-boleto";
+import { comPagadorAtual, lerPagadoresAtuais, type PagadorAtual } from "@/features/cobrancas/lib/pagador-atual";
 import { tituloOcupaACobranca } from "@/features/contas-a-receber/lib/titulo-da-cobranca";
 import { COLUNAS_NFSE_DO_PEDIDO, escolherNfseAutorizadaDoPedido, type NfseCandidata } from "@/features/nfse/lib/financeiro-nfse";
 import {
@@ -246,6 +247,13 @@ export function PrepararBoletosModal({
     origemNfe ? montarParcelasFiscais(origemNfe) : preenchida ? montarParcelasDaCondicao(preenchida, cobranca) : []
   );
   const [validationError, setValidationError] = useState<string | null>(null);
+
+  // Pagador relido na confirmação, quando mudou com a janela aberta (22/12/2026).
+  const [pagadorRelido, setPagadorRelido] = useState<{ idInt: number; pagador: PagadorAtual } | null>(null);
+  const cobrancaNoPagador = comPagadorAtual(
+    cobranca,
+    pagadorRelido?.idInt === Number(cobranca.id_int) ? pagadorRelido.pagador : undefined
+  );
 
   /** Origem NF: parcelas vêm do documento fiscal e não podem ser recalculadas. */
   const origemEhNfe = Boolean(origemNfe);
@@ -722,6 +730,23 @@ export function PrepararBoletosModal({
       const client = getSupabaseClient();
       if (!client) throw new Error("Sistema indisponivel no momento. Tente novamente.");
 
+      // O título sai no nome do pagador ATUAL do pedido. Se ele não é o que a
+      // janela mostra, mostra o novo e pede outra confirmação: nada foi gravado.
+      const idIntDaCobranca = Number(cobranca.id_int);
+      const pagadores = await lerPagadoresAtuais(client, [idIntDaCobranca]);
+      if (!pagadores) {
+        setValidationError("Não foi possível conferir o pagador atual do pedido. Nada foi gravado. Tente novamente.");
+        return;
+      }
+      const pagadorAtual = pagadores.get(idIntDaCobranca);
+      if (pagadorAtual && pagadorAtual.idCliente !== Number(cobrancaNoPagador.id_cliente)) {
+        setPagadorRelido({ idInt: idIntDaCobranca, pagador: pagadorAtual });
+        setValidationError(
+          `O pagador do pedido é ${pagadorAtual.nome}. Confira os dados e confirme o lançamento de novo.`
+        );
+        return;
+      }
+
       // A referência de cada parcela (regra em lib/referencia-do-boleto). Vai
       // igual em `ext_reference` e `n_doc_boleto`, e tem de ser única: duas
       // linhas com a mesma referência colidem em `idx_boletos_n_doc_boleto_ativo`.
@@ -777,11 +802,11 @@ export function PrepararBoletosModal({
 
         return {
           id_int: cobranca.id_int,
-          id_cliente: cobranca.id_cliente,
+          id_cliente: cobrancaNoPagador.id_cliente,
           id_empresa: empresaEscolhidaId,
           empresa: empresaEscolhidaNome,
-          nome_cliente: cobranca.cliente,
-          documento: cobranca.documento,
+          nome_cliente: cobrancaNoPagador.cliente,
+          documento: cobrancaNoPagador.documento,
           // Vindo de NF, número e ref saem da nota escolhida, não do campo da
           // tela (que nem é editável neste modo).
           n_nf: origemNfe
@@ -837,7 +862,15 @@ export function PrepararBoletosModal({
       try {
         const { data: patchData, error: patchError } = await client
           .from("pagamentos_v2")
-          .update({ boleto_enviadoo: true, id_empresa: empresaEscolhidaId, empresa: empresaEscolhidaNome })
+          .update({
+            boleto_enviadoo: true,
+            id_empresa: empresaEscolhidaId,
+            empresa: empresaEscolhidaNome,
+            // A cobrança fica no mesmo pagador do título que acabou de nascer.
+            id_cliente: cobrancaNoPagador.id_cliente,
+            cliente: cobrancaNoPagador.cliente,
+            documento: cobrancaNoPagador.documento
+          })
           .eq("id", cobranca.id)
           .select();
         
@@ -962,13 +995,13 @@ export function PrepararBoletosModal({
                 <div>
                   <span className="text-slate-400 block uppercase tracking-wider text-[9px] font-bold">Cliente</span>
                   <strong className="text-slate-800 text-sm block truncate font-medium">
-                    {cobranca.cliente}
+                    {cobrancaNoPagador.cliente}
                   </strong>
                 </div>
                 <div>
                   <span className="text-slate-400 block uppercase tracking-wider text-[9px] font-bold">Documento</span>
                   <strong className="text-slate-800 text-sm block font-mono font-medium">
-                    {cobranca.documento || "Não informado"}
+                    {cobrancaNoPagador.documento || "Não informado"}
                   </strong>
                 </div>
                 <div>

@@ -1,6 +1,6 @@
 # Registro de recebíveis
 
-> **Última revisão:** 20/11/2026 (o boleto da Ideal Birô passa a ser emitido no C6; título antigo da Birô segue no Banco Inter até o fim). 06/11/2026 (títulos contam por cobrança: a entrada em boleto não esconde a parte faturada)
+> **Última revisão:** 22/12/2026 (a cobrança sem título acompanha o pagador atual do pedido). 20/11/2026 (o boleto da Ideal Birô passa a ser emitido no C6; título antigo da Birô segue no Banco Inter até o fim). 06/11/2026 (títulos contam por cobrança: a entrada em boleto não esconde a parte faturada)
 > **Caminho no menu:** Financeiro → Registro de recebíveis
 > **Endereço:** `/contas-a-receber/registro`
 
@@ -55,6 +55,10 @@ Uma cobrança aparece aqui quando todas estas condições valem:
 - A proposta não tem **nenhum** título ativo na Carteira. Título a vencer, vencido ou pago conta como ativo; só o cancelado não conta.
 
 Assim que os títulos são gerados, a cobrança sai da lista.
+
+O **Cliente** da linha é o pagador atual do pedido. Se o pagador for trocado na proposta antes de gerar os títulos, a lista e o boleto saem no nome do novo pagador. Título já gerado não muda: continua no nome de quem estava nele.
+
+Se o pagador mudar com a janela **Preparar Cobrança** aberta, o sistema mostra o novo pagador e pede para confirmar o lançamento de novo.
 
 Os cartões do topo somam a lista inteira, sem olhar a busca e o filtro de empresa. Os filtros ficam no endereço da página: sobrevivem a atualizar a tela e podem ser enviados por link.
 
@@ -179,6 +183,7 @@ Arquivos de código de onde esta ficha saiu. O `scripts/checar-manual.mjs` lê e
 - `src/app/(erp)/contas-a-receber/registro/page.tsx`
 - `src/features/contas-a-receber/registro-recebiveis/`
 - `src/features/cobrancas/PrepararBoletosModal.tsx`
+- `src/features/cobrancas/lib/pagador-atual.ts`
 - `src/features/cobrancas/lib/referencia-do-boleto.ts`
 - `src/features/contas-a-receber/ContasReceberPage.tsx`
 - `src/features/contas-a-receber/lib/titulo-da-cobranca.ts`

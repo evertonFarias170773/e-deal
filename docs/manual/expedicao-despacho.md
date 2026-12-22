@@ -222,13 +222,15 @@ O primeiro envio (data, rastreio, endereço, transportadora) fica guardado no re
 4. Confirmar coleta, retirada e entrega no principal levam junto o complemento que está no mesmo status.
 5. Se o complemento não acompanhou o despacho, abra **Despachar** no próprio complemento para repetir o passo.
 
-### Cancelar a prepostagem
+### Cancelar a prepostagem dos Correios e imprimir a declaração de conteúdo
+
+#### Cancelar a prepostagem
 
 1. Cancele a prepostagem no portal dos Correios. O Vibe não cancela nos Correios.
 2. No menu do pedido, clique em **Marcar prepostagem como cancelada** (só administrador da Expedição).
 3. O rastreio e a etiqueta oficial somem da tela, e uma nova prepostagem pode ser gerada.
 
-### Imprimir a declaração de conteúdo
+#### Imprimir a declaração de conteúdo
 
 1. No menu do pedido, clique em **Declaração de conteúdo**.
 2. O PDF abre com remetente, destinatário e os itens do pedido.

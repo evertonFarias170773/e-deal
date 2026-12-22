@@ -67,10 +67,27 @@ falso.responder("boletos:select", {
   ],
   error: null
 });
+// 24253: pagador trocado depois da cobrança (22/12/2026). Os outros seguem no cliente.
+falso.responder("propostas:select", {
+  data: [
+    { id_int: 24253, id_cliente: 54430, id_faturado: 66424 },
+    { id_int: 30000, id_cliente: 54430, id_faturado: null },
+    { id_int: 30001, id_cliente: 54430, id_faturado: 54430 }
+  ],
+  error: null
+});
+falso.responder("clientes:select", {
+  data: [
+    { id_cliente: 54430, nome: "CLIENTE", documento: "04464148000138" },
+    { id_cliente: 66424, nome: "PAGADOR NOVO", documento: "49.628.631/0001-49" }
+  ],
+  error: null
+});
 const r = await getRecebiveisParaRegistro();
 const ids = r.itens.map((i) => i.cobranca.id_pagamento);
 confere("sem erro", r.errorMessage === null, r.errorMessage);
 confere("24253 aparece só com a parte faturada (24253-C, R$ 6.719,45)", ids.length === 1 && ids[0] === "24253-C" && r.itens[0].cobranca.valor === 6719.45, r.itens.map((i) => [i.cobranca.id_pagamento, i.cobranca.valor]));
+confere("a linha sai no pagador atual do pedido", r.itens[0]?.cobranca.cliente === "PAGADOR NOVO" && r.itens[0]?.cobranca.documento === "49628631000149" && r.itens[0]?.cobranca.id_cliente === 66424, r.itens[0]?.cobranca);
 confere("faturado com título próprio continua fora", !ids.includes("30000-A"));
 confere("faturado com título legado sem vínculo continua fora", !ids.includes("30001-A"));
 const consulta = falso.chamadas.find((c) => c.tabela === "pagamentos_v2");
