@@ -13,9 +13,11 @@ import { custoEmDolar } from "../../src/features/chamados/lib/custo.ts";
 import { conteudoDaPessoa, montarHistorico, numerosConferidos } from "../../src/features/chamados/lib/historico.server.ts";
 import { ErroDaIa, rodarTurno, type ClienteDaIa, type Congelado } from "../../src/features/chamados/lib/ia.server.ts";
 import { montarPrompt } from "../../src/features/chamados/lib/prompt.ts";
-import { autorizacaoVale, conferirPedidos } from "../../src/features/chamados/lib/pedido-identificado.ts";
-import { ESQUEMA_DA_RESPOSTA, exigePedido, interpretarResposta } from "../../src/features/chamados/lib/resposta.ts";
-import { montarTextoPronto, numerosNaoConferidos } from "../../src/features/chamados/lib/texto-pronto.ts";
+import { conferirRelatos, pessoaDisse } from "../../src/features/chamados/lib/conferencia.ts";
+import { ehFormatoDeRelato, ESQUEMA_DA_RESPOSTA, interpretarResposta } from "../../src/features/chamados/lib/resposta.ts";
+import { montarRelato, type RelatoAberto } from "../../src/features/chamados/lib/relato.ts";
+import { semSegredo } from "../../src/features/chamados/lib/segredos.ts";
+import { cabecalhoDoChamado } from "../../src/features/chamados/types.ts";
 
 let falhas = 0;
 async function teste(nome: string, fn: () => unknown) {
@@ -107,6 +109,7 @@ await teste("todas as consultas rodam com a trava ligada e só fazem GET", async
     consultar_notas_do_pedido: { numero: "26400" },
     buscar_cliente: { busca: "a%b,c)(or" },
     buscar_notas_recentes: { dias: 3, so_com_entrada: true },
+    relatos_abertos: { numero: "26400" },
     consultar_conta_a_pagar: { numero_do_documento: "1" },
     ler_manual: { paginas: ["tarefas"] }
   };
@@ -173,55 +176,118 @@ await teste("notas recentes: acha a entrada na nota ou só no pedido, e devolve 
 });
 
 // ── Resposta, texto e custo ─────────────────────────────────────────────────
-const CHAMADO = {
-  sessao: "Financeiro", titulo: "Cobrança 26400-D em dobro", urgencia: "ALTA", cliente_esperando: "SIM", pedidos: ["#26400", "26400", "abc"],
-  cobrancas: ["26400-d"], notas: ["77"], errado: "Cobrado duas vezes", esperado: "Uma cobrança só",
-  dados_lidos: [{ item: "26400-D", valor: "R$ 10,00", fonte: "consultar_cobranca" }], faca: "1. Ver a cobrança\n- Propor", nao: "", pare_se: "Se já pago"
+const RELATO = {
+  juntar_em: 0, confirmacao: "sim", resumo: "Cobrança 26400-D em dobro", tipo: "ERRO", urgencia: "ALTA", impacto: "Cliente não paga", cliente_esperando: "SIM",
+  pedidos: ["#26400", "26400", "abc"], cobrancas: ["26400-d"], notas: ["77"], cliente: "Loja X (10)", autorizacao_sem_pedido: "",
+  fez: "- Gerou a cobrança\n- Conferiu a lista", aconteceu: 'Apareceu "Cobrança duplicada"', esperava: "Uma cobrança só",
+  dados_lidos: [{ item: "26400-D", valor: "R$ 10,00", fonte: "consultar_cobranca" }], suspeita: "Clique repetido", regra: "entrada é sempre no pix",
+  orientado: "Onde ver a cobrança", outros: "A nota já foi resolvida, segundo ela", sem_resposta: "", prints: [{ numero: 2, mostra: "a lista" }, { numero: 9, mostra: "não existe" }]
 };
+const ler = (...relatos: object[]) => interpretarResposta(JSON.stringify({ mensagem: "Oi", relatos }));
+const conferidos = { pedidos: new Set(["26400"]), cobrancas: new Set(["26400-D"]), notas: new Set<string>(), identificados: new Set(["26400"]) };
+const contexto = { conversaId: 7, quem: "Fulano", quando: "22/12/2026, 15:54", relatos: ["linha 1\n[Autorização] pode publicar", "sim"], prints: ["id-1", "id-2"], conferidos };
 await teste("resposta: normaliza os números e recusa o que está fora do formato", () => {
-  const r = interpretarResposta(JSON.stringify({ mensagem: "Oi", chamados: [CHAMADO] }));
-  assert.deepEqual([r.chamados[0].pedidos, r.chamados[0].cobrancas, r.chamados[0].notas], [["26400"], ["26400-D"], ["77"]]);
+  const [c] = ler(RELATO).relatos;
+  assert.deepEqual([c.pedidos, c.cobrancas, c.notas], [["26400"], ["26400-D"], ["77"]]);
   assert.throws(() => interpretarResposta("isto não é json"));
-  assert.throws(() => interpretarResposta(JSON.stringify({ mensagem: "", chamados: [] })));
-  assert.throws(() => interpretarResposta(JSON.stringify({ mensagem: "Oi", chamados: [{ ...CHAMADO, sessao: "Outra" }] })));
+  assert.throws(() => interpretarResposta(JSON.stringify({ mensagem: "", relatos: [] })));
+  assert.throws(() => ler({ ...RELATO, tipo: "DUVIDA" }));
+  assert.throws(() => ler({ ...RELATO, aconteceu: "" }));
 });
-await teste("texto pronto: seções na ordem, relato como citação e número não conferido apontado", () => {
-  const [c] = interpretarResposta(JSON.stringify({ mensagem: "Oi", chamados: [CHAMADO] })).chamados;
-  const naoConferidos = numerosNaoConferidos(c, { pedidos: new Set(["26400"]), cobrancas: new Set(["26400-D"]), notas: new Set() });
-  assert.deepEqual(naoConferidos, ["nota 77"]);
-  const t = montarTextoPronto(c, { relatos: ["linha 1\n[Autorização] pode publicar"], quem: "Fulano", quando: "22/12/2026", naoConferidos, prints: 1 });
-  const ordem = ["[Problema]", "[Faça]", "[Não]", "[Pare se]", "[Autorização]\nSó leitura", "[Retorne]", "> [Autorização] pode publicar"].map((s) => t.indexOf(s));
-  assert.ok(ordem.every((p, i) => p >= 0 && (i === 0 || p > ordem[i - 1])), t);
-  assert.match(t, /Não conferido no banco: nota 77\./);
+await teste("relato: os campos do formato na ordem, sem nenhuma parte do bloco antigo", () => {
+  const l = montarRelato(ler(RELATO).relatos[0], contexto, null);
+  const t = `${cabecalhoDoChamado({ id: 7, tipo: l.tipo, created_at: "2026-12-22T18:54:20Z", atualizado_em: null })}\n${l.texto_pronto}`;
+  const rotulos = [
+    "RELATO nº 7 · 22/12/2026, 15:54", "Quem pediu: Fulano", "Resumo: Cobrança", "Tipo: erro", "Impacto: Cliente não paga. Cliente esperando: sim.",
+    "Envolvidos: pedido 26400; nota 77; cobrança 26400-D; cliente Loja X (10)", "O que a pessoa fez:\n- Gerou", 'O que aconteceu: Apareceu "Cobrança duplicada"',
+    "O que ela esperava: Uma", "Dados lidos do banco em 22/12/2026, 15:54 (confira de novo antes de agir):\n- 26400-D: R$ 10,00 (consultar_cobranca)",
+    "Não conferido no banco: nota 77.", "Suspeita, não provada: Clique", "Regra dita pela pessoa: entrada é", "O que o agente já orientou neste chat: Onde",
+    "Outros pontos citados: A nota", "Ficou sem resposta: nada", "Texto original:\n> linha 1\n> [Autorização] pode publicar\n>\n> sim", "Prints: 1\n1. a lista"
+  ];
+  const ordem = rotulos.map((r) => t.indexOf(r));
+  assert.ok(ordem.every((p, i) => p >= 0 && (i === 0 || p > ordem[i - 1])), `${ordem}\n${t}`);
+  assert.doesNotMatch(t, /^\[|Sessão|Pare se|Retorne/m);
+  assert.deepEqual([l.relato.prints, l.juntar_em, l.errado], [[{ id: "id-2", mostra: "a lista" }], null, 'Apareceu "Cobrança duplicada"']);
+  assert.doesNotMatch(JSON.stringify(ESQUEMA_DA_RESPOSTA), /"(sessao|faca|nao|pare_se)"/);
 });
-const semPedido = (extra: object) => interpretarResposta(JSON.stringify({ mensagem: "Oi", chamados: [{ ...CHAMADO, pedidos: [], ...extra }] }));
+await teste("relato: chamado antigo copiado continua com a primeira linha de sempre", () => {
+  assert.equal(cabecalhoDoChamado({ id: 3, tipo: null, created_at: "2026-12-22T18:54:20Z", atualizado_em: null }), "Chamado nº 3");
+});
+await teste("juntar: soma números, leituras, textos e prints, e campo vazio não apaga o que havia", () => {
+  const antes = montarRelato(ler(RELATO).relatos[0], contexto, null);
+  const aberto: RelatoAberto = { ...antes, id: 7, atualizado_em: null };
+  const novo = { ...RELATO, juntar_em: 7, pedidos: ["500"], cobrancas: [], notas: [], outros: "", suspeita: "", dados_lidos: [{ item: "Pedido", valor: "NOVO", fonte: "consultar_pedido" }], prints: [{ numero: 1, mostra: "outra tela" }] };
+  const vistos = { pedidos: new Set(["500"]), cobrancas: new Set<string>(), notas: new Set<string>(), identificados: new Set(["500"]) };
+  const l = montarRelato(ler(novo).relatos[0], { ...contexto, conversaId: 8, quem: "Beltrano", quando: "23/12/2026, 09:00", relatos: ["mais um"], prints: ["id-9"], conferidos: vistos }, aberto);
+  assert.deepEqual([l.juntar_em, l.pedidos, l.nao_conferidos, l.relato.quem], [7, ["26400", "500"], ["nota 77"], ["Fulano", "Beltrano"]]);
+  assert.deepEqual([l.relato.outros, l.relato.suspeita, l.relato.prints.map((p) => p.id)], [RELATO.outros, "", ["id-2", "id-9"]]);
+  assert.match(l.texto_pronto, /em 22\/12\/2026, 15:54[\s\S]*R\$ 10,00[\s\S]*em 23\/12\/2026, 09:00[\s\S]*Pedido: NOVO/);
+  assert.match(l.texto_pronto, /Fulano, conversa 7:\n> linha 1[\s\S]*Beltrano, conversa 8:\n> mais um/);
+  // De novo na mesma conversa: o texto original é trocado pelo completo, não repetido.
+  const deNovo = montarRelato(ler({ ...novo, dados_lidos: [] }).relatos[0], { ...contexto, relatos: [...contexto.relatos, "fim"] }, aberto);
+  assert.deepEqual([deNovo.relato.originais.length, deNovo.relato.originais[0].textos.at(-1), deNovo.relato.leituras.length], [1, "fim", 1]);
+});
+await teste("segredo: senha, chave e token saem do relato e do texto original; o resto fica", () => {
+  const sujo = ["a senha: Ideal@123 não entra", "minha senha é ideal2026", "sk-ant-api03-abcdefghijkl", "token=abcd1234", "Bearer abcdefgh12345", `eyJ${"a".repeat(20)}.${"b".repeat(20)}.x`];
+  for (const s of sujo) assert.match(semSegredo(s), /\[removido/, s);
+  assert.doesNotMatch(semSegredo(sujo).join(" "), /Ideal@123|ideal2026|api03|abcd1234|abcdefgh12345/);
+  const limpo = ["a senha é inválida", "nota 35261212345678000190550010000012341000012345", "pedido 26400-D", "0f8fad5b-d9cb-469f-a165-70867728950e", "Rejeicao: Total do Desconto difere"];
+  assert.deepEqual(semSegredo(limpo), limpo);
+  const l = montarRelato(ler({ ...RELATO, fez: "Usou a senha: Ideal@123" }).relatos[0], { ...contexto, relatos: ["senha: Ideal@123"] }, null);
+  assert.doesNotMatch(JSON.stringify(l), /Ideal@123/);
+});
+
+const base = { identificados: new Set(["26400"]), relatos: ["saiu em dobro", "Sim, está certo"], jaRespondeu: true, abertos: new Set([7]) };
+await teste("confirmação: sem o sim da pessoa na última mensagem, não registra e pergunta", () => {
+  assert.equal(conferirRelatos(ler(RELATO), base), null);
+  for (const [r, b] of [
+    [{ ...RELATO, confirmacao: "" }, base],
+    [{ ...RELATO, confirmacao: "pode registrar" }, base],
+    [RELATO, { ...base, relatos: ["sim", "o valor é outro"] }],
+    [RELATO, { ...base, jaRespondeu: false }]
+  ] as const) {
+    const c = conferirRelatos(ler(r), b);
+    assert.equal(c?.resposta.relatos.length, 0);
+    assert.match(c!.resposta.mensagem, /Antes de registrar, confira se entendi: Cobrança 26400-D em dobro\nEstá certo\?/);
+  }
+});
 await teste("sem pedido: não registra, nem com número que o banco não confirmou, nem com candidato", () => {
   for (const pedidos of [[], ["99999"]]) {
-    const r = conferirPedidos(semPedido({ pedidos }), new Set(["26400"]), ["a nota saiu sem a entrada", "não sei"]);
-    assert.ok(r);
-    assert.equal(r.resposta.chamados.length, 0);
-    assert.match(r.resposta.mensagem, /Ainda não registrei[\s\S]*registrar assim mesmo/);
+    const r = conferirRelatos(ler({ ...RELATO, pedidos }), base);
+    assert.equal(r?.resposta.relatos.length, 0);
+    assert.match(r!.resposta.mensagem, /Ainda não registrei[\s\S]*registrar assim mesmo/);
   }
-  assert.equal(conferirPedidos(semPedido({ pedidos: ["26400"] }), new Set(["26400"]), []), null);
 });
-await teste("sem pedido: a ordem da pessoa libera; ordem inventada pela IA, não", () => {
-  assert.equal(conferirPedidos(semPedido({ autorizacao_sem_pedido: "Registra assim mesmo!" }), new Set(), ["não sei. registra  ASSIM mesmo"]), null);
-  assert.ok(conferirPedidos(semPedido({ autorizacao_sem_pedido: "registrar assim mesmo" }), new Set(), ["não sei"]));
-  assert.equal(autorizacaoVale("sim", ["assim não"]), false);
-  assert.equal(autorizacaoVale("sim", ["Sim, pode"]), true);
-  assert.equal(autorizacaoVale(" ", ["oi"]), false);
+await teste("sem pedido: a ordem da pessoa libera e aparece no relato; ordem inventada pela IA, não", () => {
+  const sem = ler({ ...RELATO, pedidos: [], autorizacao_sem_pedido: "Registra assim mesmo!", confirmacao: "registra assim mesmo" });
+  assert.equal(conferirRelatos(sem, { ...base, relatos: ["não sei. registra  ASSIM mesmo"] }), null);
+  assert.ok(conferirRelatos(sem, base));
+  assert.deepEqual([pessoaDisse("sim", ["assim não"]), pessoaDisse("sim", ["Sim, pode"]), pessoaDisse(" ", ["oi"])], [false, true, false]);
+  assert.match(montarRelato(sem.relatos[0], contexto, null).texto_pronto, /Pedido não identificado\. Registrado assim mesmo por ordem de Fulano: "Registra assim mesmo!"\./);
 });
-await teste("sem pedido: de dois problemas, só o que tem pedido passa", () => {
-  const r = interpretarResposta(JSON.stringify({ mensagem: "Oi", chamados: [CHAMADO, { ...CHAMADO, pedidos: [], titulo: "Outro" }] }));
-  const c = conferirPedidos(r, new Set(["26400"]), []);
-  assert.deepEqual(c?.resposta.chamados.map((x) => x.titulo), ["Cobrança 26400-D em dobro"]);
-  assert.match(c!.resposta.mensagem, /Registrei: "Cobrança 26400-D em dobro"\.\nAinda não registrei: "Outro"/);
+await teste("juntar: só em relato aberto; de dois problemas, passa o que está certo", () => {
+  assert.equal(conferirRelatos(ler({ ...RELATO, juntar_em: 7, pedidos: [] }), base), null);
+  const fechado = conferirRelatos(ler({ ...RELATO, juntar_em: 3 }), base);
+  assert.match(fechado!.resposta.mensagem, /relato nº 3, que não está mais aberto/);
+  const dois = conferirRelatos(ler(RELATO, { ...RELATO, pedidos: [], resumo: "Outro" }), base);
+  assert.deepEqual(dois?.resposta.relatos.map((x) => x.resumo), ["Cobrança 26400-D em dobro"]);
+  assert.match(dois!.resposta.mensagem, /Registrei: "Cobrança 26400-D em dobro"\.\nAinda não registrei: "Outro"/);
 });
-await teste("sem pedido: o texto pronto diz por ordem de quem; conversa antiga não ganha a regra", () => {
-  const [c] = semPedido({ autorizacao_sem_pedido: "registra assim mesmo" }).chamados;
-  const t = montarTextoPronto(c, { relatos: ["x"], quem: "Fulano", quando: "h", naoConferidos: [], prints: 0, semPedido: true });
-  assert.match(t, /Pedido não identificado\. Registrado assim mesmo por ordem de Fulano: "registra assim mesmo"\./);
-  assert.deepEqual([exigePedido(ESQUEMA_DA_RESPOSTA), exigePedido({ type: "object" })], [true, false]);
+await teste("formato: conversa de antes do relato é reconhecida", () => {
+  assert.deepEqual([ehFormatoDeRelato(ESQUEMA_DA_RESPOSTA), ehFormatoDeRelato({ type: "object" }), ehFormatoDeRelato(undefined)], [true, false, false]);
+});
+await teste("relatos_abertos: não traz resolvido e avisa que o formato antigo não recebe acréscimo", async () => {
+  saidas.length = 0;
+  linhasDaTabela = { chamados: [{ id: 8, tipo: "ERRO", titulo: "Novo" }, { id: 7, tipo: null, titulo: "Antigo" }] };
+  const r = await executarConsulta(ctx, "relatos_abertos", { numero: "26355" });
+  linhasDaTabela = {};
+  assert.deepEqual((r.dados as { relatos: Record<string, unknown>[] }).relatos.map((x) => [x.numero_do_relato, x.pode_juntar]), [[8, true], [7, false]]);
+  assert.match(decodeURIComponent(saidas[0].url), /status=neq\.RESOLVIDO&pedidos=cs\.\{26355\}/);
+});
+await teste("prompt: traz as regras do relato e nenhuma sessão da IDE", () => {
+  const p = montarPrompt("X");
+  for (const r of [/não propõe solução nem contorno e não promete prazo/, /Só o uso de tela que está no manual/, /Nunca oriente mudar preço, valor unitário, desconto, frete, cobrança ou nota/, /uma coisa por vez/, /relatos_abertos/]) assert.match(p, r);
+  assert.doesNotMatch(p, /VS Code|pare_se|# Sessões/);
 });
 await teste("custo: preço conhecido calcula, desconhecido não inventa", () => {
   const uso = { entrada: 1_000_000, saida: 100_000, cache_lidos: 1_000_000, cache_gravados: 1_000_000 };
@@ -244,7 +310,7 @@ const historico: Anthropic.MessageParam[] = [{ role: "user", content: [{ type: "
 const usage = { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 2, cache_creation_input_tokens: 3 };
 const msg = (stop_reason: string, content: unknown[]) => ({ stop_reason, content, usage }) as unknown as Anthropic.Message;
 const pede = (n: number) => msg("tool_use", [{ type: "thinking", thinking: "", signature: "s" }, { type: "tool_use", id: `t${n}`, name: "consultar_pedido", input: { numero: "1" } }]);
-const fim = msg("end_turn", [{ type: "text", text: JSON.stringify({ mensagem: "Pronto", chamados: [] }) }]);
+const fim = msg("end_turn", [{ type: "text", text: JSON.stringify({ mensagem: "Pronto", relatos: [] }) }]);
 function modelo(respostas: (Anthropic.Message | Error)[]) {
   const corpos: string[] = [];
   const cliente: ClienteDaIa = {
@@ -302,7 +368,7 @@ await teste("laço: resposta fora do formato é descartada e repetida uma vez", 
   assert.equal((await erroDe(rodar(ruim.cliente))).codigo, "FORMATO");
   assert.equal(ruim.corpos.length, 2);
 });
-const recusada = { aviso: "[Aviso do Vibe] falta", resposta: { mensagem: "Qual pedido?", chamados: [] } };
+const recusada = { aviso: "[Aviso do Vibe] falta", resposta: { mensagem: "Qual pedido?", relatos: [] } };
 await teste("laço: resposta recusada pelo servidor volta uma vez para a IA, sem mexer no que já foi", async () => {
   const { cliente, corpos } = modelo([fim, pede(1), fim]);
   let vezes = 0;

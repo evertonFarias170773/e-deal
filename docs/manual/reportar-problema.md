@@ -1,15 +1,15 @@
-# Reportar problema: contar um erro e gerar o chamado
+# Reportar problema: contar um erro e gerar o relato
 
-> **Última revisão:** 22/12/2026
+> **Última revisão:** 22/12/2026 (o chamado passa a trazer um relato)
 > **Caminho no menu:** Reportar problema (item direto do menu lateral, entre Tarefas e Maestro)
 > **Endereço:** `/reportar-problema`
 > **Acesso:** somente administradores
 
 ## Para que serve
 
-Você conta, em uma conversa, o que está errado no Vibe, do jeito que falaria, e pode colar prints. Uma inteligência artificial (IA) consulta os pedidos, as cobranças e as notas que você citou, pergunta o que faltar e monta o chamado pronto, com um texto para colar na sessão do VS Code que vai resolver.
+Você conta, em uma conversa, o que está errado no Vibe, do jeito que falaria, e pode colar prints. Uma inteligência artificial (IA) consulta os pedidos, as cobranças e as notas que você citou, pergunta o que faltar, mostra um resumo para você confirmar e registra o chamado com um **relato**: o que você fez, o que aconteceu, o que esperava e o que o banco mostra. O Everton leva o relato para quem vai investigar.
 
-A IA só consulta. Ela não muda pedido, cobrança, nota nem cadastro.
+A IA só consulta e relata. Ela não muda pedido, cobrança, nota nem cadastro, não propõe solução e não promete prazo.
 
 Cada chamado registrado vira, sozinho, uma tarefa no painel [Tarefas](tarefas.md) de quem cuida dos chamados. Quem cria a tarefa é o Vibe, não a IA.
 
@@ -19,8 +19,8 @@ Cada chamado registrado vira, sozinho, uma tarefa no painel [Tarefas](tarefas.md
 - Quem não está na lista não vê o item no menu e, se abrir o endereço, encontra "Acesso Negado".
 - A lista de acesso não tem tela: incluir alguém é feito no banco, com autorização do Everton.
 - Há dois níveis:
-  - quem só conversa vê as próprias conversas e os próprios chamados, com o que está errado, o que deveria ser e o status. Não tem **Copiar texto**, custo nem troca de status;
-  - quem cuida dos chamados vê todos, na aba **Chamados**, copia o texto, vê o custo e muda o status.
+  - quem só conversa vê as próprias conversas e os próprios chamados, com o que aconteceu, o que esperava e o status. Não tem **Copiar relato**, custo nem troca de status;
+  - quem cuida dos chamados vê todos, na aba **Chamados**, copia e baixa o relato, vê o custo e muda o status.
 
 ## Botões e ações da tela
 
@@ -36,8 +36,10 @@ Cada chamado registrado vira, sozinho, uma tarefa no painel [Tarefas](tarefas.md
 | Ícone X (texto: "Tirar print") | Sobre a miniatura do print | Tira o print antes de enviar |
 | **Enviar** | À direita do campo | Manda a mensagem |
 | **Tentar de novo** | Faixa amarela, quando a resposta falhou | Continua de onde parou, sem escrever outra vez |
-| **Copiar texto** | No chamado, só para quem cuida dos chamados | Copia o texto pronto, com o número do chamado |
-| **Ver texto** / **Fechar texto** | No chamado, só para quem cuida dos chamados | Mostra ou esconde o texto pronto |
+| **Copiar relato** | No chamado, só para quem cuida dos chamados | Copia o relato inteiro, em texto puro, com número, data e hora |
+| **Ver relato** / **Fechar relato** | No chamado, só para quem cuida dos chamados | Mostra ou esconde o relato |
+| **Baixar relato e prints (N)** | No chamado, só para quem cuida dos chamados | Baixa o relato em um arquivo de texto e os N prints dele. Sem print, o botão é **Baixar relato** |
+| **Copiar texto** / **Ver texto** | Nos chamados do formato anterior | Copia ou mostra o texto como foi registrado |
 | **Abrir conversa** | No chamado, na aba **Chamados** | Abre a conversa que gerou o chamado |
 | Lista de status | No chamado, na aba **Chamados** | Muda para **Novo**, **Em andamento** ou **Resolvido** |
 | **Novo** / **Em andamento** / **Resolvido** | Topo da aba **Chamados** | Filtra a lista pelo status |
@@ -53,7 +55,18 @@ Cada chamado registrado vira, sozinho, uma tarefa no painel [Tarefas](tarefas.md
 4. Clique em **Enviar** e espere. A resposta pode levar até um minuto.
 5. Se a IA fizer uma pergunta, responda na mesma conversa. Ela pergunta uma coisa por vez. Se não souber, diga que não sabe.
 6. Se você não disse o pedido, a IA procura e mostra os pedidos que podem ser. Responda qual é. Sem pedido, o chamado não é registrado (veja abaixo).
-7. Quando ela entender, o chamado aparece embaixo, em **Chamados desta conversa**.
+7. Antes de registrar, a IA mostra um resumo e pergunta se está certo. Responda "sim" ou corrija. Sem a sua confirmação, nada é registrado.
+8. O chamado aparece embaixo, em **Chamados desta conversa**.
+
+Conte também o que já se resolveu: a IA guarda em "Outros pontos citados", e nada se perde.
+
+### Acrescentar algo a um problema já registrado
+
+1. Escreva o que há de novo, na mesma conversa ou em uma **Nova conversa**, com o número do pedido ou do chamado.
+2. Se houver relato aberto do mesmo caso, a IA mostra o resumo atualizado. Confirme.
+3. O chamado continua com o mesmo número e passa a mostrar "Atualizado em".
+
+Só recebe acréscimo o relato que ainda não está **Resolvido**, e só de quem o abriu ou de quem cuida dos chamados. Fora disso, nasce um chamado novo.
 
 ### Falar em vez de digitar
 
@@ -69,21 +82,24 @@ O ditado nunca envia sozinho: enquanto ele ouve, o campo e o **Enviar** ficam tr
 1. Conte o que souber: o cliente, o valor, o dia, se teve entrada.
 2. A IA procura pelo cliente. Se o problema for de nota, ela também olha as notas de produto (NF-e) dos últimos 3 dias e pode ficar só com as que têm entrada. Para olhar mais longe, diga quantos dias, até 10.
 3. Ela mostra os pedidos que podem ser. Responda qual é.
-4. Se não der para achar, ou se o problema não for de um pedido (uma tela, um relatório), responda "registrar assim mesmo". O texto do chamado avisa que o pedido não foi identificado.
+4. Se não der para achar, ou se o problema não for de um pedido (uma tela, um relatório), responda "registrar assim mesmo". O relato avisa que o pedido não foi identificado.
 
 ### Mandar vários problemas de uma vez
 
 1. Escreva todos na mesma mensagem.
-2. A IA separa e entrega um chamado para cada um. Se faltar informação de algum, ela entrega os que já entendeu e pergunta sobre o próximo.
+2. A IA separa e faz um relato para cada um. Ela cuida de um por vez, e cada um tem a sua confirmação.
 
-### Copiar o chamado para o VS Code
+### Levar o relato ao FalaTom
 
 Só para quem cuida dos chamados.
 
-1. No chamado, clique em **Copiar texto**.
-2. Cole na sessão indicada no chamado (Financeiro, Fiscal, Pedidos e Produção...).
+1. No chamado, clique em **Copiar relato**.
+2. Cole no FalaTom, que escreve o bloco para a sessão.
+3. Se houver prints, clique em **Baixar relato e prints** e anexe os arquivos. O navegador pode pedir permissão para baixar vários.
 
-O texto traz o problema, o que deveria ser, os dados lidos do banco, o que fazer, o que não mexer, quando parar e o relato original. A parte de autorização é sempre a mesma: só leitura e diagnóstico, até o Everton liberar.
+O relato traz, nesta ordem: número, data e hora; quem pediu; resumo; tipo (erro ou melhoria); impacto; envolvidos; o que a pessoa fez, o que aconteceu e o que ela esperava; dados lidos do banco, com a hora e a consulta usada; suspeita, não provada; regra dita pela pessoa; o que o agente já orientou; outros pontos citados; o que ficou sem resposta; texto original; e prints.
+
+O relato não diz o que fazer nem como corrigir.
 
 ### Acompanhar os chamados
 
@@ -116,16 +132,20 @@ O gasto é da conversa. Se ela gerou mais de um chamado, o valor é dividido por
 - Até 8.000 caracteres por mensagem e 40 mensagens suas por conversa.
 - Uma mensagem por vez: enquanto a IA responde, não dá para mandar outra na mesma conversa.
 - O chamado só é registrado com o pedido encontrado no banco, ou quando você manda registrar assim mesmo. Dizer só "não sei" não registra.
-- Conversa começada antes desta regra segue sem ela: para usar a busca de notas, comece uma **Nova conversa**.
+- O chamado também só é registrado depois que você confirma o resumo. O Vibe confere se a confirmação está na sua última mensagem.
+- Conversa começada antes do relato fica só para consulta. Para continuar o assunto, comece uma **Nova conversa** e diga o número do chamado.
+- Chamado registrado antes do relato não muda nem recebe acréscimo: continua com o texto e a sessão que tinha.
+- A IA só orienta o uso de tela que está neste manual. Ela não orienta mudar preço, desconto, frete, cobrança ou nota para fechar um valor: isso vira relato.
+- "Suspeita, não provada" é palpite da IA. Não trate como causa.
 - "Não conferido no banco" quer dizer que o número está no relato ou no print, mas nenhuma consulta o encontrou. Confira antes de agir.
 - Conversa e chamado não podem ser apagados pela tela.
-- A tarefa leva o título, o número do chamado, a sessão, a urgência, quem relatou e o pedido. O relato, os prints e o texto pronto ficam só no chamado, porque os administradores veem todas as tarefas.
+- A tarefa leva o título, o número do chamado, o tipo, a urgência, quem relatou e o pedido. O relato e os prints ficam só no chamado, porque os administradores veem todas as tarefas. Acréscimo ao relato não muda o título da tarefa.
 - Chamado de urgência alta vira tarefa de prioridade Alta. Os outros viram Normal.
 - Chamado que já tem tarefa não volta para **Novo**.
 - Voltar um chamado de **Resolvido** para **Em andamento** cria outra tarefa, porque tarefa concluída não reabre.
 - Cancelar a tarefa não muda o chamado: ele continua aberto até alguém mudar o status dele.
 - "Sem tarefa no painel" aparece no chamado registrado antes de 22/12/2026 ou quando a tarefa não pôde ser criada. O chamado vale do mesmo jeito; acompanhe por aqui.
-- O texto e os prints são enviados à IA da Anthropic para análise. Não mande senha.
+- O texto e os prints são enviados à IA da Anthropic para análise. Não mande senha: se for, o Vibe tenta reconhecer senha, chave e token e troca por "[removido: parece senha ou chave]" no relato, mas a mensagem fica na conversa.
 - O Vibe não grava áudio: só recebe o texto que você enviar. Para virar texto, a fala é tratada pelo navegador; no Chrome, ela vai para os servidores do Google. Não dite senha.
 - Para falar, use o Google Chrome. No Edge o microfone aparece, mas o ditado pode não funcionar. No Firefox não aparece: digite.
 - CPF, CNPJ, linha digitável, chave PIX e links de pagamento não são consultados pela IA. O que estiver escrito no print ela consegue ler.
@@ -134,7 +154,7 @@ O gasto é da conversa. Se ela gerou mais de um chamado, o valor é dividido por
 
 - **Reportar problema** x **Maestro**: o Maestro explica como usar o Vibe; aqui você registra o que está errado.
 - **Reportar problema** x **Tarefas**: Tarefas é pedido a um colega; aqui o destino é a correção do sistema. O chamado gera uma tarefa, mas criar uma tarefa não gera chamado.
-- Conversa x chamado: a conversa é o bate-papo; o chamado é o resultado, um por problema.
+- Conversa x chamado: a conversa é o bate-papo; o chamado é o resultado, um por problema; o relato é o texto do chamado.
 
 ## Erros comuns
 
@@ -143,6 +163,9 @@ O gasto é da conversa. Se ela gerou mais de um chamado, o valor é dividido por
 | "A análise demorou mais que o limite." | O problema exigiu muitas consultas | Clique em **Tentar de novo**: continua do que já foi lido |
 | "A resposta anterior ainda está sendo preparada." | A mesma conversa está respondendo, talvez em outra janela | Espere até 2 minutos |
 | "Ainda não registrei: ... Falta saber de qual pedido se trata." | O chamado estava sem pedido | Diga o número do pedido ou o cliente, ou responda "registrar assim mesmo" |
+| "Antes de registrar, confira se entendi: ..." | Faltou a sua confirmação | Responda "sim" ou corrija o resumo |
+| "Esta conversa é do formato antigo e ficou só para consulta." | A conversa começou antes do relato | Abra uma **Nova conversa** e diga o número do chamado |
+| "Faltou print" | Um dos prints não baixou | Clique de novo em **Baixar relato e prints** |
 | "O navegador bloqueou o microfone." | A permissão foi negada | Clique no ícone ao lado do endereço do site, permita o microfone e tente de novo |
 | "Nenhum microfone encontrado." | O computador não tem microfone ligado | Ligue um microfone ou digite |
 | "Não ouvi nada." | O navegador não captou fala | Confira o microfone e fale de novo |

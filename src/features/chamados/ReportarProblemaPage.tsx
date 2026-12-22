@@ -38,7 +38,7 @@ export function ReportarProblemaPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Reportar problema" subtitle="Conte o que está errado. A IA confere os dados do Vibe e monta o chamado." />
+      <PageHeader title="Reportar problema" subtitle="Conte o que está errado. A IA confere os dados do Vibe e monta o relato." />
 
       {papel === "GESTOR" ? (
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Reportar problema">

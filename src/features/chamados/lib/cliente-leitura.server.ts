@@ -16,6 +16,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 /** Tabelas que as consultas de `consultas.server.ts` leem. Tabela nova entra aqui de propósito. */
 export const TABELAS_DE_LEITURA: ReadonlySet<string> = new Set([
   "boletos",
+  "chamados",
   "clientes",
   "cotacao_frete",
   "cp_parcelas",

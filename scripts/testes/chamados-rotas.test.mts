@@ -55,16 +55,25 @@ let travou = true;
 let recusaDoGatilho = false;
 let donoDaConversa = "eu";
 let mensagens: Record<string, unknown>[] = [];
+let abertos: Record<string, unknown>[] = [];
 let respostasDaIa: { status?: number; corpo: unknown }[] = [];
-const congelado = JSON.stringify({ modelo: "claude-antigo", sistema: "PROMPT ANTIGO", ferramentas: [], esquema: { type: "object" } });
+const NOVO = JSON.stringify({ modelo: "claude-antigo", sistema: "PROMPT ANTIGO", ferramentas: [], esquema: { type: "object", properties: { juntar_em: {} } } });
+const BLOCO = JSON.stringify({ modelo: "claude-antigo", sistema: "PROMPT ANTIGO", ferramentas: [], esquema: { type: "object" } });
+let congelado = NOVO;
+// A conversa em que a IA já mostrou o resumo e a pessoa vai confirmar.
+const RESUMIDA = [
+  { origem: "PESSOA", papel_api: "user", texto: "a 26400-D saiu em dobro", conteudo: '[{"type":"text","text":"a 26400-D saiu em dobro"}]' },
+  { origem: "IA", papel_api: "assistant", texto: "Está certo?", conteudo: '[{"type":"text","text":"Está certo?"}]' }
+];
 
 const uso = { input_tokens: 100, output_tokens: 50, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
 const daIa = (stop_reason: string, content: unknown[]) => ({ corpo: { id: "m", type: "message", role: "assistant", model: "x", stop_reason, content, usage: uso } });
-const pronta = (chamados: unknown[] = []) => daIa("end_turn", [{ type: "text", text: JSON.stringify({ mensagem: "Entendi.", chamados }) }]);
+const pronta = (relatos: unknown[] = []) => daIa("end_turn", [{ type: "text", text: JSON.stringify({ mensagem: "Entendi.", relatos }) }]);
 const consulta = daIa("tool_use", [{ type: "tool_use", id: "t1", name: "consultar_cobranca", input: { numero_da_cobranca: "26400-D" } }]);
-const CHAMADO = {
-  sessao: "Financeiro", titulo: "Cobrança em dobro", urgencia: "ALTA", cliente_esperando: "SIM", pedidos: ["26400"], cobrancas: ["26400-D"],
-  notas: ["55"], errado: "a", esperado: "b", dados_lidos: [], faca: "x", nao: "y", pare_se: "z"
+const RELATO = {
+  juntar_em: 0, confirmacao: "sim", resumo: "Cobrança em dobro", tipo: "ERRO", urgencia: "ALTA", impacto: "x", cliente_esperando: "SIM", pedidos: ["26400"],
+  cobrancas: ["26400-D"], notas: ["55"], cliente: "", autorizacao_sem_pedido: "", fez: "a", aconteceu: "b", esperava: "c", dados_lidos: [], suspeita: "", regra: "",
+  orientado: "", outros: "", sem_resposta: "", prints: [{ numero: 1, mostra: "a lista" }]
 };
 
 function preparar() {
@@ -76,6 +85,8 @@ function preparar() {
   travou = true;
   donoDaConversa = "eu";
   mensagens = [];
+  abertos = [];
+  congelado = NOVO;
   respostasDaIa = [pronta()];
   process.env.ANTHROPIC_API_KEY_VIBE = CHAVE;
 }
@@ -102,10 +113,11 @@ globalThis.fetch = (async (entrada: RequestInfo | URL, init?: RequestInit) => {
   if (caminho === "/rest/v1/chamados_conversas") return Response.json(metodo === "POST" ? { id: 7 } : [{ id: 7, user_id: donoDaConversa, congelado }]);
   if (caminho === "/rest/v1/chamados_mensagens") return Response.json(metodo === "POST" ? { id: 70 } : mensagens);
   if (caminho === "/rest/v1/chamados_anexos") {
-    if (metodo === "HEAD") return new Response(null, { headers: { "content-range": "*/0" } });
+    if (url.searchParams.get("select") === "id") return Response.json([]);
     return Response.json(metodo === "GET" ? [{ caminho: "conversa/7/a.png", tipo_mime: "image/png" }] : []);
   }
   if (caminho === "/rest/v1/chamados" && recusaDoGatilho) return Response.json({ code: "P0001", message: "Este chamado já tem tarefa e não volta para Novo." }, { status: 400 });
+  if (caminho === "/rest/v1/chamados" && metodo === "GET") return Response.json(abertos);
   if (caminho === "/rest/v1/chamados") return Response.json([{ id: 1, status: "RESOLVIDO", status_em: "x" }]);
   if (caminho === "/rest/v1/pagamentos_v2") return Response.json([{ id_pagamento: "26400-D", id_int: 26400, valor: 10 }]);
   return Response.json([]);
@@ -187,9 +199,11 @@ await teste("conversa ocupada: 409 e a IA não é chamada", async () => {
 });
 
 // ── O turno ─────────────────────────────────────────────────────────────────
-await teste("turno completo: consulta, chamado, custo, e só grava em chamados_*", async () => {
-  respostasDaIa = [consulta, pronta([CHAMADO])];
-  const r = await enviar({ texto: "a 26400-D saiu em dobro", imagens: [PNG] });
+await teste("turno completo: consulta, relato, custo, e só grava em chamados_*", async () => {
+  mensagens = RESUMIDA;
+  congelado = NOVO.replace("claude-antigo", "claude-opus-5-6"); // modelo com preço
+  respostasDaIa = [consulta, pronta([RELATO])];
+  const r = await enviar({ conversaId: 7, texto: "sim, está certo", imagens: [PNG] });
   assert.deepEqual([r.status, r.corpo.conversaId, r.corpo.chamados], [200, 7, [900]]);
 
   for (const g of gravacoes()) assert.match(g.caminho, /^\/rest\/v1\/(rpc\/)?chamados_\w+$|^\/storage\/v1\/object\/chamados-anexos\/conversa\/7\//, g.caminho);
@@ -202,32 +216,58 @@ await teste("turno completo: consulta, chamado, custo, e só grava em chamados_*
   assert.deepEqual(f.p_mensagens.map((m: { origem: string }) => m.origem), ["FERRAMENTA", "FERRAMENTA", "IA"]);
   assert.deepEqual(f.p_uso, { entrada: 200, saida: 100, cache_lidos: 0, cache_gravados: 0, custo_usd: 0.0028 });
   assert.deepEqual(f.p_chamados[0].nao_conferidos, ["nota 55"]);
-  assert.match(f.p_chamados[0].texto_pronto, /> a 26400-D saiu em dobro/);
+  assert.match(f.p_chamados[0].texto_pronto, /^Quem pediu: [\s\S]*> a 26400-D saiu em dobro\n>\n> sim, está certo\nPrints: 1\n1\. a lista$/);
+  assert.deepEqual([f.p_chamados[0].tipo, f.p_chamados[0].juntar_em, f.p_chamados[0].sessao], ["ERRO", null, undefined]);
+  const anexo = JSON.parse(saidas.find((s) => s.metodo === "POST" && s.caminho === "/rest/v1/chamados_anexos")!.corpo)[0];
+  assert.deepEqual(f.p_chamados[0].relato.prints, [{ id: anexo.id, mostra: "a lista" }]);
 
   const [a] = chamadasIa().map((s) => JSON.parse(s.corpo));
-  assert.equal(a.model, "claude-opus-5-6");
-  assert.equal(a.messages[0].content[0].source.media_type, "image/png");
+  assert.equal(a.messages.at(-1).content[0].source.media_type, "image/png");
 });
-await teste("chamado sem pedido não é gravado; com a ordem da pessoa, é", async () => {
-  const sem = { ...CHAMADO, pedidos: [], cobrancas: [], autorizacao_sem_pedido: "registra assim mesmo" };
+await teste("sem confirmação da pessoa nada é gravado: nem na primeira mensagem, nem se ela não disse sim", async () => {
+  respostasDaIa = [consulta, pronta([RELATO])];
+  const r = await enviar({ texto: "sim, a 26400-D saiu em dobro" });
+  assert.deepEqual([r.status, r.corpo.chamados], [200, []]);
+  assert.match(String(r.corpo.mensagem), /confira se entendi: Cobrança em dobro/);
+  mensagens = RESUMIDA;
+  respostasDaIa = [consulta, pronta([RELATO])];
+  assert.deepEqual((await enviar({ conversaId: 7, texto: "não, é a 26400-C" })).corpo.chamados, []);
+  assert.equal(fechamento().p_chamados.length, 0);
+});
+await teste("relato sem pedido não é gravado; com a ordem da pessoa, é", async () => {
+  const sem = { ...RELATO, pedidos: [], cobrancas: [], autorizacao_sem_pedido: "registra assim mesmo", confirmacao: "registra assim mesmo" };
+  mensagens = RESUMIDA;
   respostasDaIa = [pronta([sem])];
-  const r = await enviar({ texto: "a nota saiu errada, não sei o pedido" });
+  const r = await enviar({ conversaId: 7, texto: "não sei o pedido" });
   assert.deepEqual([r.status, r.corpo.chamados, chamadasIa().length], [200, [], 2]);
   assert.match(String(r.corpo.mensagem), /Ainda não registrei/);
-  const f = fechamento();
-  assert.equal(f.p_chamados.length, 0);
-  assert.deepEqual(f.p_mensagens.map((m: { origem: string; papel_api: string }) => `${m.origem}:${m.papel_api}`), [
+  assert.deepEqual(fechamento().p_mensagens.map((m: { origem: string; papel_api: string }) => `${m.origem}:${m.papel_api}`), [
     "FERRAMENTA:assistant", "FERRAMENTA:user", "FERRAMENTA:assistant", "FERRAMENTA:user", "IA:assistant"
   ]);
 
   saidas = [];
-  assert.deepEqual((await enviar({ texto: "não sei, registra assim mesmo" })).corpo.chamados, [900]);
+  assert.deepEqual((await enviar({ conversaId: 7, texto: "não sei, registra assim mesmo" })).corpo.chamados, [900]);
   assert.match(fechamento().p_chamados[0].texto_pronto, /Registrado assim mesmo por ordem de/);
 });
-await teste("conversa aberta antes da regra continua com as regras dela", async () => {
-  respostasDaIa = [pronta([{ ...CHAMADO, pedidos: [] }])];
-  assert.deepEqual((await enviar({ conversaId: 7, texto: "oi" })).corpo.chamados, [900]);
-  assert.equal(chamadasIa().length, 1);
+await teste("juntar: relato aberto do mesmo caso recebe o que é novo; número que não está aberto é recusado", async () => {
+  mensagens = RESUMIDA;
+  const guardado = { impacto: "i", cliente: "", fez: "f", aconteceu: "b", esperava: "c", regra: "", orientado: "", outros: "ponto antigo", suspeita: "", sem_resposta: "", quem: ["Edina"], leituras: [], originais: [{ conversa: 3, quem: "Edina", textos: ["antes"] }], prints: [], sem_pedido: "" };
+  abertos = [{ id: 12, pedidos: ["26400"], cobrancas: [], notas: [], nao_conferidos: [], relato: guardado, atualizado_em: "2026-12-22T10:00:00Z" }];
+  respostasDaIa = [consulta, pronta([{ ...RELATO, juntar_em: 12 }])];
+  assert.equal((await enviar({ conversaId: 7, texto: "sim" })).status, 200);
+  const [c] = fechamento().p_chamados;
+  assert.deepEqual([c.juntar_em, c.base, c.relato.outros], [12, "2026-12-22T10:00:00Z", "ponto antigo"]);
+  assert.match(c.texto_pronto, /Edina, conversa 3:\n> antes/);
+  respostasDaIa = [consulta, pronta([{ ...RELATO, juntar_em: 5 }])];
+  assert.deepEqual((await enviar({ conversaId: 7, texto: "sim" })).corpo.chamados, []);
+});
+await teste("conversa do formato antigo fica só para consulta: nada é gravado e a IA não é chamada", async () => {
+  congelado = BLOCO;
+  for (const corpo of [{ conversaId: 7, texto: "oi" }, { conversaId: 7, repetir: true }]) {
+    const r = await enviar(corpo);
+    assert.deepEqual([r.status, r.corpo.code], [409, "FORMATO_ANTIGO"]);
+  }
+  assert.equal(gravacoes().length + chamadasIa().length, 0);
 });
 await teste("a chave do Vibe vai só para a Anthropic, e não aparece em log nem na resposta", async () => {
   respostasDaIa = [{ status: 401, corpo: { type: "error", error: { type: "authentication_error", message: `invalid ${CHAVE}` } } }];

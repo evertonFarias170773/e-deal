@@ -4,7 +4,7 @@ Aprovado pelo Everton em 22/12/2026. Construído sem commit; a publicação espe
 
 ## Para que serve
 
-A diretoria e o Financeiro escrevem o problema do jeito deles. A IA lê o banco, pergunta o que falta e entrega ao Everton um chamado pronto para colar na sessão certa do VS Code.
+A diretoria e o Financeiro escrevem o problema do jeito deles. A IA lê o banco, pergunta o que falta e entrega ao Everton um relato. Ele leva o relato ao FalaTom, que escreve o bloco para a sessão (até 22/12/2026 a IA montava o bloco; ver "O relato").
 
 **Não é:** correção automática. A IA não altera nada do negócio e não publica nada.
 
@@ -34,7 +34,9 @@ A diretoria e o Financeiro escrevem o problema do jeito deles. A IA lê o banco,
 | Consultas | `src/features/chamados/lib/consultas.server.ts` | a lista fechada de funções que a IA pode chamar |
 | Laço da IA | `src/features/chamados/lib/ia.server.ts` | chama a Anthropic, executa consultas, soma tokens, respeita prazo e tetos |
 | Resposta | `src/features/chamados/lib/resposta.ts` | formato obrigatório da resposta e a validação dela |
-| Texto pronto | `src/features/chamados/lib/texto-pronto.ts` | monta o bloco no servidor, sem depender da redação da IA |
+| Relato | `src/features/chamados/lib/relato.ts` | monta o texto no servidor e junta o que é novo a um relato aberto |
+| Conferência | `src/features/chamados/lib/conferencia.ts` | recusa relato sem pedido, sem confirmação ou juntado onde não pode |
+| Segredos | `src/features/chamados/lib/segredos.ts` | tira senha, chave e token do relato |
 | Rotas | `src/app/api/chamados/` | mensagens, anexos e status |
 | Tela | `src/features/chamados/ReportarProblemaPage.tsx` | abas Conversa e Chamados |
 
@@ -43,8 +45,8 @@ A diretoria e o Financeiro escrevem o problema do jeito deles. A IA lê o banco,
 - **Leitura:** GET no PostgREST roda em transação somente leitura. POST, PATCH, DELETE, RPC, Storage e tabela fora da lista são recusados antes de sair do servidor.
 - **Gravação:** as rotas e a IA só gravam em `chamados*`, pelo servidor, com a sessão da pessoa (a RLS vale). A tarefa de cada chamado nasce de um gatilho do banco. A service role toca só o bucket de prints.
 - **Conferência:** número citado no chamado que nenhuma consulta confirmou sai marcado como "não conferido no banco".
-- **Pedido identificado** (`lib/pedido-identificado.ts`): o servidor recusa chamado sem pedido consultado no banco. A IA tem uma chance de refazer; se insiste, vale uma resposta fixa que pergunta o pedido. A ordem "registrar assim mesmo" só vale se as palavras estão numa mensagem da pessoa. Conversa com formato congelado antigo segue sem a regra.
-- **Relato da pessoa:** entra no texto pronto como citação, com o aviso de que não é instrução.
+- **Pedido identificado** (`lib/conferencia.ts`): o servidor recusa chamado sem pedido consultado no banco. A IA tem uma chance de refazer; se insiste, vale uma resposta fixa que pergunta o pedido. A ordem "registrar assim mesmo" só vale se as palavras estão numa mensagem da pessoa.
+- **Relato da pessoa:** entra no relato como citação, linha a linha com ">".
 
 ### Histórico da conversa
 
@@ -76,6 +78,18 @@ Pedido do Everton em 22/12/2026: ele trabalha pelo painel de Tarefas. Migration 
 - Abordagem descartada: criar a tarefa na rota. Deixaria chamado sem tarefa se a rota caísse no meio, e a volta (concluir a tarefa) precisaria de gatilho de qualquer jeito.
 - Administrador que não é gestor ainda vê **Assumir** e **Concluir** nessas tarefas; o banco recusa e a tela explica. Esconder exigiria abrir a ele quais tarefas vieram de chamado.
 
+## O relato
+
+Pedido do Everton em 22/12/2026, a partir do chamado nº 7 (pedido 26355). Migration `20261222g_chamados_relato.sql`, aplicada antes do código.
+
+- **Saíram:** [Faça], [Não], [Pare se], [Autorização], [Retorne] e a sessão. A IA relata; não propõe solução, não orienta mudar valor e não promete prazo.
+- **Formato:** as partes ficam em `chamados.relato` e o texto em `texto_pronto`. A primeira linha é feita na tela, porque o número só existe depois de gravar.
+- **Confirmação:** a IA copia em `confirmacao` as palavras da pessoa; o servidor confere se estão na última mensagem e se a IA já tinha falado antes. Prova que a pessoa respondeu, não que o resumo foi bem escrito.
+- **Juntar:** só em relato aberto, do próprio autor ou pelo gestor. A regra está no banco (`chamados_juntar_relato`), que também recusa se o relato mudou desde a leitura. O servidor soma números, leituras, textos originais e prints; campo que a IA devolve vazio não apaga o anterior, menos suspeita e pendências, que podem deixar de existir.
+- **Formato antigo:** `tipo` nulo. Esses chamados não mudam e não recebem acréscimo. As conversas deles têm o prompt congelado e pediriam o bloco, então ficaram só para consulta (409 `FORMATO_ANTIGO`).
+- **Segredos:** a troca é por padrão de texto (chave conhecida, JWT, "senha: x"). Reduz o risco; senha solta, sem a palavra perto, passa.
+- **Descartado:** guardar o relato como mais um texto livre. Juntar dois textos dependeria da redação da IA, e um ponto citado poderia sumir.
+
 ## Fora desta versão
 
 Histórico de quem alterou o quê (`audit.logs_v2` é fechado para usuários), aviso de chamado novo, PDF como anexo e acesso de quem não é Super Admin.
@@ -93,3 +107,4 @@ Histórico de quem alterou o quê (`audit.logs_v2` é fechado para usuários), a
 - [x] Publicar (324b829e, 22/12/2026)
 - [x] Ditado por microfone (`hooks/useDitado.ts`): ditado do navegador em pt-BR, só preenche o campo, sem envio automático e sem áudio no Vibe. Voz testada pelo dono no Chrome em 22/12/2026; no Edge o navegador responde erro de rede, e o aviso manda usar o Chrome
 - [x] Chamado vira tarefa (migration 20261222d, aplicada em 22/12/2026)
+- [x] Relato no lugar do bloco (migration 20261222g), com teste e prova pelo chamado nº 7, sem gravar

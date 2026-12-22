@@ -32,10 +32,10 @@ import {
   type Congelado
 } from "@/features/chamados/lib/ia.server";
 import { montarPrompt } from "@/features/chamados/lib/prompt";
-import { conferirPedidos, temPedidoIdentificado } from "@/features/chamados/lib/pedido-identificado";
-import { ESQUEMA_DA_RESPOSTA, exigePedido } from "@/features/chamados/lib/resposta";
+import { conferirRelatos } from "@/features/chamados/lib/conferencia";
+import { montarRelato, type RelatoAberto } from "@/features/chamados/lib/relato";
+import { ehFormatoDeRelato, ESQUEMA_DA_RESPOSTA } from "@/features/chamados/lib/resposta";
 import { abrirContexto, clienteDosPrints, recusa } from "@/features/chamados/lib/rota.server";
-import { montarTextoPronto, numerosNaoConferidos } from "@/features/chamados/lib/texto-pronto";
 import {
   BUCKET_CHAMADOS,
   MAX_MENSAGENS_POR_CONVERSA,
@@ -122,11 +122,18 @@ export async function POST(request: NextRequest) {
     if (error) return recusa("Não foi possível abrir a conversa.", 500, "ERRO_BANCO");
     // O gestor lê as conversas dos outros, mas só o dono escreve na dele.
     if (!data || data.user_id !== userId) return recusa("Conversa não encontrada.", 404, "CONVERSA");
+    congelado = JSON.parse(data.congelado as string) as Congelado;
+    if (!ehFormatoDeRelato(congelado.esquema)) {
+      return recusa(
+        "Esta conversa é do formato antigo e ficou só para consulta. Abra uma Nova conversa; se for o mesmo caso, diga o número do chamado.",
+        409,
+        "FORMATO_ANTIGO"
+      );
+    }
     const trava = await supabase.rpc("chamados_travar_conversa", { p_conversa: idPedido });
     if (trava.error) return recusa("Não foi possível abrir a conversa.", 500, "ERRO_BANCO");
     if (trava.data !== true) return recusa("A resposta anterior ainda está sendo preparada. Espere um instante.", 409, "OCUPADA", { conversaId: idPedido });
     conversaId = idPedido;
-    congelado = JSON.parse(data.congelado as string) as Congelado;
   } else {
     congelado = {
       modelo: modeloConfigurado(),
@@ -175,9 +182,19 @@ export async function POST(request: NextRequest) {
   const antes = await lerLinhas();
   if (antes.error) return desistir("Não foi possível ler a conversa.", 500, "ERRO_BANCO");
   const linhas = (antes.data ?? []) as LinhaDeMensagem[];
-  const printsDaConversa = await supabase.from("chamados_anexos").select("id", { count: "exact", head: true }).eq("conversa_id", conversaId);
-  if (printsDaConversa.error) return desistir("Não foi possível ler a conversa.", 500, "ERRO_BANCO");
-  const totalDePrints = (printsDaConversa.count ?? 0) + imagens.length;
+  const [printsDaConversa, relatosAbertos] = await Promise.all([
+    supabase.from("chamados_anexos").select("id").eq("conversa_id", conversaId).order("mensagem_id").order("created_at"),
+    supabase
+      .from("chamados")
+      .select("id, pedidos, cobrancas, notas, nao_conferidos, relato, atualizado_em")
+      .not("tipo", "is", null)
+      .neq("status", "RESOLVIDO")
+      .order("id", { ascending: false })
+      .limit(300)
+  ]);
+  if (printsDaConversa.error || relatosAbertos.error) return desistir("Não foi possível ler a conversa.", 500, "ERRO_BANCO");
+  const idsDosPrints = (printsDaConversa.data ?? []).map((p) => p.id as string);
+  const abertos = new Map(((relatosAbertos.data ?? []) as unknown as RelatoAberto[]).map((r) => [r.id, r]));
 
   if (repetir) {
     if (linhas.at(-1)?.papel_api !== "user") return desistir("Não há mensagem esperando resposta.", 400, "NADA_A_REPETIR");
@@ -185,7 +202,7 @@ export async function POST(request: NextRequest) {
     if (linhas.filter((l) => l.origem === "PESSOA").length >= MAX_MENSAGENS_POR_CONVERSA) {
       return desistir("Esta conversa ficou longa. Comece outra para o próximo problema.", 400, "CONVERSA_LONGA");
     }
-    if (totalDePrints > MAX_PRINTS_POR_CONVERSA) {
+    if (idsDosPrints.length + imagens.length > MAX_PRINTS_POR_CONVERSA) {
       return desistir(`Até ${MAX_PRINTS_POR_CONVERSA} prints por conversa. Comece outra para mandar mais.`, 400, "PRINTS");
     }
 
@@ -219,6 +236,7 @@ export async function POST(request: NextRequest) {
         }))
       );
       if (anexos.error) console.error("[api/chamados] anexos:", anexos.error.code);
+      else idsDosPrints.push(...novos.map((n) => n.id));
     }
   }
 
@@ -237,7 +255,8 @@ export async function POST(request: NextRequest) {
     });
 
   const relatos = linhas.filter((l) => l.origem === "PESSOA" && l.texto).map((l) => l.texto as string);
-  const comPedido = exigePedido(congelado.esquema);
+  const ultimaDaPessoa = linhas.findLastIndex((l) => l.origem === "PESSOA");
+  const jaRespondeu = linhas.slice(0, ultimaDaPessoa).some((l) => l.origem === "IA");
 
   try {
     const { passos, resposta, uso } = await rodarTurno({
@@ -246,29 +265,24 @@ export async function POST(request: NextRequest) {
       historico,
       executar: (nome, entrada) => executarConsulta({ leitura, acesso }, nome, entrada),
       prazo,
-      conferir: comPedido ? (r, p) => conferirPedidos(r, numerosConferidos([...historico, ...p]).identificados, relatos) : undefined
+      conferir: (r, p) =>
+        conferirRelatos(r, {
+          identificados: numerosConferidos([...historico, ...p]).identificados,
+          relatos,
+          jaRespondeu,
+          abertos: new Set(abertos.keys())
+        })
     });
 
-    const conferidos = numerosConferidos([...historico, ...passos]);
-    const quando = quandoBR();
-    const chamados = resposta.chamados.map((c) => {
-      const naoConferidos = numerosNaoConferidos(c, conferidos);
-      return {
-        criado_por_nome: quem,
-        sessao: c.sessao,
-        titulo: c.titulo,
-        urgencia: c.urgencia,
-        cliente_esperando: c.cliente_esperando,
-        pedidos: c.pedidos,
-        cobrancas: c.cobrancas,
-        notas: c.notas,
-        nao_conferidos: naoConferidos,
-        errado: c.errado,
-        esperado: c.esperado,
-        dados_lidos: c.dados_lidos,
-        texto_pronto: montarTextoPronto(c, { relatos, quem, quando, naoConferidos, prints: totalDePrints, semPedido: comPedido && !temPedidoIdentificado(c, conferidos.identificados) })
-      };
-    });
+    const contexto = {
+      conversaId,
+      quem,
+      quando: quandoBR(),
+      relatos,
+      prints: idsDosPrints,
+      conferidos: numerosConferidos([...historico, ...passos])
+    };
+    const chamados = resposta.relatos.map((c) => montarRelato(c, contexto, abertos.get(c.juntar_em) ?? null));
 
     const ids = await fechar(emLinhas(passos, resposta.mensagem), chamados, uso);
     if (!ids) return recusa("A resposta ficou pronta, mas não foi gravada. Tente de novo.", 500, "ERRO_BANCO", { conversaId, repetir: true });

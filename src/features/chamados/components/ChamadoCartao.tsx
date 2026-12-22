@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, Copy } from "lucide-react";
+import { ChevronDown, Copy, Download } from "lucide-react";
 import { useAppToast } from "@/components/common/AppToast";
 import { cn } from "@/lib/utils";
-import type { ChamadoComUso } from "@/features/chamados/services/chamados.service";
+import { baixarRelato, type ChamadoComUso } from "@/features/chamados/services/chamados.service";
 import {
+  cabecalhoDoChamado,
   ROTULO_ESPERA,
   ROTULO_STATUS,
+  ROTULO_TIPO,
   ROTULO_URGENCIA,
   STATUS_CHAMADO,
   type StatusChamado,
@@ -44,15 +46,32 @@ export function ChamadoCartao({ chamado: c, onMudarStatus, onAbrirConversa }: Pr
   const { showToast } = useAppToast();
   const [aberto, setAberto] = useState(false);
   const [ocupado, setOcupado] = useState(false);
+  const [baixando, setBaixando] = useState(false);
+
+  // Chamado de antes do relato (sem tipo) continua com o texto e os nomes que tinha.
+  const nome = c.tipo ? "relato" : "texto";
+  const prints = c.prints ?? [];
+  const textoInteiro = `${cabecalhoDoChamado(c)}\n${c.texto_pronto}`;
 
   const copiar = async () => {
     try {
-      await navigator.clipboard.writeText(`Chamado nº ${c.id}\n${c.texto_pronto}`);
-      showToast({ type: "success", title: "Texto copiado", description: `Cole na sessão ${c.sessao} do VS Code.` });
+      await navigator.clipboard.writeText(textoInteiro);
+      showToast(
+        c.tipo
+          ? { type: "success", title: "Relato copiado", description: "Cole no FalaTom." }
+          : { type: "success", title: "Texto copiado", description: `Cole na sessão ${c.sessao} do VS Code.` }
+      );
     } catch {
       setAberto(true);
       showToast({ type: "error", title: "Não foi possível copiar", description: "Selecione o texto aberto abaixo e copie." });
     }
+  };
+
+  const baixar = async () => {
+    setBaixando(true);
+    const falhas = await baixarRelato(c.id, textoInteiro, prints);
+    setBaixando(false);
+    if (falhas) showToast({ type: "error", title: "Faltou print", description: `${falhas} print(s) não baixaram. Tente de novo.` });
   };
 
   const envolvidos = [
@@ -77,12 +96,13 @@ export function ChamadoCartao({ chamado: c, onMudarStatus, onAbrirConversa }: Pr
               Urgência {ROTULO_URGENCIA[c.urgencia].toLowerCase()}
             </span>
             <span className="rounded-full border px-2 py-0.5 font-semibold" style={{ borderColor: "var(--border)" }}>
-              {c.sessao}
+              {c.tipo ? `Tipo: ${ROTULO_TIPO[c.tipo]}` : c.sessao}
             </span>
           </div>
           <h3 className="mt-1.5 text-sm font-semibold">{c.titulo}</h3>
           <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
-            {c.criado_por_nome ?? "Usuário"} em {dataHora(c.created_at)}. Cliente esperando: {ROTULO_ESPERA[c.cliente_esperando]}.
+            {c.criado_por_nome ?? "Usuário"} em {dataHora(c.created_at)}. {c.atualizado_em ? `Atualizado em ${dataHora(c.atualizado_em)}. ` : ""}Cliente esperando:{" "}
+            {ROTULO_ESPERA[c.cliente_esperando]}.
           </p>
           {envolvidos.length > 0 ? <p className="mt-1 text-xs">{envolvidos.join(", ")}</p> : null}
           {c.nao_conferidos.length > 0 ? (
@@ -124,7 +144,19 @@ export function ChamadoCartao({ chamado: c, onMudarStatus, onAbrirConversa }: Pr
               style={{ background: "var(--primary)", color: "var(--primary-foreground)" }}
             >
               <Copy className="h-4 w-4" />
-              Copiar texto
+              Copiar {nome}
+            </button>
+          ) : null}
+          {c.texto_pronto && c.tipo ? (
+            <button
+              type="button"
+              disabled={baixando}
+              onClick={() => void baixar()}
+              className="inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-bold disabled:opacity-60"
+              style={{ borderColor: "var(--border)" }}
+            >
+              <Download className="h-4 w-4" />
+              {prints.length ? `Baixar relato e prints (${prints.length})` : "Baixar relato"}
             </button>
           ) : null}
         </div>
@@ -133,8 +165,8 @@ export function ChamadoCartao({ chamado: c, onMudarStatus, onAbrirConversa }: Pr
       {/* Sem o texto pronto (quem só conversa), o cartão mostra o que foi registrado. */}
       {c.texto_pronto ? null : (
         <div className="mt-3 space-y-1 text-sm leading-6">
-          <p className="whitespace-pre-wrap break-words">O que está errado: {c.errado}</p>
-          <p className="whitespace-pre-wrap break-words">O que deveria ser: {c.esperado}</p>
+          <p className="whitespace-pre-wrap break-words">{c.tipo ? "O que aconteceu" : "O que está errado"}: {c.errado}</p>
+          <p className="whitespace-pre-wrap break-words">{c.tipo ? "O que você esperava" : "O que deveria ser"}: {c.esperado}</p>
         </div>
       )}
 
@@ -148,7 +180,7 @@ export function ChamadoCartao({ chamado: c, onMudarStatus, onAbrirConversa }: Pr
             style={{ color: "var(--primary)" }}
           >
             <ChevronDown className={cn("h-4 w-4 transition", aberto && "rotate-180")} />
-            {aberto ? "Fechar texto" : "Ver texto"}
+            {aberto ? "Fechar" : "Ver"} {nome}
           </button>
         ) : null}
         {onAbrirConversa ? (
@@ -165,7 +197,7 @@ export function ChamadoCartao({ chamado: c, onMudarStatus, onAbrirConversa }: Pr
           className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-xl border p-3 text-xs leading-5"
           style={{ background: "var(--background)", borderColor: "var(--border)" }}
         >
-          {c.texto_pronto}
+          {c.tipo ? textoInteiro : c.texto_pronto}
         </pre>
       ) : null}
     </article>

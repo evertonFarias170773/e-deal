@@ -9,7 +9,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ResultadoDaConsulta } from "@/features/chamados/lib/consultas.server";
-import type { Conferidos } from "@/features/chamados/lib/texto-pronto";
+import type { Conferidos } from "@/features/chamados/lib/relato";
 import { BUCKET_CHAMADOS } from "@/features/chamados/types";
 
 export type LinhaDeMensagem = { origem: string; papel_api: string; texto: string | null; conteudo: string };

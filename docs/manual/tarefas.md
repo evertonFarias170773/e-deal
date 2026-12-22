@@ -316,3 +316,4 @@ Arquivos de código de onde esta ficha saiu. O `scripts/checar-manual.mjs` lê e
 - `src/app/api/cobrancas/pagamento-combinado/route.ts`
 - `src/features/usuarios-perfis/catalogo-permissoes.ts`
 - `supabase/migrations/20261222d_chamados_viram_tarefa.sql`
+- `supabase/migrations/20261222g_chamados_relato.sql`

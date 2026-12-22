@@ -6,7 +6,7 @@ import type { Chamado, Conversa, MensagemDaTela, PapelChamados, StatusChamado, U
 
 const COLUNAS_USO = "tokens_entrada, tokens_saida, tokens_cache_lidos, tokens_cache_gravados, custo_usd, modelo";
 const COLUNAS_CHAMADO =
-  "id, conversa_id, criado_por_nome, sessao, titulo, urgencia, cliente_esperando, pedidos, cobrancas, notas, nao_conferidos, " +
+  "id, conversa_id, criado_por_nome, sessao, tipo, atualizado_em, titulo, urgencia, cliente_esperando, pedidos, cobrancas, notas, nao_conferidos, " +
   "errado, esperado, dados_lidos, status, status_em, created_at";
 
 function banco() {
@@ -66,7 +66,7 @@ export type ChamadoComUso = Chamado & { uso: UsoDaConversa | null; chamadosDaCon
 export async function listarChamados(filtro: { gestor: boolean; status?: StatusChamado; conversaId?: number; id?: number }): Promise<ChamadoComUso[]> {
   let consulta = banco()
     .from("chamados")
-    .select(filtro.gestor ? `${COLUNAS_CHAMADO}, texto_pronto, tarefa_id` : COLUNAS_CHAMADO)
+    .select(filtro.gestor ? `${COLUNAS_CHAMADO}, texto_pronto, tarefa_id, prints:relato->prints` : COLUNAS_CHAMADO)
     .order("created_at", { ascending: false })
     .limit(200);
   if (filtro.status) consulta = consulta.eq("status", filtro.status);
@@ -135,4 +135,30 @@ export async function abrirPrint(id: string): Promise<string> {
   const res = await fetchComSessao(`/api/chamados/anexos/${id}`);
   if (!res.ok) throw new Error("Print indisponível.");
   return URL.createObjectURL(await res.blob());
+}
+
+/** Baixa o relato em .txt e os prints dele, com o mesmo número no nome. Devolve quantos prints falharam. */
+export async function baixarRelato(id: number, texto: string, prints: { id: string }[]): Promise<number> {
+  const baixar = (url: string, nome: string) => {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = nome;
+    a.click();
+    // O navegador ainda está lendo o endereço logo depois do clique.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  };
+  baixar(URL.createObjectURL(new Blob([texto], { type: "text/plain;charset=utf-8" })), `relato-${id}.txt`);
+  let falhas = 0;
+  for (const [i, p] of prints.entries()) {
+    try {
+      const res = await fetchComSessao(`/api/chamados/anexos/${p.id}`);
+      if (!res.ok) throw new Error("Print indisponível.");
+      const imagem = await res.blob();
+      const extensao = imagem.type.split("/")[1]?.replace("jpeg", "jpg") ?? "png";
+      baixar(URL.createObjectURL(imagem), `relato-${id}-print-${i + 1}.${extensao}`);
+    } catch {
+      falhas += 1;
+    }
+  }
+  return falhas;
 }

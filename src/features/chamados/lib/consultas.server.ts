@@ -347,6 +347,19 @@ export const CONSULTAS: Record<string, Consulta> = {
       return { ok: true, conferidos: {}, dados: { titulos, parcelas } };
     }
   },
+  relatos_abertos: {
+    descricao:
+      "Relatos deste canal ainda não resolvidos, do pedido informado ou, sem número, os 10 mais recentes. Use antes de fechar um relato, " +
+      "para juntar no que já existe do mesmo caso. pode_juntar=false é chamado do formato antigo: cite o número dele, mas não junte.",
+    parametros: { numero: { type: "string", description: "Número do pedido, só dígitos, ou vazio." } },
+    async executar({ leitura }, e) {
+      const numero = inteiro(e.numero);
+      const base = leitura.from("chamados").select("id, status, tipo, titulo, pedidos, cobrancas, notas, created_at, atualizado_em, relato").neq("status", "RESOLVIDO");
+      const achados = await linhas((numero ? base.contains("pedidos", [String(numero)]) : base).order("created_at", { ascending: false }).limit(10));
+      if (achados.length === 0) return nada("NENHUM_RELATO_ABERTO");
+      return { ok: true, conferidos: {}, dados: { relatos: achados.map(({ id, tipo, ...r }) => ({ numero_do_relato: id, pode_juntar: tipo !== null, ...r })) } };
+    }
+  },
   ler_manual: {
     descricao:
       "Lê até 2 páginas do manual do Vibe pelo identificador do índice. Use para saber se o que a pessoa relata é erro ou é a regra do sistema.",

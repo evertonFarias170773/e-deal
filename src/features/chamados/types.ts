@@ -1,24 +1,5 @@
 /** Tipos e listas de "Reportar problema", usados pela tela e pelo servidor. */
 
-/** As sessões do VS Code (uma por arquivo de contexto/). O chamado vai para uma delas. */
-export const SESSOES = [
-  { nome: "Financeiro", cuida: "cobranças, conferência, troca de forma de recebimento, conta corrente e créditos, Carteira (contas a receber), cancelar e reativar pedido por causa de cobrança" },
-  { nome: "Fiscal", cuida: "NF-e, NFS-e, devolução, cancelamento de nota, carta de correção, dados fiscais do destinatário" },
-  { nome: "Pedidos e Produção", cuida: "proposta, orçamento, itens, status do pedido, artes, boletim, setores, prazos, fretes, Expedição, Correios, API da Lisiton" },
-  { nome: "Bancos", cuida: "registro de boleto, PIX e cartão no banco (C6 e Inter), pagamento que não baixou, layout de boleto" },
-  { nome: "Contas a Pagar", cuida: "títulos e parcelas a pagar, fornecedores, notas recebidas, aprovação e baixa" },
-  { nome: "Azul", cuida: "AWB, etiqueta, minuta e base de retirada da Azul Cargo" },
-  { nome: "ChatGuru", cuida: "avisos ao cliente pelo WhatsApp, contatos do pedido, envio de orçamento" },
-  { nome: "Catálogo", cuida: "cadastro de produto, peso, variações, categorias, preços do catálogo" },
-  { nome: "Relatórios", cuida: "relatórios, totais de relatório, Dashboard, comissão" },
-  { nome: "Área do Cliente", cuida: "área do cliente do site, login por código, orçamento feito pelo site" },
-  { nome: "Layout e Estilo", cuida: "aparência, cores, menu, tema escuro, tela em celular" },
-  { nome: "Manual–Maestro", cuida: "fichas do manual e respostas do Maestro" },
-  { nome: "BANCO–SQL", cuida: "perfis, permissões, acesso de usuário, lentidão, correção de dado direto no banco" }
-] as const;
-
-export const NOMES_DAS_SESSOES: string[] = SESSOES.map((s) => s.nome);
-
 export const URGENCIAS = ["ALTA", "MEDIA", "BAIXA"] as const;
 export type Urgencia = (typeof URGENCIAS)[number];
 export const ROTULO_URGENCIA: Record<Urgencia, string> = { ALTA: "Alta", MEDIA: "Média", BAIXA: "Baixa" };
@@ -26,6 +7,10 @@ export const ROTULO_URGENCIA: Record<Urgencia, string> = { ALTA: "Alta", MEDIA: 
 export const ESPERAS = ["SIM", "NAO", "NAO_INFORMADO"] as const;
 export type ClienteEsperando = (typeof ESPERAS)[number];
 export const ROTULO_ESPERA: Record<ClienteEsperando, string> = { SIM: "sim", NAO: "não", NAO_INFORMADO: "não informado" };
+
+export const TIPOS_DO_RELATO = ["ERRO", "MELHORIA"] as const;
+export type TipoDoRelato = (typeof TIPOS_DO_RELATO)[number];
+export const ROTULO_TIPO: Record<TipoDoRelato, string> = { ERRO: "erro", MELHORIA: "melhoria" };
 
 export const STATUS_CHAMADO = ["NOVO", "EM_ANDAMENTO", "RESOLVIDO"] as const;
 export type StatusChamado = (typeof STATUS_CHAMADO)[number];
@@ -40,10 +25,31 @@ export type PapelChamados = "USUARIO" | "GESTOR";
 
 export type DadoLido = { item: string; valor: string; fonte: string };
 
+/** As partes do relato que a IA escreve. */
+export type PartesDoRelato = {
+  impacto: string;
+  cliente: string;
+  /** O que a pessoa fez. */
+  fez: string;
+  aconteceu: string;
+  esperava: string;
+  suspeita: string;
+  /** Regra dita pela pessoa, nas palavras dela. */
+  regra: string;
+  /** O que o agente já orientou na conversa. */
+  orientado: string;
+  outros: string;
+  sem_resposta: string;
+};
+
 /** O que a IA entrega por problema (antes de o servidor conferir e montar o texto). */
-export type ChamadoDaIa = {
-  sessao: string;
-  titulo: string;
+export type RelatoDaIa = PartesDoRelato & {
+  /** Número do relato aberto em que este entra; 0 = relato novo. */
+  juntar_em: number;
+  /** As palavras com que a pessoa confirmou o resumo. */
+  confirmacao: string;
+  resumo: string;
+  tipo: TipoDoRelato;
   urgencia: Urgencia;
   cliente_esperando: ClienteEsperando;
   pedidos: string[];
@@ -51,19 +57,30 @@ export type ChamadoDaIa = {
   notas: string[];
   /** As palavras com que a pessoa mandou registrar sem pedido; vazio no caso normal. */
   autorizacao_sem_pedido: string;
-  errado: string;
-  esperado: string;
   dados_lidos: DadoLido[];
-  faca: string;
-  nao: string;
-  pare_se: string;
+  /** `numero`: posição do print na conversa, a partir de 1. */
+  prints: { numero: number; mostra: string }[];
+};
+
+/** `chamados.relato`: tudo o que é preciso para refazer o texto quando algo é juntado. */
+export type RelatoGuardado = PartesDoRelato & {
+  quem: string[];
+  leituras: { quando: string; dados: DadoLido[] }[];
+  originais: { conversa: number; quem: string; textos: string[] }[];
+  prints: { id: string; mostra: string }[];
+  sem_pedido: string;
 };
 
 export type Chamado = {
   id: number;
   conversa_id: number;
   criado_por_nome: string | null;
-  sessao: string;
+  /** Só no formato antigo. */
+  sessao: string | null;
+  /** null = chamado do formato antigo (bloco para a sessão), de antes do relato. */
+  tipo: TipoDoRelato | null;
+  /** Última vez em que algo foi juntado ao relato. */
+  atualizado_em: string | null;
   titulo: string;
   urgencia: Urgencia;
   cliente_esperando: ClienteEsperando;
@@ -76,12 +93,23 @@ export type Chamado = {
   dados_lidos: DadoLido[];
   /** Só vem para o gestor. */
   texto_pronto?: string;
+  /** Só vem para o gestor: os prints do relato, para baixar. */
+  prints?: { id: string }[] | null;
   /** Só vem para o gestor. Tarefa atual do chamado; null = sem tarefa. */
   tarefa_id?: number | null;
   status: StatusChamado;
   status_em: string;
   created_at: string;
 };
+
+const dataHora = (iso: string) =>
+  new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
+
+/** Primeira linha do texto copiado. O número só existe depois de gravar, por isso fica fora de `texto_pronto`. */
+export function cabecalhoDoChamado(c: Pick<Chamado, "id" | "tipo" | "created_at" | "atualizado_em">): string {
+  if (!c.tipo) return `Chamado nº ${c.id}`;
+  return `RELATO nº ${c.id} · ${dataHora(c.created_at)}${c.atualizado_em ? ` · atualizado em ${dataHora(c.atualizado_em)}` : ""}`;
+}
 
 export type UsoDaConversa = {
   tokens_entrada: number;
