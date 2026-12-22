@@ -32,6 +32,7 @@ import { cn } from "@/lib/utils";
 import { ThemedLogo } from "@/components/app-shell/ThemedLogo";
 import { APP_ICON_SRC, APP_NAME } from "@/constants/brand";
 import { hasPermissao } from "@/features/auth/usuarios.service";
+import { useAcessoChamados } from "@/features/chamados/hooks/useAcessoChamados";
 import { ContadorMenu, useContadorSecao } from "@/components/app-shell/ContadorMenu";
 
 type SidebarNavSetoresProps = {
@@ -133,6 +134,7 @@ export function SidebarNavSetores({ isCollapsed, onToggleCollapse }: SidebarNavS
     hasPermissao(user, "admin.usuarios.edit");
 
   const isVendedor = user?.perfilSlug === "vendedor";
+  const acessoChamados = useAcessoChamados();
   const podeVerSecaoVendedor = isVendedor || Boolean(user?.isAdmin || user?.isSuperAdmin);
 
   const canSeeItem = (item: NavigationItem) =>
@@ -149,6 +151,7 @@ export function SidebarNavSetores({ isCollapsed, onToggleCollapse }: SidebarNavS
   const visibleSections = navigationSections.filter(
     (section) =>
       !(section.sellerOnly && !podeVerSecaoVendedor) &&
+      !(section.acessoEspecial === "chamados" && !acessoChamados) &&
       !(section.hiddenForSeller && isVendedor) &&
       !(section.items.length > 0 && visibleItems(section).length === 0)
   );

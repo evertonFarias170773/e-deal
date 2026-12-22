@@ -1,6 +1,6 @@
 # Menu lateral e menu do usuário (Testar menu novo, menu colorido por setor)
 
-> **Última revisão:** 20/12/2026 (item **Fretes** em Configurações, só para quem tem **Configurar Fretes**; abre a seção Configurações mesmo sem as outras permissões dela). 16/12/2026 (saiu de Configurações o item **Usuários** marcado "em breve", que repetia **Usuários e Perfis**: a senha provisória e o cadastro de usuários ficam em **Usuários e Perfis**; no menu novo, nome longo quebra em duas linhas em vez de ser cortado, e o "em breve" fica embaixo do nome). 13/12/2026
+> **Última revisão:** 22/12/2026 (item **Reportar problema**, no grupo Equipe, só para quem está na lista de acesso dele). 20/12/2026 (item **Fretes** em Configurações, só para quem tem **Configurar Fretes**; abre a seção Configurações mesmo sem as outras permissões dela). 16/12/2026 (saiu de Configurações o item **Usuários** marcado "em breve", que repetia **Usuários e Perfis**: a senha provisória e o cadastro de usuários ficam em **Usuários e Perfis**; no menu novo, nome longo quebra em duas linhas em vez de ser cortado, e o "em breve" fica embaixo do nome). 13/12/2026
 > **Caminho no menu:** menu do usuário (canto superior direito, no seu nome) → Testar menu novo
 > **Endereço:** em todas as telas
 
@@ -41,7 +41,7 @@ O menu lateral, à esquerda, leva a todas as telas do Vibe. O menu do usuário, 
 
 ### Como ler o menu novo
 
-- Os itens ficam em quatro grupos, cada um com seu título (em caixa alta, na cor do grupo): **Vendas e entrega** (azul: Conferência, Pedidos, Clientes, Expedição), **Produção e financeiro** (verde: Produção, Financeiro), **Equipe** (roxo: Tarefas, Maestro) e **Gestão** (laranja: Dashboard, Meu desempenho, Produtos, Relatórios, Configurações).
+- Os itens ficam em quatro grupos, cada um com seu título (em caixa alta, na cor do grupo): **Vendas e entrega** (azul: Conferência, Pedidos, Clientes, Expedição), **Produção e financeiro** (verde: Produção, Financeiro), **Equipe** (roxo: Tarefas, Reportar problema, para quem tem acesso, e Maestro) e **Gestão** (laranja: Dashboard, Meu desempenho, Produtos, Relatórios, Configurações).
 - Cada item tem o ícone e uma faixa fina à esquerda na cor do grupo.
 - Os nomes dos itens aparecem em caixa alta, em letra maior que a do menu de sempre. Nome longo (por exemplo **Perfis e Permissões**, **Faturamento e Cobranças**) quebra em duas linhas, sem reticências; item ainda não disponível mostra "em breve" numa linha própria, embaixo do nome.
 - Ao passar o mouse, o item ganha fundo na cor do grupo, o texto e o ícone ficam na cor forte do grupo, a faixa da esquerda engrossa, aparece uma sombra leve e o item cresce um pouco, sem empurrar os outros.

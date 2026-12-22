@@ -15,6 +15,7 @@ import {
   Layers,
   LayoutDashboard,
   ListTodo,
+  MessageSquareWarning,
   Package,
   Receipt,
   ReceiptText,
@@ -190,6 +191,15 @@ export const navigationSections: NavigationSection[] = [
     icon: ListTodo,
     href: "/tarefas",
     contador: "tarefas",
+    items: []
+  },
+  // 6c - Reportar problema (22/12/2026). So quem esta em chamados_acesso.
+  {
+    id: "reportar-problema",
+    label: "Reportar problema",
+    icon: MessageSquareWarning,
+    href: "/reportar-problema",
+    acessoEspecial: "chamados",
     items: []
   },
   // 7

@@ -1,7 +1,7 @@
 # Tarefas
 
 > **Última revisão:** 05/11/2026 (Trocar forma de pagamento no menu de ações da cobrança)
-> **Caminho no menu:** Tarefas (item direto do menu lateral, sem subitem; fica entre Financeiro e Maestro). O ícone de lista na barra do topo leva para a mesma tela.
+> **Caminho no menu:** Tarefas (item direto do menu lateral, sem subitem; fica logo abaixo de Financeiro). O ícone de lista na barra do topo leva para a mesma tela.
 > **Endereço:** `/tarefas`
 
 ## Para que serve

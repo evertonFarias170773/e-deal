@@ -90,6 +90,7 @@ Cada ficha cobre uma tela ou um fluxo e segue sempre o mesmo formato ([_MODELO.m
 ### Assistente
 
 - [Maestro: perguntar ao assistente](maestro.md)
+- [Reportar problema: contar um erro e gerar o chamado](reportar-problema.md) (chat com prints, chamado pronto para colar no VS Code; só para quem está na lista de acesso)
 
 ### Administração
 

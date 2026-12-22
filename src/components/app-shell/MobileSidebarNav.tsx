@@ -10,6 +10,7 @@ import { navigationHrefs, navigationSections, quickAccessItems } from "@/constan
 import type { NavigationItem, NavigationSection } from "@/lib/types";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { hasPermissao } from "@/features/auth/usuarios.service";
+import { useAcessoChamados } from "@/features/chamados/hooks/useAcessoChamados";
 import { ContadorMenu, useContadorSecao } from "@/components/app-shell/ContadorMenu";
 
 type MobileSidebarNavProps = {
@@ -93,6 +94,7 @@ export function MobileSidebarNav({ isOpen, onClose }: MobileSidebarNavProps) {
   });
   const [openItem, setOpenItem] = useState<string | null>(() => findActiveParentHref(activeHref));
   const [prevPathname, setPrevPathname] = useState(pathname);
+  const acessoChamados = useAcessoChamados();
 
   // Ao navegar (mudança de rota), reabre a seção/itens da rota atual.
   // Ajuste de estado durante a renderização (padrão React), não em efeito.
@@ -155,6 +157,7 @@ export function MobileSidebarNav({ isOpen, onClose }: MobileSidebarNavProps) {
   const visibleSections = navigationSections.filter(
     (section) =>
       !(section.sellerOnly && !podeVerSecaoVendedor) &&
+      !(section.acessoEspecial === "chamados" && !acessoChamados) &&
       !(section.hiddenForSeller && isVendedor) &&
       !(section.items.length > 0 && visibleItems(section).length === 0)
   );

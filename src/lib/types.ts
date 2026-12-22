@@ -138,6 +138,8 @@ export type NavigationSection = {
   separatorAfter?: boolean;
   /** Mostra um contador ao lado do rotulo. "tarefas" = minhas tarefas em aberto. */
   contador?: "tarefas";
+  /** Lista propria de acesso, que vale ate para administrador. "chamados" = chamados_meu_acesso(). */
+  acessoEspecial?: "chamados";
   items: NavigationItem[];
 };
 

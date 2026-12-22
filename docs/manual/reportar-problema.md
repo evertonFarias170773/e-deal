@@ -1,0 +1,130 @@
+# Reportar problema: contar um erro e gerar o chamado
+
+> **Última revisão:** 22/12/2026
+> **Caminho no menu:** Reportar problema (item direto do menu lateral, entre Tarefas e Maestro)
+> **Endereço:** `/reportar-problema`
+> **Acesso:** somente administradores
+
+## Para que serve
+
+Você conta, em uma conversa, o que está errado no Vibe, do jeito que falaria, e pode colar prints. Uma inteligência artificial (IA) consulta os pedidos, as cobranças e as notas que você citou, pergunta o que faltar e monta o chamado pronto, com um texto para colar na sessão do VS Code que vai resolver.
+
+A IA só consulta. Ela não muda pedido, cobrança, nota nem cadastro.
+
+## Quem acessa
+
+- Nesta primeira versão, o Everton (cuida dos chamados) e a Edina (só conversa). Ser Administrador ou Super Administrador não basta: é preciso estar na lista de acesso da aba.
+- Quem não está na lista não vê o item no menu e, se abrir o endereço, encontra "Acesso Negado".
+- A lista de acesso não tem tela: incluir alguém é feito no banco, com autorização do Everton.
+- Há dois níveis:
+  - quem só conversa vê as próprias conversas e os próprios chamados, com o que está errado, o que deveria ser e o status. Não tem **Copiar texto**, custo nem troca de status;
+  - quem cuida dos chamados vê todos, na aba **Chamados**, copia o texto, vê o custo e muda o status.
+
+## Botões e ações da tela
+
+| Nome na tela | Onde fica | O que faz |
+|---|---|---|
+| **Conversa** | Abas no topo | Mostra o chat |
+| **Chamados** | Abas no topo, só para quem cuida dos chamados | Mostra a lista de chamados |
+| **Nova conversa** | À esquerda do chat (no celular, acima) | Começa um assunto do zero |
+| Título da conversa | Lista abaixo de **Nova conversa** | Reabre uma das suas 30 conversas mais recentes |
+| Ícone de imagem (texto: "Anexar print") | Ao lado do campo de escrever | Escolhe um print no computador |
+| **Descreva o problema** | Campo de escrever | Onde você conta o problema. Enter envia; Shift + Enter pula linha; Ctrl+V cola o print |
+| Ícone X (texto: "Tirar print") | Sobre a miniatura do print | Tira o print antes de enviar |
+| **Enviar** | À direita do campo | Manda a mensagem |
+| **Tentar de novo** | Faixa amarela, quando a resposta falhou | Continua de onde parou, sem escrever outra vez |
+| **Copiar texto** | No chamado, só para quem cuida dos chamados | Copia o texto pronto, com o número do chamado |
+| **Ver texto** / **Fechar texto** | No chamado, só para quem cuida dos chamados | Mostra ou esconde o texto pronto |
+| **Abrir conversa** | No chamado, na aba **Chamados** | Abre a conversa que gerou o chamado |
+| Lista de status | No chamado, na aba **Chamados** | Muda para **Novo**, **Em andamento** ou **Resolvido** |
+| **Novo** / **Em andamento** / **Resolvido** | Topo da aba **Chamados** | Filtra a lista pelo status |
+
+## Passo a passo
+
+### Reportar um problema
+
+1. Abra **Reportar problema** no menu.
+2. Escreva o que está errado. Se souber, diga o número do pedido, da cobrança (como 26400-D) ou da nota.
+3. Se tiver print, cole com Ctrl+V ou use o ícone de imagem.
+4. Clique em **Enviar** e espere. A resposta pode levar até um minuto.
+5. Se a IA fizer uma pergunta, responda na mesma conversa. Ela pergunta uma coisa por vez. Se não souber, diga que não sabe.
+6. Se você não disse o pedido, a IA procura e mostra os pedidos que podem ser. Responda qual é. Sem pedido, o chamado não é registrado (veja abaixo).
+7. Quando ela entender, o chamado aparece embaixo, em **Chamados desta conversa**.
+
+### Quando você não sabe o número do pedido
+
+1. Conte o que souber: o cliente, o valor, o dia, se teve entrada.
+2. A IA procura pelo cliente. Se o problema for de nota, ela também olha as notas de produto (NF-e) dos últimos 3 dias e pode ficar só com as que têm entrada. Para olhar mais longe, diga quantos dias, até 10.
+3. Ela mostra os pedidos que podem ser. Responda qual é.
+4. Se não der para achar, ou se o problema não for de um pedido (uma tela, um relatório), responda "registrar assim mesmo". O texto do chamado avisa que o pedido não foi identificado.
+
+### Mandar vários problemas de uma vez
+
+1. Escreva todos na mesma mensagem.
+2. A IA separa e entrega um chamado para cada um. Se faltar informação de algum, ela entrega os que já entendeu e pergunta sobre o próximo.
+
+### Copiar o chamado para o VS Code
+
+Só para quem cuida dos chamados.
+
+1. No chamado, clique em **Copiar texto**.
+2. Cole na sessão indicada no chamado (Financeiro, Fiscal, Pedidos e Produção...).
+
+O texto traz o problema, o que deveria ser, os dados lidos do banco, o que fazer, o que não mexer, quando parar e o relato original. A parte de autorização é sempre a mesma: só leitura e diagnóstico, até o Everton liberar.
+
+### Acompanhar os chamados
+
+Quem só conversa vê o status no próprio chamado, reabrindo a conversa. A lista abaixo é de quem cuida dos chamados.
+
+1. Abra a aba **Chamados**. Ela começa em **Novo**.
+2. Ao começar a resolver, mude o status para **Em andamento**. Ao terminar, para **Resolvido**.
+
+O chamado troca de lista assim que o status muda.
+
+### Ver quanto custou
+
+Só para quem cuida dos chamados.
+
+1. No chamado, leia a linha com os tokens e o valor em dólar.
+
+O gasto é da conversa. Se ela gerou mais de um chamado, o valor é dividido por igual entre eles.
+
+## Regras e bloqueios
+
+- Até 3 prints por mensagem e 10 por conversa, em PNG, JPEG ou WebP. O print é reduzido antes de ir.
+- Até 8.000 caracteres por mensagem e 40 mensagens suas por conversa.
+- Uma mensagem por vez: enquanto a IA responde, não dá para mandar outra na mesma conversa.
+- O chamado só é registrado com o pedido encontrado no banco, ou quando você manda registrar assim mesmo. Dizer só "não sei" não registra.
+- Conversa começada antes desta regra segue sem ela: para usar a busca de notas, comece uma **Nova conversa**.
+- "Não conferido no banco" quer dizer que o número está no relato ou no print, mas nenhuma consulta o encontrou. Confira antes de agir.
+- Conversa e chamado não podem ser apagados pela tela.
+- O texto e os prints são enviados à IA da Anthropic para análise. Não mande senha.
+- CPF, CNPJ, linha digitável, chave PIX e links de pagamento não são consultados pela IA. O que estiver escrito no print ela consegue ler.
+
+## O que não confundir
+
+- **Reportar problema** x **Maestro**: o Maestro explica como usar o Vibe; aqui você registra o que está errado.
+- **Reportar problema** x **Tarefas**: Tarefas é pedido a um colega; aqui o destino é a correção do sistema.
+- Conversa x chamado: a conversa é o bate-papo; o chamado é o resultado, um por problema.
+
+## Erros comuns
+
+| O que aparece | Por que acontece | O que fazer |
+|---|---|---|
+| "A análise demorou mais que o limite." | O problema exigiu muitas consultas | Clique em **Tentar de novo**: continua do que já foi lido |
+| "A resposta anterior ainda está sendo preparada." | A mesma conversa está respondendo, talvez em outra janela | Espere até 2 minutos |
+| "Ainda não registrei: ... Falta saber de qual pedido se trata." | O chamado estava sem pedido | Diga o número do pedido ou o cliente, ou responda "registrar assim mesmo" |
+| "A IA ainda não está configurada" | Falta a chave da IA no servidor | Avise o Everton |
+| "A IA não aceitou responder a esta mensagem." | A IA recusou o conteúdo | Escreva de outro jeito ou comece outra conversa |
+| "A conta da IA está sem crédito." | Acabou o saldo da conta da IA | Avise o Everton |
+
+## Veja também
+
+- [Maestro: perguntar ao assistente](maestro.md)
+- [Tarefas](tarefas.md)
+
+## Arquivos de origem
+
+- `src/features/chamados/`
+- `src/app/api/chamados/`
+- `src/app/(erp)/reportar-problema/page.tsx`
