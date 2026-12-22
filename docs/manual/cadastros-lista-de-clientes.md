@@ -1,6 +1,6 @@
 # Clientes: lista de cadastros
 
-> **Última revisão:** 22/12/2026 (**Qtd/Pedidos** e **Data Ult Pedido** contam também os pedidos em Liberado). 10/12/2026 (filtro **Tipo** ganhou **Fornecedores**, que inclui transportadora com dados de pagamento; o cadastro de fornecedor e o de transportadora têm o quadro **Dados de pagamento do fornecedor**). 02/12/2026, 25/11/2026
+> **Última revisão:** 22/12/2026 (**Qtd/Pedidos** e **Data Ult Pedido** contam também os pedidos em Liberado; vínculo de sócio que paga pedido em Liberado não pode ser removido). 10/12/2026 (filtro **Tipo** ganhou **Fornecedores**, que inclui transportadora com dados de pagamento; o cadastro de fornecedor e o de transportadora têm o quadro **Dados de pagamento do fornecedor**). 02/12/2026, 25/11/2026
 > **Caminho no menu:** Clientes
 > **Endereço:** `/cadastros`
 
@@ -156,6 +156,7 @@ Clicar na linha do cliente (fora do menu) abre o cadastro direto para editar.
 - O **Principal** é o endereço do destinatário na NF-e e na NFS-e de quem paga o pedido. Trocar o principal muda as notas emitidas depois; nota já emitida não muda. Os pedidos continuam com o endereço de entrega que escolheram.
 - Em cliente com CNPJ, o principal vem da Receita e não se edita. Se outro endereço for marcado como **Principal**, uma nova consulta do CNPJ grava os dados da Receita nesse novo principal.
 - O **Cargo** do contato é escolhido numa lista: **Comprador**, **Financeiro** ou **Sem cargo**. Não dá para digitar outro cargo, nem no cadastro nem nas janelas de contato da proposta. Os cargos digitados antes de 06/11/2026 foram convertidos: o que tinha "financeiro" virou **Financeiro**, o resto virou **Comprador**.
+- Vínculo de sócio não pode ser removido enquanto o sócio for o pagador de pedido em Liberado ou em qualquer etapa seguinte, até ENTREGUE. Aparece **Remoção bloqueada**: "Este vínculo participa de propostas aprovadas." Sócio com pagamento já recebido também não pode ser removido.
 
 ## O que não confundir
 

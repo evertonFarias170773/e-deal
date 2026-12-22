@@ -1,6 +1,6 @@
 # Proposta: aba Orçamento (produtos)
 
-> **Última revisão:** 21/12/2026 (com cobrança enviada e não paga, cliente com bônus de tabela especial salva arte, observação e modelos sem o falso aviso de subtotal alterado). 07/12/2026 (valor unitário com até 4 casas decimais; antes era gravado com 3 e 0,2229 virava 0,223). 04/12/2026 (ao adicionar um produto, as opções marcadas como Trazer selecionado no cadastro já vêm escolhidas). 02/12/2026 (cada grupo de variação mostra só as opções ativas no produto; item gravado continua com a opção que tinha). 01/12/2026 (etiquetas de ingressos, pulseiras e cordões mostram o nome atual da categoria e trazem só os produtos dela). 15/11/2026 (proposta com desconto da gerência trava itens, quantidades, preços e frete para quem não tem a permissão de desconto). 10/11/2026 (motivo real quando a exclusão é recusada)
+> **Última revisão:** 22/12/2026 (em LIBERADO, como já era em AGUARDANDO, a lixeira do item só funciona para quem tem a permissão de editar proposta paga). 21/12/2026 (com cobrança enviada e não paga, cliente com bônus de tabela especial salva arte, observação e modelos sem o falso aviso de subtotal alterado). 07/12/2026 (valor unitário com até 4 casas decimais; antes era gravado com 3 e 0,2229 virava 0,223). 04/12/2026 (ao adicionar um produto, as opções marcadas como Trazer selecionado no cadastro já vêm escolhidas). 02/12/2026 (cada grupo de variação mostra só as opções ativas no produto; item gravado continua com a opção que tinha). 01/12/2026 (etiquetas de ingressos, pulseiras e cordões mostram o nome atual da categoria e trazem só os produtos dela). 15/11/2026 (proposta com desconto da gerência trava itens, quantidades, preços e frete para quem não tem a permissão de desconto). 10/11/2026 (motivo real quando a exclusão é recusada)
 > **Caminho no menu:** Pedidos → abrir um pedido → aba **Orçamento**
 > **Endereço:** `/orcamentos/<número>/editar?tab=produtos` (em proposta nova, `/orcamentos/novo`)
 
@@ -148,7 +148,7 @@ A marcação de prateleira é guardada no item no momento em que ele entra na pr
 - **Salvar item** fica desabilitado enquanto a cotação de frete está rodando, porque salvar o item é salvar a proposta, e a proposta precisa de frete definido.
 - Com cobrança ativa e sem a permissão de editar proposta paga, a aba inteira fica travada: produtos, quantidades, valores, variações e a caixa de proposta avulsa. O botão **Duplicar** some.
 - Com revisão financeira pendente, a aba também fica travada, mesmo para quem tem permissão. Resolva a diferença antes.
-- Com a proposta em AGUARDANDO, a lixeira fica desabilitada para quem não tem a permissão de editar proposta paga: "Item não pode ser removido neste status".
+- Com a proposta em AGUARDANDO ou LIBERADO, a lixeira fica desabilitada para quem não tem a permissão de editar proposta paga: "Item não pode ser removido neste status".
 - Com cobrança ativa, não dá para remover produto sem a permissão. Cancele a cobrança pendente antes.
 - Produto cujo modelo já está marcado como impresso não pode ser excluído: o registro de impressão é permanente. Item de prateleira entra nesse caso logo depois de ir para a aba Pedido, porque a aprovação automática da prateleira aprova a arte e marca o modelo como impresso na mesma hora.
 - Mesmo com permissão, não dá para inativar produto que já tem pedido, arte ou produção vinculada. Cancele ou conclua a produção (e a nota, se houver) antes.
@@ -191,7 +191,7 @@ A marcação de prateleira é guardada no item no momento em que ele entra na pr
 | **Frete não selecionado** | O item foi salvo sem frete escolhido. | Escolha o frete na aba Fretes e salve de novo. |
 | **Remoção bloqueada** — "Não é possível remover produtos pois existe uma cobrança ativa..." | A proposta tem cobrança e seu perfil não pode editá-la. | Cancele a cobrança pendente ou peça a quem tem a permissão. |
 | **Inativação bloqueada** — "Este produto já possui pedido/arte/produção vinculada..." | O item já tem modelo, arte ou produção. | Cancele ou conclua a produção (e a nota, se houver) antes. |
-| "Item não pode ser removido neste status" | Proposta em AGUARDANDO e perfil sem permissão. | Peça a quem tem a permissão de editar proposta paga. |
+| "Item não pode ser removido neste status" | Proposta em AGUARDANDO ou LIBERADO e perfil sem permissão. | Peça a quem tem a permissão de editar proposta paga. |
 | **Erro ao excluir produto** — "O produto não pode ser excluído: o modelo dele já está marcado como impresso, e o registro de impressão é permanente." | O modelo do item na aba Pedido já está como impresso. Acontece com item de prateleira. | Tentar de novo não resolve. Fale com o administrador do sistema. |
 | **Erro ao excluir produto** — outra mensagem do banco | O banco recusou a exclusão e a mensagem diz o motivo. | Siga o que a mensagem diz. Se não estiver claro, fale com o administrador. |
 | **Erro ao excluir produto** — "O produto não foi encontrado no banco ou a exclusão foi bloqueada. Recarregue a página." | O item já não existe ou a exclusão foi barrada. | Recarregue a página e confira a lista. |

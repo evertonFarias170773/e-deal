@@ -1,10 +1,12 @@
-# expedicao-pedido-pronto: v30 no ar (fora de supabase/functions de propósito)
+# expedicao-pedido-pronto: versão 33 do painel no ar (fora de supabase/functions de propósito)
 
-**Mudanças nesta pasta que ainda NÃO estão no ar (sobem juntas no próximo deploy, que pede autorização do Everton):**
-- 09/12/2026 (3d236643): Azul reconhecida pelos cadastros 70362 e 808 (`IDS_AZUL`) na escolha do diálogo.
-- 22/12/2026 (pedido 26914, conversa 41795932643, Suíça): `numeroEstrangeiro` aceita 11 dígitos com DDD do Brasil sem o 9 na terceira posição. Até o deploy, os avisos e o Enviar pelo ChatGuru não saem para essas conversas.
+**Versão 33 no painel da Supabase, no ar desde 22/12/2026 10:45 (Brasília), conferida arquivo a arquivo igual ao pacote enviado (index.ts e logica.ts desta pasta).** Deploy autorizado pelo Everton só desta função. Antes estava no ar a versão 32, com o código da v30; o index.ts não mudou. Duas mudanças:
+- Pedido 26914 (conversa 41795932643, Suíça): `numeroEstrangeiro` aceita 11 dígitos com DDD do Brasil sem o 9 na terceira posição. Celular nacional gravado sem o 55 (51997062006) continua fora.
+- Azul (3d236643, de 09/12/2026): reconhecida pelos cadastros 70362 e 808 (`IDS_AZUL`) na escolha do diálogo. Nos despachos com AZUL no nome da transportadora o diálogo já era o Azul; a mudança cobre o despacho identificado só pelo cadastro.
+- A cópia de deploy de `transportadoras-parceiras.ts` mudou junto (AZUL 70362, `ID_SVT_AZUL_ANTIGO`, `IDS_AZUL`): quem subir de novo parte da cópia que está no ar.
+- Conferência só por leitura, com o código baixado do painel: em 100 pedidos, só o 26914 mudou de destino; em 150 na Expedição ou despachados, nenhum diálogo mudou. Nenhuma mensagem enviada pela conferência.
 
-**v30 no ar desde 16/11/2026 (versão 30 no painel da Supabase), conferida arquivo a arquivo igual a esta pasta.** Deploy autorizado pelo Everton só desta mudança. É a v29 com uma mudança: conversa com número de fora do Brasil.
+**v30 ficou no ar de 16/11/2026 a 22/12/2026 (versões 30 a 32 no painel da Supabase), conferida arquivo a arquivo igual a esta pasta.** Deploy autorizado pelo Everton só desta mudança. É a v29 com uma mudança: conversa com número de fora do Brasil.
 - `numeroDaConversa` aceita o brasileiro como antes (55 + DDD + número, com ou sem o 9) ou o estrangeiro (`numeroEstrangeiro`, cópia da regra do Vibe de 084ba9c5 em `src/lib/telefone/telefone-br.ts`: não começa com 55, 12 ou 13 dígitos, ou 11 dígitos cujos dois primeiros não são DDD do Brasil). Mudou lá, muda aqui.
 - Com isso a conversa estrangeira entra na lista do cliente (`conversasDoCliente`) e os avisos e o Enviar pelo ChatGuru vão para ela quando escolhida: a conversa é achada pelo chat_id e o envio usa o número dela como o Guru guarda (`chat_number`, a chave das chamadas da API). Diálogos e campos sem mudança.
 - Caso real: pedido 25289, "Olga Lencina - 58011", 59895038797. Nada foi enviado para ela.

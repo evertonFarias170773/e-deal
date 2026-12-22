@@ -7696,8 +7696,9 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
                     const isOpen = openItemIds[item.id] ?? false;
                     
                     // Autorizado a editar proposta paga também pode inativar (reversível)
-                    // itens em propostas APROVADO/AGUARDANDO.
-                    const isRemoveAllowed = (form.status !== "APROVADO" && form.status !== "AGUARDANDO") || canEditarPropostaPaga;
+                    // itens em propostas LIBERADO (ou o legado APROVADO) e AGUARDANDO.
+                    const isRemoveAllowed =
+                      !["APROVADO", "LIBERADO", "AGUARDANDO"].includes(form.status) || canEditarPropostaPaga;
                     const isPrecoFixoAplicado = !!(
                       cliente?.usaPrecoFixo &&
                       cliente.precosFixos?.some(p => p.id_produto === item.id_produto)

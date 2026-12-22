@@ -212,7 +212,7 @@ export type EntradaDialogo = {
 export type EscolhaDialogo = { dialogo: NomeDialogo | null; bloqueio: string | null; origem: "despacho" | "orcamento" | null };
 
 function normalizar(t: string | null | undefined): string {
-  return (t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+  return (t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
 }
 
 /** Serviço dos Correios dito no texto: SEDEX, PAC ou nenhum (fronteira de palavra). */
@@ -566,7 +566,7 @@ const DDDS_DO_BRASIL = new Set([
  *   - não começa com 55;
  *   - 12 ou 13 dígitos, ou 11 dígitos, menos DDD do Brasil seguido do 9 (celular
  *     nacional gravado sem o 55 continua fora). DDD do Brasil sem o 9 é DDI de fora
- *     (22/12/2026, pedido 26914, Suíça 41795932643) - SÓ NA FONTE, sem deploy;
+ *     (22/12/2026, pedido 26914, Suíça 41795932643);
  *   - ids de 14/15 dígitos do WhatsApp ficam de fora.
  */
 export function numeroEstrangeiro(valor: unknown): string | null {

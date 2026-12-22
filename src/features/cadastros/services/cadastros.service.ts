@@ -2029,8 +2029,11 @@ export async function checkVinculoRemovability(
     .select("id, id_int")
     .eq("id_faturado", idFaturadoSocio)
     .in("status_interno", [
+      // APROVADO é o nome antigo de LIBERADO; os dois contam (22/12/2026).
       "APROVADO",
       "APROVADO / EM ARTE",
+      "LIBERADO",
+      "LIBERADO / EM ARTE",
       "REVISAO ATENDENTE",
       "REVISAO PRODUCAO",
       "EM PRODUCAO",
