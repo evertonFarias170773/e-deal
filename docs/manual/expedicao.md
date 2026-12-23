@@ -240,7 +240,7 @@ Qual diálogo vai, pela forma de envio do pedido (a do despacho, se o expedidor 
 | Qualquer outra transportadora | Transportadora | Cidade_Destino, Pedido_Atual, Nota_Fiscal, Transportadora (desde 13/11/2026) |
 
 - **Pedido_Atual:** o número do pedido.
-- **Nota_Fiscal:** o número da NF-e de venda (ou da NFS-e) autorizada do pedido. Pedido marcado como faturado no sistema antigo usa o número digitado na expedição (NF manual), só os dígitos: "41.030" vira "41030". Sem nota, vai "—".
+- **Nota_Fiscal:** o número da NF-e de venda (ou da NFS-e) autorizada do pedido. Pedido marcado como faturado fora do Vibe usa o número digitado na expedição (NF manual), só os dígitos: "41.030" vira "41030". Sem nota, vai "—".
 - **Cidade_Destino:** cidade/UF do endereço de entrega.
 - **Sedex_Conhecimento:** o código de rastreio dos Correios.
 - **AWB_AZUL** (só no diálogo Azul, desde 22/12/2026): só o número da AWB, com o 577 da Azul na frente e mais 8 dígitos, por exemplo 57754281850. Vale a AWB emitida pelo Vibe; sem ela, a que foi digitada no **Conhecimento**. Se já foi digitada com o 577, ele não se repete. Mais de uma AWB no **Conhecimento** vai separada por vírgula. AWB cancelada nunca vai. O Vibe confere o último dígito da AWB: número digitado errado conta como sem AWB.

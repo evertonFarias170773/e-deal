@@ -305,7 +305,7 @@ Outros:
 - **Preparar boletos** não fica nesta tela: o lançamento dos títulos de um faturamento conferido é feito no Registro de recebíveis e em Notas fiscais.
 - Título que o banco já baixou não se resolve aqui: é tratado na Carteira, no **Cancelar recebível**. Quando o banco recusa o cancelamento porque o título já está expirado, baixado ou cancelado, o sistema confirma no banco que não houve pagamento e cancela o título só no sistema, registrando isso no chat da proposta. Essa saída vale para a Ideal Gráfica e a E3 Brindes; título da Ideal Birô nessa situação segue para tratamento manual.
 - **Corrigir telefone do pagador** não fica nesta tela: aparece na aba Pagamentos da proposta, na hora de gerar a cobrança, quando o telefone do cadastro não serve para o tipo de pagamento escolhido.
-- **Faturado no sistema antigo** não fica nesta tela: é uma ação de Notas fiscais.
+- **Faturado fora do Vibe** não fica nesta tela: é a ação **FATURAR PF** de Notas fiscais.
 
 ## Erros comuns
 

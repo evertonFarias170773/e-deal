@@ -128,7 +128,7 @@ export async function conferirFaturamento(idInt: number): Promise<ResultadoConfe
       encontrado: descreverMarca(proposta.faturado_fora_em, proposta.faturado_fora_por),
       setor: "Fiscal",
       onde:
-        "Uma venda, uma NF-e: o Vibe não emite outra. O número da nota está na linha do tempo do pedido. Se a marca estiver errada, quem tem Liberar para Nota Fiscal a desfaz em Orçamentos, menu da linha."
+        "Uma venda, uma NF-e: o Vibe não emite outra. O número da nota está no Histórico do pedido. Se a marca estiver errada, quem tem Liberar para Nota Fiscal a desfaz na tela Pedidos, menu da linha."
     });
     return { ok: false, bloqueios, avisos };
   }

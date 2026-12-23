@@ -70,7 +70,7 @@ export type PropostaSemNota = {
 /**
  * Pedidos que nunca terão nota no Vibe:
  * - cliente do pedido (não o pagador, como na Fila de Faturamento) com `nota = false`;
- * - marcado "Nota emitida no sistema antigo" (`faturado_fora_em`);
+ * - marcado "faturado fora do Vibe" (`faturado_fora_em`);
  * - avulso: não passa pela Fila de Faturamento (decisão do Everton, 30/11/2026).
  */
 export function nuncaTeraNota(propostas: PropostaSemNota[], clientesSemNota: Set<number>): Set<number> {

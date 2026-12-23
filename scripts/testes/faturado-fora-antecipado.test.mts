@@ -1,5 +1,5 @@
 /**
- * "Nota emitida no sistema antigo" antes do pagamento (NOVO/AGUARDANDO).
+ * "Faturado fora do Vibe" (FATURAR PF) antes do pagamento (NOVO/AGUARDANDO).
  *
  *   node --experimental-strip-types --import ./scripts/testes/_alias-hook.mjs \
  *        scripts/testes/faturado-fora-antecipado.test.mts
@@ -30,7 +30,7 @@ checar("numero vazio recusa", normalizarNumeroNotaAntiga(""), null);
 checar("numero zero recusa", normalizarNumeroNotaAntiga("000"), null);
 checar("numero com letra recusa", normalizarNumeroNotaAntiga("12a"), null);
 checar("numero com 10 digitos recusa", normalizarNumeroNotaAntiga("1234567890"), null);
-checar("mensagem", MENSAGEM_PEDIDO_FATURADO_FORA, "Este pedido já tem nota emitida no sistema antigo.");
+checar("mensagem", MENSAGEM_PEDIDO_FATURADO_FORA, "Este pedido já tem nota emitida fora do Vibe.");
 
 // ── B ──
 carregarEnv({ path: ".env.local", quiet: true });

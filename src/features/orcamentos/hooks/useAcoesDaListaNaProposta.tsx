@@ -243,14 +243,14 @@ export function useAcoesDaListaNaProposta({
     if (desmarcandoFaturadoFora) return;
     const ok = window.confirm(
       `Voltar o pedido #${alvo.id_int} para a Fila de Faturamento?\n\n` +
-        `Remove a marca de nota emitida no sistema antigo. O pedido volta a aparecer na fila quando estiver liberado para nota, e o Faturar deixa de recusá-lo.`
+        `Remove a marca de nota emitida fora do Vibe. O pedido volta a aparecer na fila quando estiver liberado para nota, e o Faturar deixa de recusá-lo.`
     );
     if (!ok) return;
     setDesmarcandoFaturadoFora(true);
     try {
       const res = await desmarcarFaturadoNoSistemaAntigo(alvo.id_int);
       if (res.success) {
-        showToast({ type: "success", title: "Marca removida", description: `#${alvo.id_int}: marca de nota no sistema antigo removida.` });
+        showToast({ type: "success", title: "Marca removida", description: `#${alvo.id_int}: marca de nota emitida fora do Vibe removida.` });
         concluir();
       } else {
         showToast({ type: "error", title: "Erro ao desfazer", description: res.errorMessage || "Nao foi possivel concluir." });
@@ -374,7 +374,7 @@ export function useAcoesDaListaNaProposta({
     }
     if (item.faturadoForaEm && canDesmarcarFaturadoFora) {
       aposEnviarFila.push({
-        label: desmarcandoFaturadoFora ? "Voltando para a fila..." : "Voltar para a Fila de Faturamento (desfazer nota no sistema antigo)",
+        label: desmarcandoFaturadoFora ? "Voltando para a fila..." : "Voltar para a Fila de Faturamento (desfazer nota emitida fora do Vibe)",
         onClick: () => void handleDesmarcarFaturadoFora(item)
       });
     }

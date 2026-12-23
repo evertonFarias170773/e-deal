@@ -2,26 +2,29 @@ import { NextResponse } from "next/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { createClient as createServerSupabaseClient } from "@/lib/supabase/server";
 import { verificarPermissaoServerSide } from "@/lib/auth/verificar-permissao";
-import { normalizarNumeroNotaAntiga } from "@/features/fiscal/lib/faturado-fora";
+import { mensagemNotaAutorizadaImpedeMarca, normalizarNumeroNotaAntiga } from "@/features/fiscal/lib/faturado-fora";
+import { notasQueImpedemDevolucao, rotuloDaNota } from "@/features/orcamentos/lib/nota-impede-devolucao";
+import { lerNotasDoPedido } from "@/features/orcamentos/services/nota-impede-devolucao.server";
 
 /**
- * Marcar (e desmarcar) um pedido como FATURADO NO SISTEMA ANTIGO.
+ * Marcar (e desmarcar) um pedido como FATURADO FORA DO VIBE.
  *
  * POR QUE EXISTE
- *   A operação roda em dois sistemas durante a transição. As notas dos pedidos
- *   antigos foram emitidas no sistema antigo, e esses pedidos poluem a Fila de
- *   Faturamento do Vibe. Ação TEMPORÁRIA, de transição.
+ *   Ainda há nota emitida fora do Vibe, à mão ou em outro sistema, e o pedido
+ *   dela fica na Fila de Faturamento sem ter o que faturar. Nasceu na transição
+ *   do sistema antigo (14/09/2026), saiu da Fila em 17/12 e voltou em 23/12/2026
+ *   como FATURAR PF.
  *
  *   Marcar grava `propostas.faturado_fora_em` + `faturado_fora_por` (migration
  *   20260914_propostas_faturado_fora). Com a marca, o pedido some da Fila de
  *   Faturamento — e só dela. Continua em Orçamentos, com badge e com o desfazer
  *   no menu da linha.
  *
- *   POST { id_int, marcar: true, numero_nota } → marca (Fila de Faturamento, ou
- *                                    menu de Orçamentos em NOVO/AGUARDANDO, a
- *                                    nota antecipada). O número é obrigatório e
- *                                    vai para a linha do tempo. A rota não olha
- *                                    status: vale em qualquer um.
+ *   POST { id_int, marcar: true, numero_nota } → marca (Fila de Faturamento). O
+ *                                    número é obrigatório e vai para o Histórico
+ *                                    do pedido. A rota não olha status, mas
+ *                                    RECUSA (409) o pedido com NF-e ou NFS-e
+ *                                    autorizada de produção no Vibe.
  *   POST { id_int, marcar: false } → desmarca (menu da linha em Orçamentos):
  *                                    volta as duas colunas para NULL.
  *
@@ -80,12 +83,12 @@ export async function POST(request: Request) {
   if (!Number.isInteger(idInt) || idInt <= 0) {
     return NextResponse.json({ success: false, message: "id_int inválido." }, { status: 400 });
   }
-  // Marcar exige o número da nota emitida no sistema antigo (29/10/2026). Não há
+  // Marcar exige o número da nota emitida fora do Vibe (29/10/2026). Não há
   // coluna para ele: vai para a linha do tempo do pedido, junto com a autoria.
   const numeroNota = normalizarNumeroNotaAntiga(body?.numero_nota);
   if (marcar && !numeroNota) {
     return NextResponse.json(
-      { success: false, message: "Informe o número da nota emitida no sistema antigo (só dígitos)." },
+      { success: false, message: "Informe o número da nota emitida fora do Vibe (só dígitos)." },
       { status: 400 }
     );
   }
@@ -125,6 +128,22 @@ export async function POST(request: Request) {
     });
   }
 
+  // Nota autorizada no Vibe: a venda já tem documento aqui. Falha de leitura vira
+  // recusa, nunca "não há nota". Desfazer não passa por esta conferência.
+  if (marcar) {
+    const lidas = await lerNotasDoPedido(supabase, idInt);
+    if (!lidas.ok) {
+      return NextResponse.json(
+        { success: false, message: `Não foi possível conferir as notas do pedido (${lidas.erro}). Nada foi alterado.` },
+        { status: 500 }
+      );
+    }
+    const rotulos = Array.from(new Set(notasQueImpedemDevolucao(lidas.notas).map(rotuloDaNota)));
+    if (rotulos.length > 0) {
+      return NextResponse.json({ success: false, message: mensagemNotaAutorizadaImpedeMarca(rotulos) }, { status: 409 });
+    }
+  }
+
   const autorEmail = authData.user.email ?? null;
   const carimbo = new Date().toISOString();
 
@@ -158,10 +177,10 @@ export async function POST(request: Request) {
     const autorNome = usuarioRow?.nome_usuario || autorEmail || "Usuário";
 
     const mensagem = marcar
-      ? `🗂️ Pedido marcado como FATURADO NO SISTEMA ANTIGO por ${autorNome} — nota nº ${numeroNota}${motivo ? ` — ${motivo}` : ""}. ` +
-        `A nota fiscal foi emitida fora do Vibe; o pedido sai da Fila de Faturamento. ` +
+      ? `🗂️ Pedido marcado como FATURADO FORA DO VIBE por ${autorNome} — nota nº ${numeroNota}${motivo ? ` — ${motivo}` : ""}. ` +
+        `O Vibe não vai emitir nota para este pedido; ele sai da Fila de Faturamento. ` +
         `Nada mais muda: liberação para nota, status e produção seguem como estavam.`
-      : `↩️ Marca de FATURADO NO SISTEMA ANTIGO removida por ${autorNome}${motivo ? ` — ${motivo}` : ""}. ` +
+      : `↩️ Marca de FATURADO FORA DO VIBE removida por ${autorNome}${motivo ? ` — ${motivo}` : ""}. ` +
         `O pedido volta para a Fila de Faturamento.`;
 
     const { error: chatErro } = await supabase.from("propostas_chat").insert([

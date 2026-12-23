@@ -5,7 +5,7 @@ import { FileCheck2, Loader2, X } from "lucide-react";
 import { normalizarNumeroNotaAntiga } from "../lib/faturado-fora";
 
 /**
- * "Nota emitida no sistema antigo": pede o número da nota antes de marcar.
+ * FATURAR PF (nota emitida fora do Vibe): pede o número da nota antes de marcar.
  *
  * Usado pela Fila de Faturamento. A marca só registra que a nota existe fora do
  * Vibe; quem grava é a rota POST /api/fiscal/faturado-fora.
@@ -33,7 +33,7 @@ export function MarcarNotaSistemaAntigoModal({
             <FileCheck2 className="h-6 w-6" />
           </div>
           <div className="flex-1">
-            <h3 className="text-base font-bold text-slate-900 leading-tight">Nota emitida no sistema antigo</h3>
+            <h3 className="text-base font-bold text-slate-900 leading-tight">Marcar como faturado: nota já emitida fora do Vibe</h3>
             <p className="text-xs text-slate-500 mt-0.5">
               Pedido <span className="font-mono font-semibold">#{idInt}</span>
             </p>
@@ -56,13 +56,13 @@ export function MarcarNotaSistemaAntigoModal({
           }}
         >
           <p className="text-sm text-slate-600">
-            Use só quando a NF-e deste pedido já foi emitida no sistema antigo. Uma venda, uma nota: o pedido
-            marcado não entra na Fila de Faturamento e o <strong>Faturar</strong> o recusa. Liberação para nota,
-            status e produção não mudam.
+            <strong>O Vibe não vai emitir nota para este pedido.</strong> Use só quando a nota já foi emitida fora
+            do Vibe, à mão ou em outro sistema. O pedido sai da Fila de Faturamento; status, produção e cobranças
+            não mudam.
           </p>
           <label className="block space-y-1.5">
             <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Número da nota no sistema antigo *
+              Número da nota *
             </span>
             <input
               autoFocus
@@ -81,8 +81,8 @@ export function MarcarNotaSistemaAntigoModal({
             />
           </label>
           <p className="text-xs text-slate-500">
-            O número, quem marcou e quando ficam na linha do tempo do pedido. Para desfazer: Orçamentos, menu da linha
-            do pedido.
+            O número, a observação, quem marcou e quando ficam no Histórico do pedido. Para desfazer: tela Pedidos,
+            menu da linha, Voltar para a Fila de Faturamento.
           </p>
           <div className="flex justify-end gap-3 pt-1">
             <button
@@ -98,7 +98,7 @@ export function MarcarNotaSistemaAntigoModal({
               className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold text-white bg-[#0b2f4a] hover:bg-[#061d2e] rounded-xl shadow-sm transition disabled:opacity-50"
             >
               {salvando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-              Marcar nota emitida
+              Marcar como faturado
             </button>
           </div>
         </form>

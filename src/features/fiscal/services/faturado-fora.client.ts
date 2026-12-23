@@ -1,7 +1,7 @@
 import { getSupabaseClient } from "@/lib/supabase/client";
 
 /**
- * Cliente da ação "Nota emitida no sistema antigo" (Fila de Faturamento) e do
+ * Cliente da ação FATURAR PF, "faturado fora do Vibe" (Fila de Faturamento) e do
  * seu desfazer (menu da linha em Orçamentos).
  *
  * Mesmo desenho de `encerrar-teste.client.ts`: o token sai da sessão do browser
@@ -51,7 +51,7 @@ async function chamar(
   }
 }
 
-/** Marca o pedido como faturado no sistema antigo: sai da Fila de Faturamento. O número da nota é obrigatório. */
+/** Marca o pedido como faturado fora do Vibe: sai da Fila de Faturamento. O número da nota é obrigatório. */
 export function marcarFaturadoNoSistemaAntigo(
   idInt: number,
   numeroNota: string,

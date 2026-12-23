@@ -66,7 +66,7 @@ Nomes exatamente como aparecem na tela.
 - **Data usada: Emissão da nota fiscal**: o pedido inteiro entra no dia da emissão (São Paulo) da **primeira nota autorizada**, NF-e ou NFS-e. Nota cancelada não conta. O que conta como venda, o valor, o vendedor e as faixas são os mesmos.
 - **Pedido sem nota, pela nota:**
   - **Ainda vai ter nota:** fica fora da lista até a nota sair e conta só no mês da primeira nota autorizada. A tela avisa quantos são e o valor somado.
-  - **Nunca terá nota no Vibe:** entra pela data de fechamento. São o cliente marcado para não receber nota (por exemplo, a Lisiton), o pedido marcado **Nota emitida no sistema antigo** e o pedido avulso.
+  - **Nunca terá nota no Vibe:** entra pela data de fechamento. São o cliente marcado para não receber nota (por exemplo, a Lisiton), o pedido marcado como **faturado fora do Vibe** (**FATURAR PF**, na Fila de Faturamento) e o pedido avulso.
 - Pela nota, **o total não bate com o relatório Vendas**, e a tela avisa.
 - **Cuidado ao trocar a Data usada de um mês para o outro:** um pedido pode ser pago duas vezes ou ficar sem pagar. Use a mesma opção em meses seguidos ou confira os pedidos que mudaram.
 - **O que conta como venda é o mesmo do relatório [Vendas](relatorio-vendas-pagas.md)**: propostas com pagamento fechado no período, pagas ou faturadas a vencer, pela data de fechamento do pedido (dia de São Paulo). Ficam de fora vendas de teste, amostra e retrabalho.

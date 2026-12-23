@@ -182,7 +182,7 @@ function secaoSituacao(p: Linha): Linha {
     frete_escolhido: txt(p.frete_escolhido),
     modalidade_do_frete: txt(p.modalidade_frete),
     liberado_para_nota_fiscal: p.libera_nf === true,
-    nota_emitida_no_sistema_antigo: p.faturado_fora_em != null,
+    nota_emitida_fora_do_vibe: p.faturado_fora_em != null,
   };
 }
 
@@ -416,7 +416,7 @@ async function secaoNotaFiscal(supabase: SupabaseClient, numero: number, p: Linh
     disponivel: true,
     fonte: 'Notas fiscais',
     liberado_para_nota_fiscal: p.libera_nf === true,
-    nota_emitida_no_sistema_antigo: p.faturado_fora_em != null,
+    nota_emitida_fora_do_vibe: p.faturado_fora_em != null,
     quantidade: linhas.length,
     resumo: {
       autorizadas: linhas.filter(l => l.status === 'AUTORIZADA').length,

@@ -85,7 +85,7 @@ export function decidirLiberarNotaAntecipada(estado: EstadoParaNotaAntecipada, n
   const comum = comumAosDois(estado);
   if (comum) return comum;
   if (estado.faturadoForaEm) {
-    return { acao: "recusar", code: CODIGO_FATURADO_FORA, message: "Este pedido já tem nota emitida no sistema antigo. Uma venda, uma NF-e." };
+    return { acao: "recusar", code: CODIGO_FATURADO_FORA, message: "Este pedido já tem nota emitida fora do Vibe. Uma venda, uma NF-e." };
   }
   if (estado.liberaNf === true) return { acao: "idempotente" };
   const impedem = (notas ?? []).filter((n) => ehVenda(n) && STATUS_NFE_QUE_IMPEDEM_LIBERAR.includes(normalizar(n.status)));

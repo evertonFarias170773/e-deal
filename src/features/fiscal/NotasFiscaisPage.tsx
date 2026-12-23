@@ -46,6 +46,7 @@ import type { Cobranca } from "@/features/cobrancas/types";
 import { RevisarGeracaoBancariaModal } from "@/features/contas-a-receber/components/RevisarGeracaoBancariaModal";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { hasPermissao } from "@/features/auth/usuarios.service";
+import { marcarFaturadoNoSistemaAntigo } from "@/features/fiscal/services/faturado-fora.client";
 import { MarcarEntregueModal } from "@/features/orcamentos/components/MarcarEntregueModal";
 import { podeVerMarcarComoEntregue } from "@/features/orcamentos/lib/marcar-entregue";
 import { marcarPedidoComoEntreguePeloServidor } from "@/features/orcamentos/services/marcar-entregue.service";
@@ -61,6 +62,7 @@ import {
 import type { FaturavelOrigem } from "./types";
 import { EmissaoNfeModal } from "./components/EmissaoNfeModal";
 import { ConferenciaFaturamentoModal } from "./components/ConferenciaFaturamentoModal";
+import { MarcarNotaSistemaAntigoModal } from "./components/MarcarNotaSistemaAntigoModal";
 import { MENSAGEM_PEDIDO_FATURADO_FORA } from "./lib/faturado-fora";
 import { conferirFaturamento, type ResultadoConferencia } from "./services/conferencia-faturamento";
 import { partesDaConfirmacaoDeSegundaNota } from "./lib/confirmacao-segunda-nota";
@@ -152,7 +154,7 @@ const BOTAO_FILA_NFSE = `${BOTAO_FILA} bg-violet-600 text-white hover:bg-violet-
 const BOTAO_FILA_NFSE_CONTORNO = `${BOTAO_FILA} border-2 border-violet-600 bg-transparent text-violet-700 hover:bg-violet-50 dark:border-violet-400 dark:text-violet-200 dark:hover:bg-violet-500/15`;
 /** Marcar como entregue: secundario, com contorno. */
 const BOTAO_FILA_SECUNDARIO = `${BOTAO_FILA} border border-slate-400 bg-transparent text-slate-700 hover:bg-slate-100 dark:border-slate-500 dark:text-slate-200 dark:hover:bg-white/10`;
-/** Remessa: pequeno, cinza, com contorno; o nome inteiro fica na dica do mouse. */
+/** Remessa e FATURAR PF: pequenos, cinza, com contorno; o nome inteiro fica na dica do mouse. */
 const BOTAO_FILA_REMESSA =
   "inline-flex min-h-[32px] items-center whitespace-nowrap rounded-lg border border-slate-300 bg-transparent px-3 py-1 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50 dark:border-slate-600 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-200";
 
@@ -315,6 +317,8 @@ export function NotasFiscaisPage() {
   const canCancelNf = user?.isSuperAdmin || user?.isAdmin || hasPermissao(user, "fiscal.cancel_nf");
   // Mesma chave que a rota POST /api/fiscal/carta-correcao confere no servidor.
   const canCartaCorrecao = user?.isSuperAdmin || user?.isAdmin || hasPermissao(user, "fiscal.carta_correcao");
+  // Mesma chave que a rota POST /api/fiscal/faturado-fora confere no servidor.
+  const canMarcarFaturadoFora = user?.isSuperAdmin || user?.isAdmin || hasPermissao(user, "propostas.release_nf");
   // Aba e filtros na URL: sobrevivem ao F5, ao histórico do navegador e a um
   // link copiado. Modais e fluxos fiscais continuam em estado local.
   const filtrosSchema = useMemo(
@@ -1835,10 +1839,59 @@ export function NotasFiscaisPage() {
   }
 
   // Faturamento de pedido: cria/recupera o rascunho e leva o operador ate ele.
-  //
-  // "Nota emitida no sistema antigo" (17/12/2026): o botao saiu da Fila, a Ideal
-  // nao usa mais. A rota /api/fiscal/faturado-fora, o servico e o banco ficam; o
-  // desfazer continua no menu da linha em Orcamentos.
+
+  /**
+   * FATURAR PF (23/12/2026, pedido da Edina): a nota já foi emitida fora do Vibe.
+   * É o antigo "Nota emitida no sistema antigo", que saiu da Fila em 17/12.
+   *
+   * Grava só `propostas.faturado_fora_em/por`, pela rota do servidor, que confere
+   * `propostas.release_nf` e recusa pedido com nota autorizada no Vibe. Número,
+   * observação, quem e quando vão para o Histórico do pedido.
+   *
+   * O DESFAZER NÃO MORA AQUI: o pedido some desta lista. Fica no menu da linha em
+   * Pedidos.
+   */
+  const [filaParaMarcarFora, setFilaParaMarcarFora] = useState<number | null>(null);
+  const [marcandoFaturadoForaId, setMarcandoFaturadoForaId] = useState<number | null>(null);
+
+  async function confirmarMarcarFaturadoFora(numeroNota: string, observacao: string | null) {
+    const idInt = filaParaMarcarFora;
+    if (idInt === null || marcandoFaturadoForaId !== null) return;
+    setMarcandoFaturadoForaId(idInt);
+    try {
+      const res = await marcarFaturadoNoSistemaAntigo(idInt, numeroNota, observacao);
+      setFilaParaMarcarFora(null);
+      if (!res.success) {
+        showToast({ type: "error", title: "Não foi possível marcar", description: res.errorMessage || "Tente novamente." });
+        return;
+      }
+      setFaturaveisList((lista) => lista.filter((f) => Number(f.id_int) !== idInt));
+      showToast({
+        type: res.aviso ? "warning" : "success",
+        title: `Pedido #${idInt} marcado como faturado fora do Vibe`,
+        description: res.aviso || `Nota nº ${numeroNota} registrada no Histórico. Para desfazer: tela Pedidos, menu da linha.`
+      });
+    } finally {
+      setMarcandoFaturadoForaId(null);
+    }
+  }
+
+  function renderBotaoFaturadoFora(item: FaturavelOrigem) {
+    const idInt = Number(item.id_int);
+    if (!canMarcarFaturadoFora || !Number.isInteger(idInt) || idInt <= 0) return null;
+    return (
+      <button
+        type="button"
+        data-botao-faturar-pf
+        onClick={() => setFilaParaMarcarFora(idInt)}
+        disabled={marcandoFaturadoForaId !== null || isFaturando}
+        title="Marcar como faturado: nota já emitida fora do Vibe. Não emite nota."
+        className={BOTAO_FILA_REMESSA}
+      >
+        {marcandoFaturadoForaId === idInt ? "Marcando..." : "FATURAR PF"}
+      </button>
+    );
+  }
 
   /**
    * "Marcar como entregue" na Fila (13/10/2026): só ADM do cadastro (`isAdmNoCadastro`, o
@@ -1970,7 +2023,7 @@ export function NotasFiscaisPage() {
       return;
     }
 
-    // Uma venda, uma NF-e: pedido com nota emitida no sistema antigo não ganha
+    // Uma venda, uma NF-e: pedido com nota emitida fora do Vibe não ganha
     // outra nota de venda. A conferência também recusa; aqui é só para não
     // perguntar o que vai ser barrado logo depois.
     if (tipo === "VENDA") {
@@ -2957,6 +3010,10 @@ export function NotasFiscaisPage() {
                     {renderBotaoNfse(item)}
                     {renderBotaoMarcarEntregue(item)}
                     <div className="flex justify-end">{renderBotaoRemessaAntecipada(item)}</div>
+                    {/* Separado dos botões de emitir: este não emite nota. */}
+                    {canMarcarFaturadoFora ? (
+                      <div className="flex justify-end border-t border-slate-200 pt-2">{renderBotaoFaturadoFora(item)}</div>
+                    ) : null}
                   </div>
                 ),
                 align: "right"
@@ -3010,6 +3067,7 @@ export function NotasFiscaisPage() {
                   <div className="[&>div]:items-end">{renderEmProducaoDesde(item)}</div>
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+                  <div className="mr-auto">{renderBotaoFaturadoFora(item)}</div>
                   {renderBotaoRemessaAntecipada(item)}
                   {renderBotaoMarcarEntregue(item)}
                   {renderBotaoNfse(item)}
@@ -3764,6 +3822,15 @@ export function NotasFiscaisPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {filaParaMarcarFora !== null && (
+        <MarcarNotaSistemaAntigoModal
+          idInt={filaParaMarcarFora}
+          salvando={marcandoFaturadoForaId !== null}
+          onConfirmar={(numero, observacao) => void confirmarMarcarFaturadoFora(numero, observacao)}
+          onFechar={() => setFilaParaMarcarFora(null)}
+        />
       )}
 
       {filaParaMarcarEntregue && (

@@ -1794,7 +1794,7 @@ Ela volta a aparecer nas listas operacionais.`
   }
 
   /**
-   * Desfazer "Nota emitida no sistema antigo" (Fila de Faturamento).
+   * Desfazer a marca "faturado fora do Vibe" (Fila de Faturamento).
    *
    * Mora aqui pelo mesmo motivo do "Reabrir" do teste: o pedido marcado some da
    * fila, e Orcamentos e onde ele continua visivel, com badge. Limpa
@@ -1810,7 +1810,7 @@ Ela volta a aparecer nas listas operacionais.`
     if (desmarcandoFaturadoForaId !== null) return;
     const ok = window.confirm(
       `Voltar o pedido #${item.id_int} para a Fila de Faturamento?\n\n` +
-        `Remove a marca de nota emitida no sistema antigo. O pedido volta a aparecer na fila quando estiver liberado para nota, e o Faturar deixa de recusá-lo.`
+        `Remove a marca de nota emitida fora do Vibe. O pedido volta a aparecer na fila quando estiver liberado para nota, e o Faturar deixa de recusá-lo.`
     );
     if (!ok) return;
     setDesmarcandoFaturadoForaId(item.id_int);
@@ -1820,7 +1820,7 @@ Ela volta a aparecer nas listas operacionais.`
         showToast({
           type: "success",
           title: "Marca removida",
-          description: `#${item.id_int}: marca de nota no sistema antigo removida.`
+          description: `#${item.id_int}: marca de nota emitida fora do Vibe removida.`
         });
         triggerRefresh();
       } else {
@@ -1838,8 +1838,8 @@ Ela volta a aparecer nas listas operacionais.`
   /**
    * "Liberar nota antecipada" (29/10/2026): pedido em AGUARDANDO entra na Fila de
    * Faturamento antes do pagamento (só `libera_nf`). Mesma permissão do desfazer
-   * da marca de sistema antigo (`propostas.release_nf`).
-   * A regra e as recusas (nota de venda, produção, sistema antigo) são do servidor.
+   * da marca de faturado fora do Vibe (`propostas.release_nf`).
+   * A regra e as recusas (nota de venda, produção, faturado fora do Vibe) são do servidor.
    */
   const [notaAntecipadaEmCurso, setNotaAntecipadaEmCurso] = useState<number | null>(null);
 
@@ -2100,13 +2100,13 @@ Ela volta a aparecer nas listas operacionais.`
             onClick: () => void handleRemessaAntecipada(item)
           }]
         : []),
-      // Desfazer da acao "Nota emitida no sistema antigo" da Fila de Faturamento.
+      // Desfazer da acao FATURAR PF da Fila de Faturamento.
       // So aparece no pedido marcado: nao ha "marcar" aqui, a marcacao e da fila.
       ...(item.faturadoForaEm && canDesmarcarFaturadoFora
         ? [{
             label: desmarcandoFaturadoForaId === item.id_int
               ? "Voltando para a fila..."
-              : "Voltar para a Fila de Faturamento (desfazer nota no sistema antigo)",
+              : "Voltar para a Fila de Faturamento (desfazer nota emitida fora do Vibe)",
             onClick: () => void handleDesmarcarFaturadoFora(item)
           }]
         : []),
@@ -2505,14 +2505,14 @@ Ela volta a aparecer nas listas operacionais.`
                     teste encerrado
                   </span>
                 ) : null}
-                {/* Nota emitida no sistema antigo: saiu da Fila de Faturamento.
+                {/* Nota emitida fora do Vibe: saiu da Fila de Faturamento.
                     O badge aponta o pedido; o desfazer esta no menu da linha. */}
                 {proposta.faturadoForaEm ? (
                   <span
-                    title={`Nota emitida no sistema antigo. Marcado em ${formatDateTime(proposta.faturadoForaEm)}${proposta.faturadoForaPor ? ` por ${proposta.faturadoForaPor}` : ""}. Fora da Fila de Faturamento; para desfazer, use o menu da linha.`}
+                    title={`Nota emitida fora do Vibe. Marcado em ${formatDateTime(proposta.faturadoForaEm)}${proposta.faturadoForaPor ? ` por ${proposta.faturadoForaPor}` : ""}. Fora da Fila de Faturamento; para desfazer, use o menu da linha.`}
                     className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/20 whitespace-nowrap"
                   >
-                    faturado no sistema antigo
+                    faturado fora do Vibe
                   </span>
                 ) : null}
                 {/* Pedido complementar: aponta o pedido principal do mesmo evento. */}
@@ -2805,14 +2805,14 @@ Ela volta a aparecer nas listas operacionais.`
                     teste encerrado
                   </span>
                 ) : null}
-                {/* Nota emitida no sistema antigo: saiu da Fila de Faturamento.
+                {/* Nota emitida fora do Vibe: saiu da Fila de Faturamento.
                     O badge aponta o pedido; o desfazer esta no menu da linha. */}
                 {proposta.faturadoForaEm ? (
                   <span
-                    title={`Nota emitida no sistema antigo. Marcado em ${formatDateTime(proposta.faturadoForaEm)}${proposta.faturadoForaPor ? ` por ${proposta.faturadoForaPor}` : ""}. Fora da Fila de Faturamento; para desfazer, use o menu da linha.`}
+                    title={`Nota emitida fora do Vibe. Marcado em ${formatDateTime(proposta.faturadoForaEm)}${proposta.faturadoForaPor ? ` por ${proposta.faturadoForaPor}` : ""}. Fora da Fila de Faturamento; para desfazer, use o menu da linha.`}
                     className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/20 whitespace-nowrap"
                   >
-                    faturado no sistema antigo
+                    faturado fora do Vibe
                   </span>
                 ) : null}
                 {/* Pedido complementar: aponta o pedido principal do mesmo evento. */}

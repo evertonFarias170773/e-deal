@@ -25,7 +25,7 @@
  *   Em REVISAO ATENDENTE a regra e a de antes, sem mudar nada.
  *
  * NAO HA "TIRAR DA FILA": nada no sistema desliga `libera_nf`. O pedido sai da Fila
- * ao ser faturado (ou pela acao "Nota emitida no sistema antigo").
+ * ao ser faturado (ou pela acao FATURAR PF).
  */
 
 export const STATUS_PARA_ENVIAR_A_FILA = "REVISAO ATENDENTE";
@@ -106,7 +106,7 @@ export function decidirEnvioParaFila(estado: EstadoDoPedido & ConferenciasDoEnvi
   if (!aprovado) return { acao: "enviar" };
 
   if (estado.faturadoForaEm) {
-    return { acao: "recusar", code: CODIGO_FATURADO_FORA, message: "O pedido está marcado como faturado no sistema antigo. Desfaça a marca (menu da linha em Pedidos) antes de enviar à Fila." };
+    return { acao: "recusar", code: CODIGO_FATURADO_FORA, message: "O pedido está marcado como faturado fora do Vibe. Desfaça a marca (menu da linha em Pedidos) antes de enviar à Fila." };
   }
   if (estado.temOs === true) {
     return { acao: "recusar", code: CODIGO_TEM_OS, message: "O pedido já tem OS na produção: ele entra na Fila de Faturamento pela liberação para a produção, não por aqui." };
