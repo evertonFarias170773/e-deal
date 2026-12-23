@@ -8,6 +8,7 @@ import {
   mapearEnderecoDoEstabelecimento,
   registrarConsultaCnpjWs,
   requisicaoCnpjWs,
+  textoDaReceita,
   tipoContribuintePelaInscricao,
   type CnpjWsResposta
 } from "@/lib/documentos/cnpj-ws";
@@ -124,10 +125,10 @@ async function consultarCnpj(documentoDigits: string, idCliente: number | null):
       ? `${enderecoConsultado.cidade} - ${enderecoConsultado.uf}`
       : "";
   const telefoneFixo = `${toText(estabelecimento.ddd1)}${toText(estabelecimento.telefone1)}`;
-  const insEstadual = findInscricaoEstadualAtiva(estabelecimento.inscricoes_estaduais);
+  const insEstadual = findInscricaoEstadualAtiva(estabelecimento.inscricoes_estaduais, enderecoConsultado.uf);
   const tipoContribuinte: CodigoTipoContribuinte = tipoContribuintePelaInscricao(insEstadual);
-  const razaoSocial = toText(result.data.razao_social);
-  const nomeFantasia = toText(estabelecimento.nome_fantasia) || razaoSocial;
+  const razaoSocial = textoDaReceita(result.data.razao_social);
+  const nomeFantasia = textoDaReceita(estabelecimento.nome_fantasia) || razaoSocial;
 
   return {
     nome: razaoSocial,

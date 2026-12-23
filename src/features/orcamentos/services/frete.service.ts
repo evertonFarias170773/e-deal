@@ -17,7 +17,7 @@ import {
   type PlanoCotacaoAzul
 } from "@/features/orcamentos/lib/cotacao-azul";
 import { servicosAzulDaCidade, type UnidadeAzul } from "@/features/orcamentos/lib/unidades-azul";
-import { cardsDaRespostaSedex, correiosLevaPeso } from "@/features/orcamentos/lib/cotacao-sedex";
+import { cardsDaRespostaSedex, correiosLevaPeso, type EntradaCotacaoSedexDireta } from "@/features/orcamentos/lib/cotacao-sedex";
 import { CotacaoFalhouError, CotacaoSemValorError, valorCotadoValido, veppoDeviaTerCotado } from "@/features/orcamentos/lib/cotacao-sem-valor";
 import {
   CHAVE_POR_SERVICO_AZUL,
@@ -33,12 +33,55 @@ import { carregarConfigFrete, lerCotacaoEscolhidaDoPedido } from "@/features/orc
  */
 export { mapCotacaoRowToPropostaFrete };
 
+const URL_COTACAO_SEDEX_N8N = "https://10074.hostoo.net.br/webhook/sedex_vibe";
+const TIMEOUT_COTACAO_SEDEX_MS = 20_000;
+
+/** Uma cotação direta nos Correios → itens crus, no formato do webhook. */
+export type CotarSedexDireto = (entrada: EntradaCotacaoSedexDireta) => Promise<Record<string, unknown>[]>;
+
+/** Navegador: a rota do Vibe, que tem as chaves dos Correios. */
+const cotarSedexPelaRota: CotarSedexDireto = async (entrada) => {
+  if (typeof window === "undefined") {
+    throw new Error("Cotação do SEDEX no servidor exige opcoes.cotarSedexDireto.");
+  }
+  const response = await fetchComSessao("/api/frete/sedex", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(entrada),
+    signal: AbortSignal.timeout(TIMEOUT_COTACAO_SEDEX_MS)
+  });
+  const data = (await response.json().catch(() => null)) as { success?: boolean; falhou?: boolean; itens?: unknown; error?: string } | null;
+  if (data?.falhou) throw new CotacaoFalhouError("Correios SEDEX", String(data.error ?? ""));
+  if (!response.ok || !data?.success || !Array.isArray(data.itens)) {
+    throw new Error(`Erro na cotação SEDEX (${response.status}): ${data?.error ?? response.statusText}`);
+  }
+  return data.itens as Record<string, unknown>[];
+};
+
+/** Reserva: o webhook do n8n, que multiplica o preço por `vol` (sempre 1). */
+async function cotarSedexPeloN8n(entrada: EntradaCotacaoSedexDireta): Promise<unknown> {
+  const response = await fetch(URL_COTACAO_SEDEX_N8N, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ peso: String(entrada.peso), cep: entrada.cep, vol: 1 })
+  });
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`Erro na cotação SEDEX (${response.status}): ${errorText || response.statusText}`);
+  }
+  return response.json();
+}
+
 /**
- * Request SEDEX freight quote from the webhook.
- * Webhook expects: { peso: string, vol: number, cep: string }
- * Note: Weight (peso) is sent in grams as per ERP rules.
- * Sempre um volume com o peso total, até 30 kg (lib/cotacao-sedex, 23/12/2026):
- * o n8n multiplica o preço por `vol`.
+ * Cotação do SEDEX, direto nos Correios (23/12/2026). `peso` em GRAMAS.
+ *
+ * As chaves dos Correios só existem no servidor. No navegador a cotação passa pela
+ * rota `/api/frete/sedex`; quem cota no servidor (Maestro, site, parceiro,
+ * recotação, complementar) passa `cotarSedexDireto` (services/cotacao-sedex.server)
+ * em `opcoes`. Com a chave "sedex.via_n8n" de Configurações → Fretes ligada, os
+ * dois voltam ao webhook do n8n, como antes.
+ *
+ * Sempre um volume com o peso total, até 30 kg (lib/cotacao-sedex).
  */
 export async function solicitarCotacaoSedex(input: {
   peso: number;
@@ -48,36 +91,20 @@ export async function solicitarCotacaoSedex(input: {
   aoDescartarSemValor?: (servicos: string[]) => void;
   /** Client que lê a configuração (Configurações → Fretes). Ausente = o da sessão. */
   supabase?: SupabaseClient;
+  /** Obrigatória no servidor (services/cotacao-sedex.server). Ausente = a rota, no navegador. */
+  cotarSedexDireto?: CotarSedexDireto;
 } = {}): Promise<PropostaFrete[]> {
-  // Configuração (20/12/2026): SEDEX e PAC desligados = nem chama o webhook.
+  // Configuração (20/12/2026): SEDEX e PAC desligados = nem cota.
   const config = await carregarConfigFrete(opcoes.supabase ?? getSupabaseClient());
   if (!servicoFreteAtivo(config, "correios.sedex") && !servicoFreteAtivo(config, "correios.pac")) return [];
   // Acima do limite não é falha: sem card e sem aviso, como a Azul fora da regra.
   if (!correiosLevaPeso(input.peso)) return [];
-  const cleanCep = input.cep.replace(/\D/g, "");
-
-  const payload = {
-    peso: String(input.peso),
-    cep: cleanCep,
-    vol: 1
-  };
-
-  const response = await fetch("https://10074.hostoo.net.br/webhook/sedex_vibe", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify(payload)
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Erro na cotação SEDEX (${response.status}): ${errorText || response.statusText}`);
-  }
+  const entrada = { peso: input.peso, cep: input.cep.replace(/\D/g, "") };
+  const cotarDireto = opcoes.cotarSedexDireto ?? cotarSedexPelaRota;
 
   // Item sem valor não vira card; nenhum com valor lança CotacaoSemValorError
   // (lib/cotacao-sedex, 11/11/2026, caso 25058).
-  const data: unknown = await response.json();
+  const data: unknown = config.sedexViaN8n ? await cotarSedexPeloN8n(entrada) : await cotarDireto(entrada);
   return filtrarServicosDesligados(
     config,
     cardsDaRespostaSedex(data, { peso: input.peso, id_int: input.id_int, volumes: 1 }, opcoes.aoDescartarSemValor)

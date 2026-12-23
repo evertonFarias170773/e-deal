@@ -24,6 +24,7 @@ import {
 // Expedição e frete do pedido complementar).
 import { cotarVeppoNoServidor } from '@/features/orcamentos/services/frete-veppo.server';
 import { cotarAzulNoServidor } from '@/features/orcamentos/services/cotacao-azul.server';
+import { cotarSedexNoServidor } from '@/features/orcamentos/services/cotacao-sedex.server';
 import type { PropostaFrete } from '@/features/orcamentos/types';
 import { CotacaoFalhouError, ROTULO_FONTE_DE_FRETE, type FonteDeFrete } from '@/features/orcamentos/lib/cotacao-sem-valor';
 import type { StatusCotacaoVeppo } from '@/features/orcamentos/lib/cidade-veppo';
@@ -192,7 +193,7 @@ export async function cotarOpcoesFretePorEndereco(
       porFonte('SEDEX', () =>
         solicitarCotacaoSedex(
           { peso: pesoGramas, cep: endereco.cep },
-          { supabase: params.supabase, aoDescartarSemValor: semValor('SEDEX') },
+          { supabase: params.supabase, aoDescartarSemValor: semValor('SEDEX'), cotarSedexDireto: cotarSedexNoServidor },
         ),
       ),
     ];

@@ -1,5 +1,12 @@
 import { fetchJsonWithTimeout } from "@/lib/http/fetch-json-timeout";
-import { registrarConsultaCnpjWs, requisicaoCnpjWs } from "@/lib/documentos/cnpj-ws";
+import {
+  findInscricaoEstadualAtiva,
+  mountLogradouro,
+  registrarConsultaCnpjWs,
+  requisicaoCnpjWs,
+  textoDaReceita,
+  type CnpjWsInscricaoEstadual
+} from "@/lib/documentos/cnpj-ws";
 
 /**
  * Consulta de CNPJ na Receita, server-only, com cache.
@@ -90,7 +97,7 @@ type RespostaCnpjWs = {
     bairro?: string;
     cidade?: { nome?: string };
     estado?: { sigla?: string };
-    inscricoes_estaduais?: Array<{ ativo?: boolean; situacao?: string; inscricao_estadual?: string }>;
+    inscricoes_estaduais?: CnpjWsInscricaoEstadual[];
     atividade_principal?: { id?: string; subclasse?: string; descricao?: string };
   };
 };
@@ -150,25 +157,22 @@ export async function consultarReceitaCnpj(
   }
 
   const est = resposta.data.estabelecimento ?? {};
-  const cidade = texto(est.cidade?.nome);
+  const cidade = textoDaReceita(est.cidade?.nome);
   const uf = texto(est.estado?.sigla).toUpperCase();
-  const inscricao = (est.inscricoes_estaduais ?? []).find(
-    (item) => item?.ativo === true || texto(item?.situacao).toLowerCase() === "ativa"
-  );
-  const insEstadual = texto(inscricao?.inscricao_estadual);
-  const logradouro = [texto(est.tipo_logradouro), texto(est.logradouro)].filter(Boolean).join(" ");
+  const insEstadual = findInscricaoEstadualAtiva(est.inscricoes_estaduais, uf);
+  const logradouro = mountLogradouro(texto(est.tipo_logradouro), texto(est.logradouro));
 
   const dados: ReceitaCnpj = {
-    razaoSocial: texto(resposta.data.razao_social),
-    fantasia: texto(est.nome_fantasia),
+    razaoSocial: textoDaReceita(resposta.data.razao_social),
+    fantasia: textoDaReceita(est.nome_fantasia),
     dataFundacao: dataIso(texto(est.data_inicio_atividade)),
     telefoneFixo: `${texto(est.ddd1)}${texto(est.telefone1)}`,
     email: texto(est.email),
     cep: texto(est.cep).replace(/\D/g, ""),
     endereco: logradouro,
-    numero: texto(est.numero),
-    complemento: texto(est.complemento),
-    bairro: texto(est.bairro),
+    numero: textoDaReceita(est.numero),
+    complemento: textoDaReceita(est.complemento),
+    bairro: textoDaReceita(est.bairro),
     cidade,
     uf,
     cidadeUf: cidade && uf ? `${cidade} - ${uf}` : "",

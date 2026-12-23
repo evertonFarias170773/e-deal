@@ -40,6 +40,8 @@ export type ChaveServicoFrete = (typeof CHAVES_SERVICO_FRETE)[number];
 
 /** Chave de reserva (não é serviço de frete): ligada, a Azul volta a cotar pelo n8n. */
 export const CHAVE_AZUL_VIA_N8N = "azul.via_n8n";
+/** A mesma reserva para o SEDEX (23/12/2026): ligada, volta ao webhook `sedex_vibe`. */
+export const CHAVE_SEDEX_VIA_N8N = "sedex.via_n8n";
 
 export type RegraServicoFrete = {
   ativo: boolean;
@@ -54,6 +56,8 @@ export type ConfigFrete = {
    * (23/12/2026). Linha `CHAVE_AZUL_VIA_N8N` ligada; ausente ou desligada = direto.
    */
   azulViaN8n: boolean;
+  /** O mesmo para o SEDEX. Linha `CHAVE_SEDEX_VIA_N8N`. */
+  sedexViaN8n: boolean;
   /** "banco" = lida da tabela; "padrao" = não deu para ler, valores de antes. */
   origem: "banco" | "padrao";
 };
@@ -62,6 +66,7 @@ export type ConfigFrete = {
 export const CONFIG_FRETE_PADRAO: ConfigFrete = {
   origem: "padrao",
   azulViaN8n: false,
+  sedexViaN8n: false,
   servicos: {
     "correios.sedex": { ativo: true, margemPercentual: null },
     "correios.pac": { ativo: true, margemPercentual: null },
@@ -191,7 +196,7 @@ export type LinhaConfigServicoFrete = {
 /** Configuração a partir das linhas da tabela. Chave ausente fica com o padrão. */
 export function configDasLinhas(linhas: ReadonlyArray<LinhaConfigServicoFrete>): ConfigFrete {
   const servicos = { ...CONFIG_FRETE_PADRAO.servicos };
-  const azulViaN8n = linhas.some((l) => l.chave === CHAVE_AZUL_VIA_N8N && l.ativo === true);
+  const ligada = (chave: string) => linhas.some((l) => l.chave === chave && l.ativo === true);
   for (const l of linhas) {
     if (!(CHAVES_SERVICO_FRETE as readonly string[]).includes(l.chave)) continue;
     const chave = l.chave as ChaveServicoFrete;
@@ -201,5 +206,5 @@ export function configDasLinhas(linhas: ReadonlyArray<LinhaConfigServicoFrete>):
       margemPercentual: margem !== null && Number.isFinite(margem) ? margem : null
     };
   }
-  return { origem: "banco", azulViaN8n, servicos };
+  return { origem: "banco", azulViaN8n: ligada(CHAVE_AZUL_VIA_N8N), sedexViaN8n: ligada(CHAVE_SEDEX_VIA_N8N), servicos };
 }

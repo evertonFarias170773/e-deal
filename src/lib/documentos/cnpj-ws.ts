@@ -11,7 +11,7 @@
  *
  * NADA MUDA PARA QUEM JÁ USAVA
  *   As funções abaixo são as de `consultar-documento`, movidas sem alteração
- *   de comportamento: mesma escolha de IE, mesmo `tipo_logradouro + logradouro`
+ *   de comportamento (a escolha da IE mudou depois, em 23/12/2026): mesmo `tipo_logradouro + logradouro`
  *   e mesmo CEP só com dígitos. O que a rota de verificação devolvia continua
  *   sendo devolvido; ela apenas passa a devolver TAMBÉM o que já tinha.
  */
@@ -23,6 +23,8 @@ export type CnpjWsInscricaoEstadual = {
   ativo?: boolean;
   situacao?: string;
   inscricao_estadual?: string;
+  /** Estado que emitiu a inscrição. Uma empresa tem uma IE por estado em que atua. */
+  estado?: { sigla?: string };
 };
 
 export type CnpjWsEstabelecimento = {
@@ -67,17 +69,44 @@ function toText(value: unknown) {
   return String(value).trim();
 }
 
+/**
+ * Texto da Receita sem espaços repetidos nem nas pontas (23/12/2026, caso
+ * 26790). Vale para nome, fantasia, rua, número, complemento, bairro e cidade, em
+ * toda consulta de CNPJ: se só o banco fosse arrumado, a próxima consulta traria
+ * os espaços de volta. A Receita preenche o complemento com colunas de espaços
+ * ("ANDAR 9            EDIF  JATOBA"), e eles contavam no limite de 60 da NF-e.
+ */
+export function textoDaReceita(value: unknown) {
+  return toText(value).replace(/\s+/g, " ");
+}
+
 export function mountLogradouro(tipoLogradouro: string, logradouro: string) {
-  const parts = [toText(tipoLogradouro), toText(logradouro)].filter(Boolean);
+  const parts = [textoDaReceita(tipoLogradouro), textoDaReceita(logradouro)].filter(Boolean);
   return parts.join(" ");
 }
 
-export function findInscricaoEstadualAtiva(inscricoes: CnpjWsInscricaoEstadual[] | undefined) {
-  if (!Array.isArray(inscricoes)) {
+/**
+ * A IE ativa do MESMO ESTADO do endereço consultado; sem ela, vazio.
+ *
+ * Até 23/12/2026 valia a primeira ativa da lista, de qualquer estado: a Azul
+ * (70362, Barueri/SP) recebia a do Maranhão e a NF-e caía em 544. É a única
+ * escolha de IE do Vibe: cadastro novo, reconsulta, sócio pagador, recebedor,
+ * cadastro online, site e Contas a Pagar passam por aqui.
+ */
+export function findInscricaoEstadualAtiva(
+  inscricoes: CnpjWsInscricaoEstadual[] | undefined,
+  ufDoEndereco: string | undefined
+) {
+  const uf = toText(ufDoEndereco).toUpperCase();
+  if (!Array.isArray(inscricoes) || !uf) {
     return "";
   }
 
   const found = inscricoes.find((item) => {
+    if (toText(item?.estado?.sigla).toUpperCase() !== uf) {
+      return false;
+    }
+
     if (item?.ativo === true) {
       return true;
     }
@@ -96,10 +125,10 @@ export function mapearEnderecoDoEstabelecimento(
   return {
     cep: normalizeDocumentDigits(toText(dados.cep)),
     endereco: mountLogradouro(toText(dados.tipo_logradouro), toText(dados.logradouro)),
-    numero: toText(dados.numero),
-    complemento: toText(dados.complemento),
-    bairro: toText(dados.bairro),
-    cidade: toText(dados.cidade?.nome),
+    numero: textoDaReceita(dados.numero),
+    complemento: textoDaReceita(dados.complemento),
+    bairro: textoDaReceita(dados.bairro),
+    cidade: textoDaReceita(dados.cidade?.nome),
     uf: toText(dados.estado?.sigla).toUpperCase()
   };
 }

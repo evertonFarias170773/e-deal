@@ -53,6 +53,8 @@ export interface LinhaComparacaoReconsulta {
   atual: string;
   novo: string;
   mudou: boolean;
+  /** Troca da inscrição estadual por outro número: a janela mostra em destaque. */
+  destaque?: boolean;
 }
 
 /**
@@ -122,6 +124,10 @@ export function rotuloTipoContribuinte(codigo: string): string {
  *      vendedor e todo o resto que a Receita nem conhece.
  *   2. SÓ O QUE MUDA É GRAVADO. Campo igual aparece na tabela (para o usuário
  *      ver que a Receita confirmou) mas fica fora do UPDATE.
+ *   3. IE MANTIDA, TIPO DE CONTRIBUINTE MANTIDO (23/12/2026). A consulta só traz
+ *      a IE do estado do endereço. Quando ela não traz e o cadastro tem uma, a IE
+ *      fica (regra 1) e o "não contribuinte" deduzido da ausência não entra:
+ *      gravá-lo deixaria IE preenchida com tipo 9.
  *
  * O ENDEREÇO segue regra própria: é um bloco único, tudo ou nada. Meia troca —
  * rua nova com bairro velho — seria pior do que não trocar.
@@ -142,6 +148,8 @@ export function montarPreviaReconsulta(
   payload: ConsultaDocumentoApiPayload
 ): ReconsultaPrevia {
   const tipoContribuinteAtual = normalizarTipoContribuinte(form.tipoContribuinte) ?? "";
+  const soDigitos = (valor: string) => (valor || "").replace(/\D/g, "");
+  const mantemIeDoCadastro = !(payload.insEstadual || "").trim() && soDigitos(form.inscricaoEstadual) !== "";
 
   const definicoes: Array<{
     rotulo: string;
@@ -163,7 +171,7 @@ export function montarPreviaReconsulta(
     {
       rotulo: "Tipo de contribuinte",
       atual: tipoContribuinteAtual,
-      novo: payload.tipoContribuinte,
+      novo: mantemIeDoCadastro ? "" : payload.tipoContribuinte,
       colunas: ["tipo_contribuinte"],
       campoForm: "tipoContribuinte",
       exibir: rotuloTipoContribuinte
@@ -185,7 +193,9 @@ export function montarPreviaReconsulta(
       rotulo: definicao.rotulo,
       atual: atual ? (definicao.exibir ? definicao.exibir(atual) : atual) : "",
       novo: definicao.exibir ? definicao.exibir(novo) : novo,
-      mudou
+      mudou,
+      // Pontuação diferente do mesmo número não é troca de IE.
+      ...(definicao.campoForm === "inscricaoEstadual" && soDigitos(novo) !== soDigitos(atual) ? { destaque: true } : {})
     });
 
     if (!mudou) return; // regra 2.

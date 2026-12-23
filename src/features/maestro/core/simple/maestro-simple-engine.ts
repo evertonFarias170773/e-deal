@@ -44,6 +44,7 @@ import { solicitarCotacaoSedex, solicitarCotacaoAzulCargo, solicitarCotacaoTrans
 // VEPPO pela função de servidor (21/10/2026): regra de sempre + cidades_veppo antes do webhook.
 import { cotarVeppoNoServidor } from '@/features/orcamentos/services/frete-veppo.server';
 import { cotarAzulNoServidor } from '@/features/orcamentos/services/cotacao-azul.server';
+import { cotarSedexNoServidor } from '@/features/orcamentos/services/cotacao-sedex.server';
 import type { PropostaFrete } from '@/features/orcamentos/types';
 import { resolverTermoCatalogo } from './maestro-orcamento-catalogo-oficial';
 import { extrairCepDaQueryEstruturado } from './maestro-cep-resolver.server';
@@ -1531,7 +1532,7 @@ export async function processSimpleQueryWithBrain(
                      solicitarCotacaoSedex({
                        peso: pesoTotal,
                        cep: v2Ctx.budgetAddressCep
-                     }),
+                     }, { supabase, cotarSedexDireto: cotarSedexNoServidor }),
                      v2Ctx.budgetAddressUf?.toUpperCase() === 'RS' ? Promise.resolve([]) : solicitarCotacaoAzulCargo({
                        peso: pesoTotal,
                        cep: v2Ctx.budgetAddressCep,

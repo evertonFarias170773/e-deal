@@ -37,7 +37,9 @@ const configLigada = {
     select: async () => ({
       data: [
         { chave: "correios.sedex", ativo: true, margem_percentual: null },
-        { chave: "correios.pac", ativo: true, margem_percentual: null }
+        { chave: "correios.pac", ativo: true, margem_percentual: null },
+        // Reserva ligada: aqui se confere o que vai ao n8n. O caminho direto é de cotacao-sedex-direta.test.mts.
+        { chave: "sedex.via_n8n", ativo: true, margem_percentual: null }
       ],
       error: null
     })

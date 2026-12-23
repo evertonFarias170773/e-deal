@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MENSAGEM_RETIRADA_PRECISA_LIBERAR, podeOferecerRetiradaAdm, retiradaAdmLiberada, tipoEntregaDoDespacho } from "../lib/retirada-adm";
+import { acaoDoAdmNaTrava } from "../lib/trava-despacho-cep";
 import { AlertTriangle, ExternalLink, X } from "lucide-react";
 import { useAppToast } from "@/components/common/AppToast";
 import { getTransportadoras } from "@/features/nfe/services/nfe.service";
@@ -1007,6 +1008,8 @@ export function DespacharModal({
 
   /** Trava de FRETE (com a liberacao de ADM): vale tambem para a prepostagem. */
   const travaFreteBloqueia = avaliaTrava && !freteDecididoNoReenvio && (trava?.bloqueia === true || bloqueioRetiradaAdm);
+  /** O que oferecer ao ADM: com CEP diferente do cotado, só depois de recotar (lib/trava-despacho-cep). */
+  const acaoAdm = acaoDoAdmNaTrava(trava);
   const mensagemTravaFrete = bloqueioRetiradaAdm
     ? MENSAGEM_RETIRADA_PRECISA_LIBERAR
     : trava?.mensagem || "diferença de frete acima do limite.";
@@ -2667,6 +2670,13 @@ export function DespacharModal({
                 <p className="mt-1" data-retirada-adm-bloqueio>
                   {MENSAGEM_RETIRADA_PRECISA_LIBERAR} O frete e o total da proposta não mudam.
                 </p>
+              ) : trava.situacao === "PRECISA_RECOTAR" && trava.exige_recotacao ? (
+                <p className="mt-1" data-exige-recotacao>
+                  O CEP de entrega não é o CEP cotado. Recote o frete (bloco &quot;Recotar frete&quot;) para o CEP de
+                  entrega. A liberação de ADM não dispensa a recotação: ela só libera o valor a mais, depois de recotar.
+                </p>
+              ) : trava.situacao === "PRECISA_RECOTAR" && trava.cep_mudou && trava.mensagem ? (
+                <p className="mt-1">{trava.mensagem}</p>
               ) : trava.situacao === "PRECISA_RECOTAR" ? (
                 <p className="mt-1">
                   O endereço de entrega ou o transporte não são os que foram cotados. Recote o frete (bloco &quot;Recotar
@@ -2699,7 +2709,24 @@ export function DespacharModal({
                   ) : null}
                 </p>
               ) : null}
-              {travaFreteBloqueia ? (
+              {travaFreteBloqueia && acaoAdm === "CANCELAR_ANTERIOR" ? (
+                <p className="mt-2">
+                  A liberação dada antes da recotação não vale para este CEP.
+                  {podeLiberarDespacho ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleRevogarDespacho()}
+                      disabled={liberandoDespacho}
+                      className="ml-2 font-semibold underline underline-offset-2 disabled:opacity-50"
+                    >
+                      Cancelar liberação
+                    </button>
+                  ) : (
+                    " Peça a um ADM da Expedição para cancelar e liberar de novo."
+                  )}
+                </p>
+              ) : null}
+              {travaFreteBloqueia && acaoAdm === "LIBERAR" ? (
                 podeLiberarDespacho ? (
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <input

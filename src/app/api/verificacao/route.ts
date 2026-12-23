@@ -6,6 +6,7 @@ import {
   mapearEnderecoDoEstabelecimento,
   registrarConsultaCnpjWs,
   requisicaoCnpjWs,
+  textoDaReceita,
   tipoContribuintePelaInscricao
 } from "@/lib/documentos/cnpj-ws";
 
@@ -110,16 +111,16 @@ export async function POST(request: Request) {
 
       const data = result.data;
       const estabelecimento = data.estabelecimento || {};
-      const cidade = toText(estabelecimento.cidade?.nome);
+      const cidade = textoDaReceita(estabelecimento.cidade?.nome);
       const uf = toText(estabelecimento.estado?.sigla).toUpperCase();
       
-      const tipoLogradouro = toText(estabelecimento.tipo_logradouro);
-      const logradouro = toText(estabelecimento.logradouro);
+      const tipoLogradouro = textoDaReceita(estabelecimento.tipo_logradouro);
+      const logradouro = textoDaReceita(estabelecimento.logradouro);
       const enderecoCompleto = [
         tipoLogradouro ? `${tipoLogradouro} ${logradouro}` : logradouro,
-        toText(estabelecimento.numero),
-        toText(estabelecimento.complemento),
-        toText(estabelecimento.bairro),
+        textoDaReceita(estabelecimento.numero),
+        textoDaReceita(estabelecimento.complemento),
+        textoDaReceita(estabelecimento.bairro),
         cidade && uf ? `${cidade}/${uf}` : ""
       ].filter(Boolean).join(", ");
 
@@ -149,15 +150,15 @@ export async function POST(request: Request) {
         escolha da IE ativa são os MESMOS de consultar-documento, agora
         importados de `@/lib/documentos/cnpj-ws` em vez de copiados.
       */
-      const insEstadual = findInscricaoEstadualAtiva(estabelecimento.inscricoes_estaduais);
+      const insEstadual = findInscricaoEstadualAtiva(estabelecimento.inscricoes_estaduais, uf);
 
       return NextResponse.json({
         success: true,
         data: {
           documento,
           tipo: "CNPJ",
-          razaoSocial: toText(data.razao_social),
-          nomeFantasia: toText(estabelecimento.nome_fantasia),
+          razaoSocial: textoDaReceita(data.razao_social),
+          nomeFantasia: textoDaReceita(estabelecimento.nome_fantasia),
           contato: toText(estabelecimento.email) || socioPrincipal,
           telefone: telefone,
           email: toText(estabelecimento.email),

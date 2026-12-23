@@ -17,6 +17,11 @@
  * social. Barrar e dizer onde encurtar nao perde nada — e quem encurta e o
  * operador, quase sempre no campo "so nesta nota", sem tocar no cadastro.
  *
+ * A EXCECAO E O ENDERECO DA TRANSPORTADORA (23/12/2026, caso 26790): vem da
+ * Receita, nao se edita, e nunca trava a nota. O banco ja o entrega em ate 60
+ * (`fn_nfe_endereco_transportador`: tira o complemento, abrevia e so entao corta
+ * a rua, sempre com o numero). Ele segue na lista como rede de seguranca.
+ *
  * TRES LUGARES AVISAM, COM A MESMA FRASE
  *   O painel de pendencias, quando a nota abre; o modal, no clique de emitir; e
  *   a rota `/api/fiscal/emitir-nfe`, no servidor. Os tres leem `ondeCorrigir`

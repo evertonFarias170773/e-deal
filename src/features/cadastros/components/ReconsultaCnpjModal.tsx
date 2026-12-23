@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, MapPin, RefreshCw, X } from "lucide-react";
+import { AlertTriangle, Building2, MapPin, RefreshCw, X } from "lucide-react";
 
 import type { LinhaComparacaoReconsulta } from "@/features/cadastros/lib/reconsulta-cnpj";
 
@@ -55,6 +55,7 @@ export function ReconsultaCnpjModal({
   const camposAlterados = campos.filter((linha) => linha.mudou).length;
   const temEndereco = Boolean(enderecoNovo);
   const nadaMuda = camposAlterados === 0 && !enderecoMudou;
+  const trocaDeIe = campos.find((linha) => linha.destaque);
 
   return (
     <div
@@ -106,6 +107,24 @@ export function ReconsultaCnpjModal({
               Entrega, Cobrança e Fiscal não são tocados, e nenhum endereço é apagado.
             </p>
           )}
+
+          {trocaDeIe ? (
+            <div className="mb-5 rounded-2xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-amber-950">
+              <p className="flex items-center gap-2 text-sm font-bold">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                A inscrição estadual vai mudar
+              </p>
+              <p className="mt-2 flex flex-wrap items-baseline gap-x-6 gap-y-1 text-sm">
+                <span>
+                  Antes: <strong className="font-mono">{trocaDeIe.atual || "vazio"}</strong>
+                </span>
+                <span>
+                  Depois: <strong className="font-mono">{trocaDeIe.novo}</strong>
+                </span>
+              </p>
+              <p className="mt-1.5 text-xs">É a inscrição que sai nas próximas notas. Confira antes de aplicar.</p>
+            </div>
+          ) : null}
 
           <section>
             <h4 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-800">

@@ -29,7 +29,64 @@ export function semCorreiosAcimaDoLimite<T extends { id: string; escolhido?: boo
 }
 
 /**
- * Resposta do webhook `sedex_vibe` -> cards dos Correios (SEDEX e PAC).
+ * COTAÇÃO DIRETA NOS CORREIOS (23/12/2026): o mesmo pedido que o fluxo SEDEX do
+ * n8n fazia. Serviço 03220, origem 90660-130, caixa de 25 cm, sem valor declarado
+ * nem adicionais. Quem chama é services/cotacao-sedex.server; o webhook
+ * `sedex_vibe` fica de reserva (chave "sedex.via_n8n" de Configurações → Fretes).
+ */
+export const SERVICO_SEDEX = "03220";
+export const ORIGEM_COTACAO_SEDEX = "90660130";
+
+/** `peso` em gramas. */
+export type EntradaCotacaoSedexDireta = { peso: number; cep: string };
+
+export function montarCorpoPrecoSedex(entrada: EntradaCotacaoSedexDireta) {
+  return {
+    idLote: "1",
+    parametrosProduto: [
+      {
+        coProduto: SERVICO_SEDEX,
+        nuRequisicao: "1",
+        cepOrigem: ORIGEM_COTACAO_SEDEX,
+        cepDestino: entrada.cep.replace(/\D/g, ""),
+        psObjeto: String(entrada.peso),
+        tpObjeto: "2",
+        comprimento: "25",
+        largura: "25",
+        altura: "25",
+        servicosAdicionais: [],
+        vlDeclarado: "0"
+      }
+    ]
+  };
+}
+
+/**
+ * Preço e prazo dos Correios -> o item que o webhook devolvia. `null` = resposta
+ * sem preço. Sem prazo, o item sai só com o preço (o card diz "Sob consulta").
+ */
+export function itemDaRespostaCorreios(preco: unknown, prazo: unknown): Record<string, unknown> | null {
+  const p = (Array.isArray(preco) ? preco[0] : preco) as { pcFinal?: unknown; txErro?: unknown } | null | undefined;
+  const texto = String(p?.pcFinal ?? "").trim();
+  if (!texto || p?.txErro) return null;
+  // Os Correios escrevem "1.090,92".
+  const valor = Number(texto.replace(/\./g, "").replace(",", "."));
+  if (!Number.isFinite(valor)) return null;
+
+  const z = prazo as { prazoEntrega?: unknown; entregaSabado?: unknown; entregaDomingo?: unknown } | null | undefined;
+  const dias = Number(z?.prazoEntrega);
+  const temPrazo = Number.isFinite(dias) && dias > 0;
+  const ate = z?.entregaDomingo === "S" ? "domingo" : z?.entregaSabado === "S" ? "sábado" : "sexta";
+  return {
+    servico: "SEDEX",
+    valor,
+    prazo: temPrazo ? dias : undefined,
+    texto_entrega: temPrazo ? `Entrega de segunda à ${ate}` : ""
+  };
+}
+
+/**
+ * Item da cotação (Correios direto ou webhook `sedex_vibe`) -> cards dos Correios (SEDEX e PAC).
  *
  * Desde 11/11/2026 (caso 25058) item sem valor não vira card: antes, um item
  * sem `servico`, `valor` e `prazo` virava "Correios / SEDEX / R$ 0,00 / Sob

@@ -267,7 +267,8 @@ export async function buscarLiberacaoAtiva(
  *
  * Com CEP ou transporte diferentes do cotado, vale a ultima recotacao feita
  * para o CEP de agora: ate R$ 4,00 acima do frete da proposta so avisa, acima
- * trava, e sem recotacao pede para recotar. Liberacao de ADM destrava.
+ * trava, e sem recotacao pede para recotar. Liberacao de ADM destrava o valor a
+ * mais; com CEP diferente do cotado, so se dada depois de recotar (23/12/2026).
  */
 export interface TravaFreteDespacho {
   bloqueia: boolean;
@@ -282,6 +283,8 @@ export interface TravaFreteDespacho {
     | "LIBERADO_ADM";
   mensagem?: string;
   precisa_recotar?: boolean;
+  /** CEP de entrega diferente do cotado e sem recotação para ele: nem ADM libera (23/12/2026). */
+  exige_recotacao?: boolean;
   cep_mudou?: boolean;
   transporte_mudou?: boolean;
   frete_proposta?: number;

@@ -18,7 +18,7 @@ import Link from "next/link";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { PageHeader } from "@/components/common/PageHeader";
-import { CHAVE_AZUL_VIA_N8N } from "@/features/orcamentos/lib/config-frete";
+import { CHAVE_AZUL_VIA_N8N, CHAVE_SEDEX_VIA_N8N } from "@/features/orcamentos/lib/config-frete";
 import { esquecerConfigFrete } from "@/features/orcamentos/services/config-frete.service";
 import { esquecerHorasDeCorte } from "@/features/pedidos/hora-corte.service";
 import { horaDoBanco } from "@/features/pedidos/hora-entrega";
@@ -180,8 +180,9 @@ export function ConfigFretesPage() {
     [recarregar]
   );
 
-  // Chave de reserva da Azul (23/12/2026): não é serviço, tem quadro próprio.
+  // Chaves de reserva da Azul e do SEDEX (23/12/2026): não são serviço, têm quadro próprio.
   const azulViaN8n = dados?.servicos.find((s) => s.chave === CHAVE_AZUL_VIA_N8N);
+  const sedexViaN8n = dados?.servicos.find((s) => s.chave === CHAVE_SEDEX_VIA_N8N);
 
   const cidadesFiltradas = useMemo(() => {
     const q = buscaCidade.trim().toLowerCase();
@@ -230,7 +231,7 @@ export function ConfigFretesPage() {
                 </tr>
               </thead>
               <tbody>
-                {dados.servicos.filter((s) => s.chave !== CHAVE_AZUL_VIA_N8N).map((s) => (
+                {dados.servicos.filter((s) => s.chave !== CHAVE_AZUL_VIA_N8N && s.chave !== CHAVE_SEDEX_VIA_N8N).map((s) => (
                   <tr key={s.chave} className="border-t border-slate-100 dark:border-slate-800">
                     <td className={td}>{s.rotulo}</td>
                     <td className={td}>
@@ -302,6 +303,31 @@ export function ConfigFretesPage() {
                   }
                 />
                 <span className="text-sm text-slate-700 dark:text-slate-200">Cotar a Azul pelo n8n (reserva)</span>
+              </div>
+            </Secao>
+          ) : null}
+
+          {sedexViaN8n ? (
+            <Secao
+              titulo="Caminho da cotação do SEDEX"
+              descricao="Desligado (o normal): o Vibe cota direto nos Correios. Ligado: volta a cotar pelo n8n. Use só se a cotação direta parar."
+            >
+              <div className="flex items-center gap-3">
+                <Interruptor
+                  ligado={sedexViaN8n.ativo}
+                  rotulo="Cotar o SEDEX pelo n8n (reserva)"
+                  desabilitado={gravando !== null}
+                  aoTrocar={() =>
+                    void alterar(
+                      "servico",
+                      sedexViaN8n.chave,
+                      "ativo",
+                      !sedexViaN8n.ativo,
+                      sedexViaN8n.ativo ? "SEDEX cotado direto pelo Vibe" : "SEDEX cotado pelo n8n (reserva)"
+                    )
+                  }
+                />
+                <span className="text-sm text-slate-700 dark:text-slate-200">Cotar o SEDEX pelo n8n (reserva)</span>
               </div>
             </Secao>
           ) : null}
