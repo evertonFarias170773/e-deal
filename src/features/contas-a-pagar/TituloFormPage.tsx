@@ -153,6 +153,8 @@ export function TituloFormPage({ id }: { id: number | null }) {
   const [chaveLida, setChaveLida] = useState(false);
   const [arrastando, setArrastando] = useState(false);
   const campoArquivoXml = useRef<HTMLInputElement>(null);
+  // Atalho "Importar XML" do quadro Notas recebidas: o XML que o fornecedor mandar tem que ser desta nota.
+  const [chaveEsperada, setChaveEsperada] = useState("");
 
   useEffect(() => {
     let ativo = true;
@@ -168,6 +170,16 @@ export function TituloFormPage({ id }: { id: number | null }) {
       setCategorias(op.dado.categorias);
       setEmpresas(op.dado.empresas);
       setCategoriaObrigatoria(op.dado.categoriaObrigatoria);
+      if (id === null) {
+        // /contas-a-pagar/novo?xml=<chave>&empresa=<id>: prazo da ciência encerrado, o XML vem do fornecedor.
+        const parametros = new URLSearchParams(window.location.search);
+        const chaveXml = (parametros.get("xml") ?? "").replace(/\D/g, "");
+        const empresaXml = parametros.get("empresa") ?? "";
+        if (chaveXml.length === 44 && op.dado.empresas.some((e) => String(e.id) === empresaXml)) {
+          setChaveEsperada(chaveXml);
+          setForm((atual) => ({ ...atual, empresa_id: empresaXml }));
+        }
+      }
       if (tit && !tit.ok) {
         setErroLeitura(tit.erro);
       } else if (tit && tit.ok) {
@@ -273,7 +285,7 @@ export function TituloFormPage({ id }: { id: number | null }) {
     setAviso("");
     setAvisoImportacao("");
     const conteudo = await arquivo.text();
-    const r = await importarXmlNfe(conteudo, { id: empresa.id, nome: empresa.nome, cnpj: empresa.cnpj });
+    const r = await importarXmlNfe(conteudo, { id: empresa.id, nome: empresa.nome, cnpj: empresa.cnpj }, chaveEsperada);
     if (!r.ok) {
       setImportando(false);
       setArquivoXml(null);
@@ -505,6 +517,11 @@ export function TituloFormPage({ id }: { id: number | null }) {
             Escolha a empresa do título e o XML da nota (ou arraste o arquivo para este quadro): o sistema preenche fornecedor,
             número, série, chave, emissão, valor e as duplicatas como parcelas. O título nasce como rascunho.
           </p>
+          {chaveEsperada && !importado && (
+            <p className="mt-2 text-sm font-medium text-orange-800 dark:text-orange-200">
+              Escolha o XML que o fornecedor mandou da nota <span className="break-all font-mono">{chaveEsperada}</span>. Ao salvar o título, ela sai do quadro Notas recebidas.
+            </p>
+          )}
           <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
             <input
               ref={campoArquivoXml}

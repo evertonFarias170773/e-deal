@@ -1,4 +1,4 @@
-import { TOKEN_FOCUS_POR_CNPJ, xmlCompleto } from "./nfe-recebidas";
+import { autorizacaoDoXml, TOKEN_FOCUS_POR_CNPJ, xmlCompleto } from "./nfe-recebidas";
 
 /**
  * Focus NFe, serviço de NF-e recebidas (etapa 2 do Contas a Pagar, 11/12/2026). SÓ NO SERVIDOR.
@@ -105,11 +105,13 @@ export async function baixarXmlRecebida(token: string, chave: string): Promise<X
   return { ok: true, completo: xmlCompleto(xml), xml };
 }
 
-export type Ciencia = { ok: true; protocolo: string } | { ok: false; erro: string };
+export type Ciencia = { ok: true; protocolo: string } | { ok: false; erro: string; foraDoPrazo?: boolean };
 
 /**
  * Ciência da operação na Sefaz (evento 210210) para UMA nota. Duplicidade de evento (573) conta como
  * feita. Nunca chamar em lote fora da rodada nem ao listar.
+ * Só é sucesso com 135 ou 136 da Sefaz (ou "evento_registrado" sem código): recusa com outro código, como
+ * 596 (evento fora do prazo), volta sempre como erro, com o motivo.
  */
 export async function registrarCiencia(token: string, chave: string): Promise<Ciencia> {
   const r = await chamar(`${BASE}/nfes_recebidas/${chave}/manifesto`, {
@@ -125,13 +127,28 @@ export async function registrarCiencia(token: string, chave: string): Promise<Ci
     /* corpo não JSON */
   }
   const statusSefaz = String(j.status_sefaz ?? "");
-  if (r.ok && (statusSefaz === "135" || statusSefaz === "136" || j.status === "evento_registrado")) {
+  if (r.ok && (statusSefaz === "135" || statusSefaz === "136" || (statusSefaz === "" && j.status === "evento_registrado"))) {
     return { ok: true, protocolo: String(j.protocolo ?? "") };
   }
   if (statusSefaz === "573" || /duplicidade de evento/i.test(String(j.mensagem_sefaz ?? j.mensagem ?? ""))) {
     return { ok: true, protocolo: "" };
   }
-  return { ok: false, erro: `Focus ${r.status}: ${String(j.mensagem_sefaz ?? j.mensagem ?? texto).slice(0, 300)}` };
+  const motivo = String(j.mensagem_sefaz ?? j.mensagem ?? texto).slice(0, 300);
+  return {
+    ok: false,
+    erro: `Focus ${r.status}: ${motivo}${statusSefaz ? ` (Sefaz ${statusSefaz})` : ""}`,
+    foraDoPrazo: statusSefaz === "596" || /fora d[oe] prazo/i.test(motivo)
+  };
+}
+
+/** Autorização da nota na Sefaz (só GET do XML, completo ou resumo). Falha ou sem a data: null. */
+export async function lerAutorizacao(token: string, chave: string): Promise<string | null> {
+  try {
+    const x = await baixarXmlRecebida(token, chave);
+    return x.ok ? autorizacaoDoXml(x.xml) : null;
+  } catch {
+    return null;
+  }
 }
 
 export type Danfe = { ok: true; url: string } | { ok: false; erro: string; status: number };

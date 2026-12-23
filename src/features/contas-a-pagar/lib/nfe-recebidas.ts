@@ -181,3 +181,43 @@ export const rotuloDecisao = (d: string) => DECISOES_SIMULACAO[d] ?? d;
 /** Decisão para mostrar: nota do quadro emitida antes da ligação vai para o filtro Anteriores à automação. */
 export const decisaoVisivel = (decisao: string, motivo: string) =>
   decisao === "QUADRO" && motivo.startsWith(MOTIVO_ANTERIOR_AUTOMACAO) ? "ANTERIOR" : decisao;
+
+// ---------------------------------------------------------------------------------------------
+// Prazo da ciência (23/12/2026, relato 12 da Edina): a Sefaz só aceita a ciência da operação até 10
+// dias depois da AUTORIZAÇÃO da nota. A lista da Focus traz só a emissão; a autorização (dhRecbto) vem
+// no XML, inclusive no resumo. Nota com emissão sem hora pode ter sido autorizada mais de um dia depois.
+
+export const DIAS_PRAZO_CIENCIA = 10;
+/** Contingência pode ser transmitida até 7 dias depois da emissão: além disso, a emissão já basta. */
+const DIAS_FOLGA_AUTORIZACAO = 7;
+const DIA_MS = 86_400_000;
+
+/** Data e hora da autorização (dhRecbto) no XML completo ou no resumo da Focus; null se não vier. */
+export function autorizacaoDoXml(xml: string): string | null {
+  const v = /<(?:[\w-]+:)?dhRecbto>\s*([^<\s]+)\s*</i.exec(xml)?.[1] ?? "";
+  return Number.isNaN(Date.parse(v)) ? null : v;
+}
+
+export type PrazoCiencia = { encerrado: boolean; diasRestantes: number; limite: string };
+
+/** Prazo a partir da autorização (ou da emissão, enquanto ela não é conhecida). Sem data: null. */
+export function prazoDaCiencia(base: string | null | undefined, agora: number = Date.now()): PrazoCiencia | null {
+  const inicio = Date.parse(String(base ?? ""));
+  if (Number.isNaN(inicio)) return null;
+  const limite = inicio + DIAS_PRAZO_CIENCIA * DIA_MS;
+  const falta = limite - agora;
+  return { encerrado: falta <= 0, diasRestantes: Math.max(0, Math.floor(falta / DIA_MS)), limite: new Date(limite).toISOString() };
+}
+
+/** Vale ler a autorização na Focus? Só quando ela ainda pode mudar o prazo calculado pela emissão. */
+export function precisaDaAutorizacao(emissao: string | null | undefined, agora: number = Date.now()): boolean {
+  const t = Date.parse(String(emissao ?? ""));
+  return Number.isNaN(t) || agora - t < (DIAS_PRAZO_CIENCIA + DIAS_FOLGA_AUTORIZACAO) * DIA_MS;
+}
+
+export function textoDiasRestantes(p: PrazoCiencia): string {
+  if (p.diasRestantes === 0) return "falta menos de 1 dia";
+  return p.diasRestantes === 1 ? "falta 1 dia" : `faltam ${p.diasRestantes} dias`;
+}
+
+export const MENSAGEM_PRAZO_ENCERRADO = "Prazo da Sefaz encerrado: peça o XML ao fornecedor";

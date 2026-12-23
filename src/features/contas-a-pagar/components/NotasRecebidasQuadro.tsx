@@ -9,12 +9,14 @@ import {
   contarAnteriores,
   detalheNota,
   ignorarNota,
+  lerAutorizacoes,
   linkDanfe,
   listarQuadro,
   verNotaCompleta,
   type DetalheNota,
   type NotaRecebida
 } from "../services/nfe-recebidas.service";
+import { MENSAGEM_PRAZO_ENCERRADO, prazoDaCiencia, precisaDaAutorizacao, textoDiasRestantes } from "../lib/nfe-recebidas";
 import {
   CABECALHO_LINHA_ESTILO,
   LINHA_ESTILO,
@@ -41,6 +43,9 @@ import {
  * só no Importar (abre a conferência da P5 e quem salva é a Edina).
  * 14/12 (clareza): o botão virou "Lançar esta nota" (mesma ciência, só daquela nota) e a linha mostra a
  * etapa: "1. Ciência registrada..." e "2. Nota completa: confira e clique em Importar", com o Importar em destaque.
+ * 23/12 (relato 12 da Edina): a Sefaz só aceita a ciência até 10 dias depois da autorização. A linha mostra
+ * quantos dias faltam; encerrado o prazo, no lugar de "Lançar esta nota" ficam o aviso, a chave para copiar e o
+ * atalho Importar XML. Ciência recusada aparece na própria linha, e a nota nunca fica como aguardando.
  */
 
 const formatarCnpj = (d: string | null) => {
@@ -70,13 +75,24 @@ export function NotasRecebidasQuadro({ empresas }: { empresas: Array<{ id: numbe
   const [detalhes, setDetalhes] = useState<Record<number, DetalheNota | { erro: string } | "carregando">>({});
   // Ciência pedida nesta tela (antes de a rodada trazer a manifestação da Focus).
   const [cienciaLocal, setCienciaLocal] = useState<Set<number>>(new Set());
+  // Autorização na Sefaz (lida da Focus) e recusas desta tela, por nota.
+  const [autorizacoes, setAutorizacoes] = useState<Record<number, string>>({});
+  const [recusas, setRecusas] = useState<Record<number, { erro: string; prazoEncerrado: boolean }>>({});
+  const [copiada, setCopiada] = useState<number | null>(null);
 
   useEffect(() => {
     let ativo = true;
     Promise.all([listarQuadro(anteriores), anteriores ? listarQuadro(false) : null, contarAnteriores()]).then(([r, principal, qtd]) => {
       if (!ativo) return;
-      if (r.ok) setNotas(r.dado);
-      else setErro(r.erro);
+      if (r.ok) {
+        setNotas(r.dado);
+        const ids = r.dado
+          .filter((n) => !n.nfe_completa && !n.manifestacao && n.aceita_em === null && precisaDaAutorizacao(n.data_emissao))
+          .map((n) => n.id);
+        void lerAutorizacoes(ids).then((a) => {
+          if (ativo) setAutorizacoes((antes) => ({ ...antes, ...a }));
+        });
+      } else setErro(r.erro);
       setQtdPrincipal(anteriores ? (principal?.ok ? principal.dado.length : 0) : r.ok ? r.dado.length : 0);
       setQtdAnteriores(qtd);
     });
@@ -118,7 +134,12 @@ export function NotasRecebidasQuadro({ empresas }: { empresas: Array<{ id: numbe
     setAviso("");
     const r = await verNotaCompleta(n.id);
     setOcupado(null);
-    if (!r.ok) return setErro(r.erro);
+    if (!r.ok) {
+      setRecusas((x) => ({ ...x, [n.id]: { erro: r.erro, prazoEncerrado: r.prazoEncerrado } }));
+      return;
+    }
+    setRecusas((x) => Object.fromEntries(Object.entries(x).filter(([id]) => Number(id) !== n.id)));
+    setNotas((lista) => lista.map((x) => (x.id === n.id ? { ...x, ultimo_erro: null } : x)));
     setCienciaLocal((s) => new Set(s).add(n.id));
     setAviso(
       r.dado.completa
@@ -127,6 +148,15 @@ export function NotasRecebidasQuadro({ empresas }: { empresas: Array<{ id: numbe
     );
     setExpandida(n.id);
     void carregarDetalhe(n.id);
+  }
+
+  async function copiarChave(n: NotaRecebida) {
+    try {
+      await navigator.clipboard.writeText(n.chave);
+      setCopiada(n.id);
+    } catch {
+      setErro(`Não foi possível copiar. Chave da nota: ${n.chave}`);
+    }
   }
 
   async function abrirDanfe(id: number) {
@@ -166,7 +196,8 @@ export function NotasRecebidasQuadro({ empresas }: { empresas: Array<{ id: numbe
           <p className="text-sm text-slate-600">
             Notas emitidas contra a empresa que a automação não lançou sozinha. Para lançar uma nota: clique em Lançar esta nota
             (registra a ciência só dela); em cerca de 1 hora a nota completa chega e aparece o botão Importar, que abre o título para
-            conferir e salvar. Clique na linha para ver o emitente e os produtos; Ignorar tira a nota do quadro.
+            conferir e salvar. A Sefaz só aceita a ciência até 10 dias depois da autorização da nota; passado o prazo, peça o XML ao
+            fornecedor e use Importar XML. Clique na linha para ver o emitente e os produtos; Ignorar tira a nota do quadro.
           </p>
           <div className="flex gap-2 overflow-x-auto rounded-2xl border border-[#d7e5e8] bg-white p-1.5">
             <button type="button" onClick={() => setAnteriores(false)} className={aba(!anteriores)}>
@@ -204,6 +235,10 @@ export function NotasRecebidasQuadro({ empresas }: { empresas: Array<{ id: numbe
                     const aceita = n.aceita_em !== null;
                     const sit = situacao(n);
                     const d = detalhes[n.id];
+                    const prazo = sit === "SEM_CIENCIA" && !aceita ? prazoDaCiencia(autorizacoes[n.id] ?? n.data_emissao) : null;
+                    const recusa = sit === "SEM_CIENCIA" ? recusas[n.id] : undefined;
+                    const encerrado = Boolean(prazo?.encerrado || recusa?.prazoEncerrado);
+                    const erroDaNota = recusa?.erro ?? n.ultimo_erro;
                     return (
                       <Fragment key={n.id}>
                         <tr className="cursor-pointer align-top transition hover:bg-[var(--row-hover)]" style={LINHA_ESTILO} onClick={() => alternar(n.id)}>
@@ -228,7 +263,18 @@ export function NotasRecebidasQuadro({ empresas }: { empresas: Array<{ id: numbe
                                 2. Nota completa: confira e clique em Importar
                               </span>
                             )}
-                            {n.ultimo_erro ? <span className="block text-xs text-red-600">{n.ultimo_erro}</span> : null}
+                            {encerrado ? (
+                              <span className="mt-1 block rounded-xl border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 dark:border-red-800 dark:bg-red-900/30 dark:text-red-300">
+                                {MENSAGEM_PRAZO_ENCERRADO}
+                              </span>
+                            ) : prazo ? (
+                              <span className={`mt-1 block text-xs font-semibold ${prazo.diasRestantes <= 2 ? "text-orange-700 dark:text-orange-300" : "text-slate-500"}`}>
+                                Prazo da Sefaz para a ciência: {textoDiasRestantes(prazo)} (até {formatDateTime(prazo.limite)})
+                              </span>
+                            ) : null}
+                            {erroDaNota && !(encerrado && erroDaNota.startsWith(MENSAGEM_PRAZO_ENCERRADO)) ? (
+                              <span role="alert" className="mt-1 block text-xs font-semibold text-red-600">{erroDaNota}</span>
+                            ) : null}
                           </td>
                           <td className={TD_COMPACTO} onClick={(e) => e.stopPropagation()}>
                             {ignorando === n.id ? (
@@ -250,6 +296,14 @@ export function NotasRecebidasQuadro({ empresas }: { empresas: Array<{ id: numbe
                                 ) : sit === "COMPLETA" ? (
                                   <button type="button" onClick={() => router.push(`/contas-a-pagar/novo?nfe=${n.id}`)}
                                     className={`${LINHA_SUCESSO} px-4 py-2 text-sm ring-4 ring-emerald-200 dark:ring-emerald-900`}>Importar</button>
+                                ) : encerrado ? (
+                                  <>
+                                    <button type="button" onClick={() => copiarChave(n)} className={LINHA_SECUNDARIO}>
+                                      {copiada === n.id ? "Chave copiada" : "Copiar chave"}
+                                    </button>
+                                    <button type="button" onClick={() => router.push(`/contas-a-pagar/novo?xml=${n.chave}&empresa=${n.empresa_id}`)}
+                                      className={LINHA_PRIMARIO}>Importar XML</button>
+                                  </>
                                 ) : sit === "SEM_CIENCIA" ? (
                                   <button type="button" disabled={ocupado !== null} onClick={() => verCompleta(n)}
                                     className={LINHA_PRIMARIO}>
@@ -270,7 +324,7 @@ export function NotasRecebidasQuadro({ empresas }: { empresas: Array<{ id: numbe
                               ) : "erro" in d && typeof d.erro === "string" ? (
                                 <p className="text-sm text-red-600">{d.erro}</p>
                               ) : (
-                                <DetalheLinha detalhe={d as DetalheNota} onDanfe={() => abrirDanfe(n.id)} />
+                                <DetalheLinha detalhe={d as DetalheNota} encerrado={encerrado} onDanfe={() => abrirDanfe(n.id)} />
                               )}
                             </td>
                           </tr>
@@ -297,7 +351,7 @@ function Dado({ rotulo, valor }: { rotulo: string; valor: string }) {
   );
 }
 
-function DetalheLinha({ detalhe, onDanfe }: { detalhe: DetalheNota; onDanfe: () => void }) {
+function DetalheLinha({ detalhe, encerrado, onDanfe }: { detalhe: DetalheNota; encerrado: boolean; onDanfe: () => void }) {
   const r = detalhe.receita;
   const ie = detalhe.xml?.ie || (r.estado === "OK" ? r.insEstadual : "");
   return (
@@ -357,7 +411,11 @@ function DetalheLinha({ detalhe, onDanfe }: { detalhe: DetalheNota; onDanfe: () 
           </p>
         </div>
       ) : (
-        <p className="text-xs text-slate-500">Produtos e vencimentos aparecem quando a nota completa chegar (cerca de 1 hora depois de Lançar esta nota).</p>
+        <p className="text-xs text-slate-500">
+          {encerrado
+            ? "A nota completa não chega mais pela Sefaz: os produtos e os vencimentos vêm do XML que o fornecedor mandar."
+            : "Produtos e vencimentos aparecem quando a nota completa chegar (cerca de 1 hora depois de Lançar esta nota)."}
+        </p>
       )}
     </div>
   );

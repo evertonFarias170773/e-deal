@@ -107,11 +107,16 @@ export async function lerChaveDanfe(
 
 export async function importarXmlNfe(
   conteudoXml: string,
-  empresa: { id: number; nome: string; cnpj: string }
+  empresa: { id: number; nome: string; cnpj: string },
+  chaveEsperada = ""
 ): Promise<ResultadoImportacao> {
   const lido = lerNfeXml(conteudoXml);
   if (!lido.ok) return lido;
   const nfe = lido.nfe;
+  // Atalho "Importar XML" do quadro: o arquivo tem que ser o da nota escolhida (antes de tocar no fornecedor).
+  if (chaveEsperada && nfe.chave !== chaveEsperada) {
+    return { ok: false, erro: `Este XML é da NF-e ${nfe.numero} (chave ${nfe.chave}), não da nota escolhida no quadro (chave ${chaveEsperada}).` };
+  }
 
   const destino = conferirDestinatario(nfe, empresa);
   if (destino) return { ok: false, erro: destino };

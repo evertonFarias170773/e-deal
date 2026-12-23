@@ -17,12 +17,16 @@ import path from "node:path";
 import { lerNfeXml, type NfeLida } from "../../src/features/contas-a-pagar/lib/nfe-xml.ts";
 import {
   analisarNotaParaTitulo,
+  autorizacaoDoXml,
   cfopEhCompra,
   decisaoVisivel,
   empresaNaAutomacao,
   descricaoCfop,
   MOTIVO_ANTERIOR_AUTOMACAO,
   montarTituloAutomatico,
+  prazoDaCiencia,
+  precisaDaAutorizacao,
+  textoDiasRestantes,
   TOKEN_FOCUS_POR_CNPJ,
   xmlCompleto
 } from "../../src/features/contas-a-pagar/lib/nfe-recebidas.ts";
@@ -106,12 +110,12 @@ const usos = ["src/features/contas-a-pagar/lib/nfe-rodada.server.ts", "src/app/a
   "src/app/api/contas-a-pagar/nfe-recebidas/simular/route.ts", "src/app/api/contas-a-pagar/nfe-recebidas/chave/route.ts",
   "src/app/api/contas-a-pagar/nfe-recebidas/[id]/xml/route.ts", "src/app/api/contas-a-pagar/nfe-recebidas/status/route.ts",
   "src/app/api/contas-a-pagar/nfe-recebidas/[id]/ciencia/route.ts", "src/app/api/contas-a-pagar/nfe-recebidas/[id]/detalhe/route.ts",
-  "src/app/api/contas-a-pagar/nfe-recebidas/[id]/danfe/route.ts"].map((p) => ler(p).includes("registrarCiencia("));
-checar("ciência só na rodada, no aceite e no Ver nota completa (não na simulação, chave, XML, status, detalhe, DANFE)", usos, [true, true, false, false, false, false, true, false, false]);
+  "src/app/api/contas-a-pagar/nfe-recebidas/[id]/danfe/route.ts", "src/app/api/contas-a-pagar/nfe-recebidas/prazos/route.ts"].map((p) => ler(p).includes("registrarCiencia("));
+checar("ciência só na rodada, no aceite e no Ver nota completa (não na simulação, chave, XML, status, detalhe, DANFE, prazos)", usos, [true, true, false, false, false, false, true, false, false, false]);
 // 14/12: Ver nota completa = ciência de UMA nota do quadro, sem gravar no banco e sem importar.
 const rotaCiencia = ler("src/app/api/contas-a-pagar/nfe-recebidas/[id]/ciencia/route.ts");
-checar("Ver nota completa: só nota do quadro, não repete ciência, não grava nem importa",
-  rotaCiencia.includes('nota.estado !== "NO_QUADRO"') && rotaCiencia.includes("if (completa || atual.nota.manifestacao_destinatario)") && !/\.rpc\(|cp_nfe_titulo_automatico|importar/i.test(rotaCiencia.replace(/\/\*\*[\s\S]*?\*\//, "")), true);
+checar("Ver nota completa: só nota do quadro, não repete ciência, não importa; no banco só o motivo da recusa",
+  rotaCiencia.includes('nota.estado !== "NO_QUADRO"') && rotaCiencia.includes("if (completa || atual.nota.manifestacao_destinatario)") && JSON.stringify(rotaCiencia.match(/rpc\("[a-z_]+"/g)) === '["rpc(\\"cp_nfe_registrar_erro\\""]' && !/cp_nfe_titulo_automatico|importar/i.test(rotaCiencia.replace(/\/\*\*[\s\S]*?\*\//g, "")), true);
 const rotaDetalhe = ler("src/app/api/contas-a-pagar/nfe-recebidas/[id]/detalhe/route.ts");
 checar("detalhe só lê (Focus GET e a consulta da Receita do cadastro)", rotaDetalhe.includes("consultarReceitaCnpj(") && !/\.rpc\(|method: "POST"/.test(rotaDetalhe), true);
 const quadroNovo = ler("src/features/contas-a-pagar/components/NotasRecebidasQuadro.tsx");
@@ -155,6 +159,39 @@ const form = ler("src/features/contas-a-pagar/TituloFormPage.tsx");
 checar("Ler chave procura na Focus", form.includes("procurarChaveNaFocus("), true);
 checar("nota já lançada mostra o link do título", form.includes("Abrir o título"), true);
 checar("mensagem de duplicidade da P5", ler("src/features/contas-a-pagar/services/importar-xml.service.ts").includes("Esta nota já está lançada no título ${data.id}."), true);
+
+// 23/12/2026 (relato 12): prazo de 10 dias da ciência, contado da autorização.
+const tecnia = "2026-11-30T14:00:56-03:00";
+const em = (iso: string) => Date.parse(iso);
+checar("NF 16298: prazo acabou em 10/12 às 14:00", [prazoDaCiencia(tecnia, em("2026-12-10T14:00:55-03:00"))?.encerrado, prazoDaCiencia(tecnia, em("2026-12-10T14:00:56-03:00"))?.encerrado], [false, true]);
+checar("limite do prazo", prazoDaCiencia(tecnia, em("2026-12-01T00:00:00-03:00"))?.limite, "2026-12-10T17:00:56.000Z");
+checar("dias restantes", ["2026-12-01T14:00:56-03:00", "2026-12-09T10:00:00-03:00", "2026-12-10T10:00:00-03:00"].map((d) => textoDiasRestantes(prazoDaCiencia(tecnia, em(d))!)), ["faltam 9 dias", "falta 1 dia", "falta menos de 1 dia"]);
+checar("sem data não encerra", [prazoDaCiencia(null), prazoDaCiencia("x")], [null, null]);
+checar("autorização do resumo e do XML completo", [autorizacaoDoXml(`<resNFe><dhRecbto>${tecnia}</dhRecbto></resNFe>`), autorizacaoDoXml(`<n:nfeProc><n:dhRecbto>${tecnia}</n:dhRecbto></n:nfeProc>`), autorizacaoDoXml("<resNFe/>")], [tecnia, tecnia, null]);
+checar("autorização só é lida quando pode mudar o prazo", [precisaDaAutorizacao("2026-12-12T00:00:00-03:00", em("2026-12-23T12:00:00-03:00")), precisaDaAutorizacao(tecnia, em("2026-12-23T12:00:00-03:00"))], [true, false]);
+
+// Resposta da Focus para a ciência, com fetch falso: recusa nunca vira sucesso.
+const { registrarCiencia } = await import("../../src/features/contas-a-pagar/lib/focus-recebidas.server.ts");
+const fetchReal = globalThis.fetch;
+const responder = async (status: number, corpo: unknown) => {
+  globalThis.fetch = (async () => new Response(JSON.stringify(corpo), { status })) as typeof fetch;
+  try {
+    const c = await registrarCiencia("x", "1".repeat(44));
+    return [c.ok, c.ok ? undefined : Boolean(c.foraDoPrazo)];
+  } finally {
+    globalThis.fetch = fetchReal;
+  }
+};
+checar("Sefaz 135 registra", await responder(200, { status: "evento_registrado", status_sefaz: "135", protocolo: "1" }), [true, null].map((x) => x ?? undefined));
+checar("Sefaz 573 (já existia) conta como feita", (await responder(200, { status_sefaz: "573" }))[0], true);
+checar("Sefaz 596 é recusa fora do prazo, mesmo com HTTP 200", await responder(200, { status: "evento_registrado", status_sefaz: "596", mensagem_sefaz: "Rejeicao: Evento apresentado fora do prazo" }), [false, true]);
+checar("outra recusa não é prazo", await responder(422, { status_sefaz: "999", mensagem_sefaz: "Erro" }), [false, false]);
+
+checar("rota da ciência confere o prazo antes do evento", rotaCiencia.indexOf("if (prazo?.encerrado)") > 0 && rotaCiencia.indexOf("if (prazo?.encerrado)") < rotaCiencia.indexOf("c = await registrarCiencia("), true);
+checar("prazos só lê", /\.rpc\(|registrarCiencia|method: "POST"|\.update\(|\.insert\(/.test(ler("src/app/api/contas-a-pagar/nfe-recebidas/prazos/route.ts")), false);
+checar("quadro: prazo encerrado troca o botão por Copiar chave e Importar XML", quadroNovo.includes("{MENSAGEM_PRAZO_ENCERRADO}") && quadroNovo.indexOf(") : encerrado ? (") > 0 && quadroNovo.indexOf(") : encerrado ? (") < quadroNovo.indexOf("onClick={() => verCompleta(n)}") && [">Importar XML<", "Copiar chave", "/contas-a-pagar/novo?xml="].every((t) => quadroNovo.includes(t)), true);
+checar("recusa vai para a linha", quadroNovo.includes("setRecusas((x) => ({ ...x, [n.id]:") && quadroNovo.includes("const erroDaNota = recusa?.erro ?? n.ultimo_erro"), true);
+checar("Importar XML confere a chave antes do fornecedor", (() => { const s = ler("src/features/contas-a-pagar/services/importar-xml.service.ts"); const f = s.slice(s.indexOf("export async function importarXmlNfe")); return f.indexOf("nfe.chave !== chaveEsperada") > 0 && f.indexOf("nfe.chave !== chaveEsperada") < f.indexOf("cp_fornecedor_garantir"); })(), true);
 
 if (falhas) {
   console.log(`\n${falhas} falha(s)`);

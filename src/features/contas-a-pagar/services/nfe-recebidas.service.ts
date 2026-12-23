@@ -194,11 +194,31 @@ export async function detalheNota(id: number): Promise<Resultado<DetalheNota>> {
 }
 
 /** "Ver nota completa": ciência só desta nota (no clique). Não aceita nem importa. */
-export async function verNotaCompleta(id: number): Promise<Resultado<{ cienciaFeita: boolean; completa: boolean }>> {
-  const r = await fetchComSessao(`/api/contas-a-pagar/nfe-recebidas/${id}/ciencia`, { method: "POST" });
-  const j = await lerJson(r);
-  if (!r.ok || j.success !== true) return { ok: false, erro: String(j.message ?? "Não foi possível registrar a ciência.") };
-  return { ok: true, dado: { cienciaFeita: j.cienciaFeita === true, completa: j.completa === true } };
+export async function verNotaCompleta(
+  id: number
+): Promise<{ ok: true; dado: { cienciaFeita: boolean; completa: boolean } } | { ok: false; erro: string; prazoEncerrado: boolean }> {
+  try {
+    const r = await fetchComSessao(`/api/contas-a-pagar/nfe-recebidas/${id}/ciencia`, { method: "POST" });
+    const j = await lerJson(r);
+    if (!r.ok || j.success !== true) {
+      return { ok: false, erro: String(j.message ?? "Não foi possível registrar a ciência."), prazoEncerrado: j.code === "PRAZO" };
+    }
+    return { ok: true, dado: { cienciaFeita: j.cienciaFeita === true, completa: j.completa === true } };
+  } catch {
+    return { ok: false, erro: "Sem resposta do servidor: a ciência não foi confirmada. Tente de novo.", prazoEncerrado: false };
+  }
+}
+
+/** Data de autorização das notas (só leitura), para contar os 10 dias da ciência. Falha: {} (conta pela emissão). */
+export async function lerAutorizacoes(ids: number[]): Promise<Record<number, string>> {
+  if (ids.length === 0) return {};
+  try {
+    const r = await fetchComSessao(`/api/contas-a-pagar/nfe-recebidas/prazos?ids=${ids.join(",")}`);
+    const j = await lerJson(r);
+    return r.ok && j.success === true ? ((j.autorizacoes ?? {}) as Record<number, string>) : {};
+  } catch {
+    return {};
+  }
 }
 
 export async function linkDanfe(id: number): Promise<Resultado<string>> {
