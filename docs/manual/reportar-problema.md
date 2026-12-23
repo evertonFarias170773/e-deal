@@ -1,6 +1,6 @@
 # Reportar problema: contar um erro e gerar o relato
 
-> **Última revisão:** 22/12/2026 (o chamado passa a trazer um relato)
+> **Última revisão:** 23/12/2026 (a IA passa a ler o Histórico do pedido e a Conta Corrente do cliente; caso 26796). 22/12/2026 (o chamado passa a trazer um relato)
 > **Caminho no menu:** Reportar problema (item direto do menu lateral, entre Tarefas e Maestro)
 > **Endereço:** `/reportar-problema`
 > **Acesso:** somente administradores
@@ -84,6 +84,15 @@ O ditado nunca envia sozinho: enquanto ele ouve, o campo e o **Enviar** ficam tr
 3. Ela mostra os pedidos que podem ser. Responda qual é.
 4. Se não der para achar, ou se o problema não for de um pedido (uma tela, um relatório), responda "registrar assim mesmo". O relato avisa que o pedido não foi identificado.
 
+### Perguntar por que os valores não batem
+
+1. Diga o número do pedido e o que está diferente. Exemplo: "a cobrança do 26796 está maior que o pedido, por quê?".
+2. A IA compara o pedido, as cobranças e as notas, e lê também o Histórico do pedido e as pendências abertas da Conta Corrente do cliente.
+3. Ela conta o motivo com o valor e a data. Se não achar, diz onde procurou.
+4. Se quiser registrar, peça: vira relato como qualquer outro.
+
+Ela só explica a diferença. Não orienta mudar preço, frete, cobrança ou nota.
+
 ### Mandar vários problemas de uma vez
 
 1. Escreva todos na mesma mensagem.
@@ -138,6 +147,8 @@ O gasto é da conversa. Se ela gerou mais de um chamado, o valor é dividido por
 - A IA só orienta o uso de tela que está neste manual. Ela não orienta mudar preço, desconto, frete, cobrança ou nota para fechar um valor: isso vira relato.
 - "Suspeita, não provada" é palpite da IA. Não trate como causa.
 - "Não conferido no banco" quer dizer que o número está no relato ou no print, mas nenhuma consulta o encontrou. Confira antes de agir.
+- Do Histórico do pedido, a IA lê as mensagens do sistema e da equipe e os movimentos de crédito. Ela não lê a aprovação de artes. Telefone, e-mail, documento e link escritos ali são retirados antes.
+- Cada conversa segue com as consultas que existiam quando começou. Depois de uma novidade da IA, abra uma **Nova conversa** para usá-la.
 - Conversa e chamado não podem ser apagados pela tela.
 - A tarefa leva o título, o número do chamado, o tipo, a urgência, quem relatou e o pedido. O relato e os prints ficam só no chamado, porque os administradores veem todas as tarefas. Acréscimo ao relato não muda o título da tarefa.
 - Chamado de urgência alta vira tarefa de prioridade Alta. Os outros viram Normal.

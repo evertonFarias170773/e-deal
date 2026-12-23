@@ -12,6 +12,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AcessoUsuario } from "@/features/maestro/core/agent/maestro-agent-acesso.server";
 import { consultarPedido, SECOES_DO_PEDIDO } from "@/features/maestro/core/agent/maestro-agent-pedido.server";
 import { lerPaginasDoManual } from "@/features/maestro/core/agent/maestro-agent-manual.server";
+import { semContato } from "@/features/chamados/lib/segredos";
 
 type Linha = Record<string, unknown>;
 type Numeros = { pedidos?: string[]; cobrancas?: string[]; notas?: string[] };
@@ -184,6 +185,74 @@ async function notasRecentes(leitura: SupabaseClient, dias: number, soComEntrada
   };
 }
 
+const PENDENCIA_ABERTA = ["ABERTA", "PARCIALMENTE_RESOLVIDA"];
+const COLUNAS_PENDENCIA =
+  "id, id_int, id_cliente, direcao, motivo, status, valor_original, valor_saldo, valor_reservado, observacao, created_at, encerrado_em, motivo_encerramento";
+const COLUNAS_MOVIMENTO =
+  "id_int, id_int_origem, id_int_destino, id_pagamento_destino, tipo, tipo_evento, motivo_evento, valor, origem, observacao, cancelado, created_at";
+const MAX_MENSAGENS = 150;
+
+/** O saldo da tela Conta Corrente: créditos menos débitos, sem os cancelados. O campo `credito` do cadastro não é usado. */
+async function saldoDaContaCorrente(leitura: SupabaseClient, idCliente: number): Promise<number> {
+  const movimentos = await linhas(leitura.from("movimento_credito").select("tipo, valor").eq("id_cliente", idCliente).eq("cancelado", false).limit(1000));
+  const saldo = movimentos.reduce((s, m) => s + (Number(m.valor) || 0) * (m.tipo === "CREDITO" ? 1 : m.tipo === "DEBITO" ? -1 : 0), 0);
+  return Math.round(saldo * 100) / 100;
+}
+
+/** O que a aba Histórico do pedido mostra e as pendências abertas de quem compra e de quem paga. */
+async function historicoEContaCorrente(leitura: SupabaseClient, numero: number): Promise<ResultadoDaConsulta> {
+  const [pedido] = await linhas(leitura.from("propostas").select("id_int, id_cliente, id_faturado, valor_total").eq("id_int", numero).limit(1));
+  if (!pedido) return nada("PEDIDO_NAO_ENCONTRADO");
+  const clientes = [...new Set([pedido.id_cliente, pedido.id_faturado].map(Number).filter((id) => id > 0))];
+
+  const [mensagens, movimentos, doPedido, dosClientes, saldos] = await Promise.all([
+    linhas(
+      leitura
+        .from("propostas_chat")
+        .select("created_at, autor_nome, setor, mensagem")
+        .eq("id_int", numero)
+        .in("tipo", ["SISTEMA", "MENSAGEM"])
+        .order("created_at", { ascending: false })
+        .limit(MAX_MENSAGENS)
+    ),
+    linhas(
+      leitura.from("movimento_credito").select(COLUNAS_MOVIMENTO).or(`id_int.eq.${numero},id_int_destino.eq.${numero}`).order("created_at").limit(100)
+    ),
+    linhas(leitura.from("conta_corrente_pendencias").select(COLUNAS_PENDENCIA).eq("id_int", numero).order("created_at").limit(20)),
+    linhas(
+      leitura
+        .from("conta_corrente_pendencias")
+        .select(COLUNAS_PENDENCIA)
+        .in("id_cliente", clientes)
+        .in("status", PENDENCIA_ABERTA)
+        .neq("id_int", numero)
+        .order("created_at")
+        .limit(50)
+    ),
+    Promise.all(clientes.map(async (id) => ({ codigo_do_cliente: id, saldo: await saldoDaContaCorrente(leitura, id) })))
+  ]);
+  const limpas = (lista: Linha[]) => lista.map((l) => ({ ...l, observacao: l.observacao ? semContato(l.observacao) : null }));
+
+  return {
+    ok: true,
+    conferidos: { pedidos: [String(numero)] },
+    dados: {
+      valor_atual_do_pedido: pedido.valor_total,
+      pendencias_deste_pedido: limpas(doPedido),
+      pendencias_abertas_em_outros_pedidos_do_cliente: limpas(dosClientes),
+      movimentos_de_credito_do_pedido: limpas(movimentos),
+      saldo_da_conta_corrente: saldos,
+      historico: mensagens.reverse().map((m) => ({ quando: m.created_at, quem: semContato(m.autor_nome), setor: m.setor, texto: semContato(m.mensagem) })),
+      historico_incompleto: mensagens.length === MAX_MENSAGENS,
+      como_ler:
+        "Pendência é a diferença entre o que foi pago e o valor do pedido depois que ele mudou. FAVOR_CLIENTE: o cliente pagou mais do que o pedido vale hoje. " +
+        "FAVOR_EMPRESA: pagou menos. valor_saldo é o que falta resolver. motivo OUTRO é só a categoria: a explicação está em observacao dos movimentos e no historico. " +
+        "Saldo positivo é crédito do cliente. Movimento com id_int_destino igual a este pedido é crédito ou débito de outro pedido usado neste. " +
+        "O historico não traz a aprovação de artes. Horários em UTC: tire 3 horas."
+    }
+  };
+}
+
 export const CONSULTAS: Record<string, Consulta> = {
   consultar_pedido: {
     descricao:
@@ -228,6 +297,16 @@ export const CONSULTAS: Record<string, Consulta> = {
       ]);
       if (itens.length + fretes.length === 0) return nada("PEDIDO_SEM_ITENS_OU_INEXISTENTE");
       return { ok: true, conferidos: { pedidos: [String(numero)] }, dados: { itens, fretes } };
+    }
+  },
+  historico_e_conta_corrente: {
+    descricao:
+      "Histórico do pedido (linha do tempo e movimentos de crédito) e Conta Corrente do cliente: pendências abertas, deste e de outros pedidos, e o saldo. " +
+      "Obrigatória quando os valores do pedido, da cobrança e da nota não batem, e para qualquer dúvida de crédito, débito ou pendência.",
+    parametros: { numero: { type: "string", description: "Número do pedido, só dígitos." } },
+    async executar({ leitura }, e) {
+      const numero = inteiro(e.numero);
+      return numero ? historicoEContaCorrente(leitura, numero) : nada("NUMERO_INVALIDO");
     }
   },
   consultar_cobranca: {
@@ -294,13 +373,13 @@ export const CONSULTAS: Record<string, Consulta> = {
   },
   buscar_cliente: {
     descricao:
-      "Acha um cliente pelo código ou por parte do nome e traz os 8 pedidos mais recentes quando sobra um só. " +
+      "Acha um cliente pelo código ou por parte do nome e traz o saldo da Conta Corrente e os 8 pedidos mais recentes quando sobra um só. " +
       "Use quando a pessoa cita o cliente e não o número do pedido.",
     parametros: { busca: { type: "string", description: "Código do cliente ou parte do nome (3 letras ou mais)." } },
     async executar({ leitura }, e) {
       // Só letras, números e espaço: % e _ são curingas do ilike; vírgula e parêntese, sintaxe do filtro.
       const busca = String(e.busca ?? "").replace(/[^\p{L}\p{N}\s.&-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 80);
-      const colunas = "id_cliente, nome, fantasia, ativo, restricao, credito, nome_vendedor, cidade_uf, empresa_padrao, padrao_pagamento";
+      const colunas = "id_cliente, nome, fantasia, ativo, restricao, nome_vendedor, cidade_uf, empresa_padrao, padrao_pagamento";
       const codigo = /^\d+$/.test(busca) ? inteiro(busca) : null;
       if (!codigo && busca.length < 3) return nada("BUSCA_CURTA_DEMAIS");
       const base = leitura.from("clientes").select(colunas);
@@ -317,7 +396,13 @@ export const CONSULTAS: Record<string, Consulta> = {
                 .limit(8)
             )
           : [];
-      return { ok: true, conferidos: { pedidos: textos(pedidos.map((p) => p.id_int)) }, candidatos: true, dados: { clientes, pedidos_recentes: pedidos } };
+      const saldo = clientes.length === 1 ? { saldo_da_conta_corrente: await saldoDaContaCorrente(leitura, clientes[0].id_cliente as number) } : {};
+      return {
+        ok: true,
+        conferidos: { pedidos: textos(pedidos.map((p) => p.id_int)) },
+        candidatos: true,
+        dados: { clientes, ...saldo, pedidos_recentes: pedidos }
+      };
     }
   },
   consultar_conta_a_pagar: {

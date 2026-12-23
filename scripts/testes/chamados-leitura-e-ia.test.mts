@@ -16,7 +16,7 @@ import { montarPrompt } from "../../src/features/chamados/lib/prompt.ts";
 import { conferirRelatos, pessoaDisse } from "../../src/features/chamados/lib/conferencia.ts";
 import { ehFormatoDeRelato, ESQUEMA_DA_RESPOSTA, interpretarResposta } from "../../src/features/chamados/lib/resposta.ts";
 import { montarRelato, type RelatoAberto } from "../../src/features/chamados/lib/relato.ts";
-import { semSegredo } from "../../src/features/chamados/lib/segredos.ts";
+import { semContato, semSegredo } from "../../src/features/chamados/lib/segredos.ts";
 import { cabecalhoDoChamado } from "../../src/features/chamados/types.ts";
 
 let falhas = 0;
@@ -60,7 +60,7 @@ await teste("trava: leitura de tabela da lista passa", async () => {
   assert.equal(error, null);
   assert.deepEqual(saidas.map((s) => s.metodo), ["GET"]);
 });
-for (const tabela of ["propostas", "pagamentos_v2", "boletos", "notas_fiscais", "clientes"]) {
+for (const tabela of ["propostas", "pagamentos_v2", "boletos", "notas_fiscais", "clientes", "movimento_credito", "conta_corrente_pendencias", "propostas_chat"]) {
   await teste(`trava: insert, update, upsert e delete em ${tabela} não saem`, async () => {
     await bloqueada(() => leitura.from(tabela).insert({ a: 1 }));
     await bloqueada(() => leitura.from(tabela).update({ a: 1 }).eq("id", 1));
@@ -104,6 +104,7 @@ await teste("todas as consultas rodam com a trava ligada e só fazem GET", async
   const entradas: Record<string, unknown> = {
     consultar_pedido: { numero: "26400", partes: ["situacao", "cobrancas", "titulos", "nota_fiscal", "producao", "expedicao", "tarefas"] },
     itens_e_fretes_do_pedido: { numero: "26400" },
+    historico_e_conta_corrente: { numero: "26400" },
     consultar_cobranca: { numero_da_cobranca: "26400-D" },
     consultar_nota_pelo_numero: { numero_da_nota: "123" },
     consultar_notas_do_pedido: { numero: "26400" },
@@ -138,6 +139,41 @@ await teste("consultar_pedido marca pedido, cobrança e nota como conferidos", a
   const r = await executarConsulta(ctx, "consultar_pedido", { numero: "26400", partes: ["cobrancas", "nota_fiscal"] });
   linhasDaTabela = {};
   assert.deepEqual(r.conferidos, { pedidos: ["26400"], cobrancas: ["26400-D"], notas: ["991"] });
+});
+await teste("diferença de valor: o caso 26796 traz a pendência, o Histórico e o saldo real", async () => {
+  saidas.length = 0;
+  linhasDaTabela = {
+    propostas: [{ id_int: 26796, id_cliente: 24456, id_faturado: 999, valor_total: 300 }],
+    conta_corrente_pendencias: [{ id: 38, id_int: 26796, direcao: "FAVOR_CLIENTE", status: "ABERTA", valor_saldo: 15.64, observacao: "Operador: fulano@loja.com.br." }],
+    movimento_credito: [
+      { tipo: "CREDITO", valor: 20, observacao: "Abertura de pendência por alteração de proposta paga." },
+      { tipo: "DEBITO", valor: 4.36, observacao: null }
+    ],
+    propostas_chat: [{ mensagem: "depois", autor_nome: "Sistema" }, { mensagem: "🧾 Pendência aberta: R$ 15.64 a favor de cliente (motivo: OUTRO).", autor_nome: "Sistema" }]
+  };
+  const r = await executarConsulta(ctx, "historico_e_conta_corrente", { numero: "26796" });
+  const c = await executarConsulta(ctx, "buscar_cliente", { busca: "24456" });
+  linhasDaTabela = { clientes: [{ id_cliente: 24456 }], movimento_credito: [{ tipo: "CREDITO", valor: 15.64 }] };
+  const um = await executarConsulta(ctx, "buscar_cliente", { busca: "24456" });
+  linhasDaTabela = {};
+  const d = r.dados as Record<string, Record<string, unknown>[]>;
+  assert.deepEqual([r.ok, r.conferidos, c.ok], [true, { pedidos: ["26796"] }, false]);
+  assert.equal(d.pendencias_deste_pedido[0].observacao, "Operador: [e-mail retirado].");
+  assert.match(String(d.movimentos_de_credito_do_pedido[0].observacao), /alteração de proposta paga/);
+  assert.deepEqual(d.saldo_da_conta_corrente, [{ codigo_do_cliente: 24456, saldo: 15.64 }, { codigo_do_cliente: 999, saldo: 15.64 }]);
+  assert.match(String(d.historico[0].texto), /R\$ 15\.64 a favor de cliente/);
+  assert.equal((um.dados as Record<string, unknown>).saldo_da_conta_corrente, 15.64);
+  const urls = saidas.map((s) => decodeURIComponent(s.url));
+  assert.ok(urls.some((u) => /conta_corrente_pendencias\?.*id_cliente=in\.\(24456,999\)&status=in\.\(ABERTA,PARCIALMENTE_RESOLVIDA\)/.test(u)));
+  assert.ok(urls.filter((u) => u.includes("/clientes?")).every((u) => !/credito/.test(u)));
+  assert.equal((await executarConsulta(ctx, "historico_e_conta_corrente", { numero: "1" })).ok, false);
+});
+await teste("Histórico: contato, documento e link saem; valor, data e pedido ficam", () => {
+  for (const s of ["me chama (11) 4332-6383", "whats 54984275843", "a.b@loja.com.br", "https://x.com/a?b=1", "123.456.789-09", "12.345.678/0001-90", "0002".repeat(20)]) {
+    assert.match(semContato(s), /retirado\]/, s);
+    assert.doesNotMatch(semContato(s), /\d{4}|loja|x\.com/, s);
+  }
+  for (const s of ["Pendência aberta: R$ 15.64 a favor de cliente", "Valor: R$ 1.315,64 em 16/12/2026 10:58", "cobrança 26796-A do pedido 26796", "de [REVISAO PRODUCAO] para [EM PRODUCAO]"]) assert.equal(semContato(s), s);
 });
 await teste("notas recentes: acha a entrada na nota ou só no pedido, e devolve candidatos, não pedido identificado", async () => {
   saidas.length = 0;
@@ -286,7 +322,7 @@ await teste("relatos_abertos: não traz resolvido e avisa que o formato antigo n
 });
 await teste("prompt: traz as regras do relato e nenhuma sessão da IDE", () => {
   const p = montarPrompt("X");
-  for (const r of [/não propõe solução nem contorno e não promete prazo/, /Só o uso de tela que está no manual/, /Nunca oriente mudar preço, valor unitário, desconto, frete, cobrança ou nota/, /uma coisa por vez/, /relatos_abertos/]) assert.match(p, r);
+  for (const r of [/não propõe solução nem contorno e não promete prazo/, /Só o uso de tela que está no manual/, /Nunca oriente mudar preço, valor unitário, desconto, frete, cobrança ou nota/, /uma coisa por vez/, /relatos_abertos/, /Só diga que não achou o motivo depois de ler os dois/, /Não oriente mudar preço, frete, cobrança ou nota por causa da diferença/]) assert.match(p, r);
   assert.doesNotMatch(p, /VS Code|pare_se|# Sessões/);
 });
 await teste("custo: preço conhecido calcula, desconhecido não inventa", () => {
