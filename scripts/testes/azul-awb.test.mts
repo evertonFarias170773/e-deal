@@ -19,6 +19,7 @@ import {
   volumesParaGravar,
   pesoInicialPorVolume,
   validarNaturezaProduto,
+  validarPesoDoServico,
   validarVolumes
 } from "../../src/features/expedicao/lib/azul-awb.ts";
 
@@ -48,6 +49,21 @@ checar("dimensao vazia (NaN) recusa", recusa(validarVolumes([{ ...ok, altura: Nu
 checar("peso zero recusa", recusa(validarVolumes([{ ...ok, pesoKg: 0 }])), true);
 checar("quantidade fracionada recusa", recusa(validarVolumes([{ ...ok, quantidade: 1.5 }])), true);
 checar("sem volumes recusa", recusa(validarVolumes([])), true);
+
+// ECOMM so ate 30 kg na carga inteira (23/12/2026).
+const quilos = (pesoKg: number, quantidade = 1) => [{ ...ok, pesoKg, quantidade }];
+checar("ECOMM 30 kg passa", validarPesoDoServico("ECOMM", quilos(30)), null);
+checar("ECOMM 2 x 15 kg passa", validarPesoDoServico("ECOMM", quilos(15, 2)), null);
+checar("ECOMM 10 x 3 kg quebrado em decimais passa", validarPesoDoServico("ECOMM", [...quilos(0.1, 3), ...quilos(29.7)]), null);
+checar(
+  "ECOMM 31 kg bloqueia com a mensagem",
+  validarPesoDoServico("ECOMM", quilos(31)),
+  "O ECOMM da Azul só leva carga de até 30 kg, e esta tem 31 kg. Peça ao comercial para recotar o frete na proposta em outro serviço, como AZUL STANDARD ou AZUL EXPRESSO."
+);
+checar("ECOMM 30,1 kg bloqueia", recusa(validarPesoDoServico("ECOMM", quilos(30.1))), true);
+checar("ECOMM soma dos volumes 2 x 16 kg bloqueia", recusa(validarPesoDoServico("ECOMM", quilos(16, 2))), true);
+checar("STANDARD 31 kg passa", validarPesoDoServico("STANDARD", quilos(31)), null);
+checar("EXPRESSO 136 kg passa", validarPesoDoServico("EXPRESSO", quilos(136.2)), null);
 
 checar("peso inicial 51,25 / 4", pesoInicialPorVolume(51.25, 4), 12.813);
 checar("peso inicial sem peso", pesoInicialPorVolume(null, 4), null);

@@ -9,6 +9,7 @@
  */
 
 import { empresaEmitenteDoTexto } from "@/features/nfse/lib/regras-emissao";
+import { grupoAzulLevaPeso, LIMITE_CARGA_ECOMM_KG } from "@/features/orcamentos/lib/cotacao-azul";
 import { TRANSPORTADORAS_PARCEIRAS, ehCadastroAzul } from "@/features/orcamentos/lib/transportadoras-parceiras";
 
 /**
@@ -310,6 +311,19 @@ export function validarVolumes(volumes: readonly VolumeAzul[]): string | null {
     }
   }
   return null;
+}
+
+/**
+ * ECOMM so leva carga de ate 30 kg (regra da Azul, confirmada pelo Everton em
+ * 23/12/2026). Vale a soma de todos os volumes, arredondada para cima como a Azul
+ * taxa: 30 kg passa, 30,1 nao. STANDARD e EXPRESSO nao tem esse limite.
+ */
+export function validarPesoDoServico(servico: ServicoAzul | null, volumes: readonly VolumeAzul[]): string | null {
+  if (servico !== "ECOMM") return null;
+  const total = volumes.reduce((soma, v) => soma + v.pesoKg * v.quantidade, 0);
+  if (grupoAzulLevaPeso(total, "ECOMM")) return null;
+  const peso = total.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+  return `O ECOMM da Azul só leva carga de até ${LIMITE_CARGA_ECOMM_KG} kg, e esta tem ${peso} kg. Peça ao comercial para recotar o frete na proposta em outro serviço, como AZUL STANDARD ou AZUL EXPRESSO.`;
 }
 
 /** Peso inicial por volume do modal: `peso_kg / qtd_volumes`, so um ponto de partida editavel. */

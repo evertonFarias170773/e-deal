@@ -10,6 +10,7 @@ import {
   lerCorpoCotacaoAzul,
   mapearCotacoesAzul,
   montarCorpoCotacaoAzul,
+  grupoAzulLevaPeso,
   planejarCotacaoAzul,
   type EntradaCotacaoAzulDireta,
   type GrupoCotacaoAzul,
@@ -195,7 +196,7 @@ export async function adicionarCotacaoManual(input: {
  * voltam ao webhook `cotacao-azul` do n8n, como antes.
  *
  * `peso` chega em GRAMAS. Desde 27/10/2026 são DUAS cotações em paralelo, uma
- * por grupo (ECOMM com limite de 30 kg por envio; DEMAIS = EXPRESSO, STANDARD e
+ * por grupo (ECOMM, só para carga de até 30 kg; DEMAIS = EXPRESSO, STANDARD e
  * PREMIUM), e a caixa sai do peso: regra inteira, corpo e leitura da resposta
  * em `lib/cotacao-azul.ts`. Falha, timeout ou corpo vazio de um grupo não
  * derruba o outro; só quando os dois falham a função lança, como antes.
@@ -365,9 +366,13 @@ export async function solicitarCotacaoAzulCargo(
     cotarDireto: opcoes.cotarAzulDireto ?? cotarAzulPelaRota
   };
   const pesoTotalKg = input.peso / 1000;
-  const grupos: GrupoCotacaoAzul[] = (["ECOMM", "DEMAIS"] as GrupoCotacaoAzul[]).filter((g) =>
-    g === "ECOMM" ? servicoAtivo("ECOMM") : ["AZUL STANDARD", "AZUL EXPRESSO", "AZUL PREMIUM"].some(servicoAtivo)
+  // Carga acima de 30 kg não vai em ECOMM (23/12/2026): o grupo nem é cotado.
+  const grupos: GrupoCotacaoAzul[] = (["ECOMM", "DEMAIS"] as GrupoCotacaoAzul[]).filter(
+    (g) =>
+      grupoAzulLevaPeso(pesoTotalKg, g) &&
+      (g === "ECOMM" ? servicoAtivo("ECOMM") : ["AZUL STANDARD", "AZUL EXPRESSO", "AZUL PREMIUM"].some(servicoAtivo))
   );
+  if (grupos.length === 0) return [];
 
   const resultados = await Promise.allSettled(
     grupos.map((grupo) => cotarGrupoAzul(planejarCotacaoAzul(pesoTotalKg, grupo), ctx))

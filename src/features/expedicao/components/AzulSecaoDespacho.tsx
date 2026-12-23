@@ -35,6 +35,7 @@ import {
   servicoAzulDaProposta,
   SOMA_MINIMA_DIMENSOES_CM,
   validarNaturezaProduto,
+  validarPesoDoServico,
   validarVolumes,
   type VolumeAzul
 } from "../lib/azul-awb";
@@ -203,6 +204,7 @@ export function AzulSecaoDespacho({
     avisoServico ||
     validarNaturezaProduto(natureza) ||
     validarVolumes(volumes) ||
+    validarPesoDoServico(servico, volumes) ||
     (!unidadeDestino.trim() && "Escolha a base de retirada da Azul.") ||
     (!isento && !ie.trim() && "Informe a inscrição estadual do destinatário ou marque Isento.") ||
     (!email.trim() && "Informe o e-mail do destinatário.") ||

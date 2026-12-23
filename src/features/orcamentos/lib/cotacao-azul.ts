@@ -47,19 +47,18 @@
  *   Regra, toda em `planejarCotacaoAzul`:
  *   - comprimento 32 e largura 23, fixos; altura por volume = peso do volume
  *     (kg) x 2,25, inteiro mais próximo, mínimo 1. Caixa cheia: 16 kg, altura 36;
- *   - para um peso total P e um divisor d: n = ceil((P/d) / 16) volumes de peso
- *     igual p = (P/d) / n. Vai `Volume = n`, `Peso = P/d` (total, arredondado como acima) e a
- *     altura calculada por p;
+ *   - para um peso total P: n = ceil(P / 16) volumes de peso igual p = P / n. Vai
+ *     `Volume = n`, `Peso = P` (total, arredondado como acima) e a altura
+ *     calculada por p;
  *   - a margem é por serviço (`MARGEM_POR_SERVICO_AZUL`): 1,15 só no ECOMM,
- *     aplicada DEPOIS do Total x d; os demais a 1,0;
+ *     aplicada sobre o Total; os demais a 1,0;
  *   - são DUAS cotações por pedido, em paralelo, uma por grupo:
- *       ECOMM  — `SiglaServico` "ECOMM"; limite de 30 kg por envio, então
- *                d = menor inteiro que deixa P/d em 30 kg ou menos. ValorTotal
- *                declarado também dividido por d, e o Total da resposta
- *                multiplicado por d (2 casas) ANTES da margem; prazo não muda;
- *       DEMAIS — `SiglaServico` vazio, d = 1, sem multiplicar nada; dessa
- *                resposta o ECOMM é descartado e ficam EXPRESSO, STANDARD e
- *                PREMIUM (60 kg por volume, sem limite por envio).
+ *       ECOMM  — `SiglaServico` "ECOMM"; só para carga de até 30 kg. O limite é
+ *                da CARGA INTEIRA (regra da Azul, confirmada em 23/12/2026):
+ *                acima disso não se cota ECOMM (`grupoAzulLevaPeso`). Até essa
+ *                data o Vibe dividia a carga em envios de 30 kg e somava;
+ *       DEMAIS — `SiglaServico` vazio, sem limite de carga; dessa resposta o
+ *                ECOMM é descartado e ficam EXPRESSO, STANDARD e PREMIUM.
  *   Falha ou corpo vazio de um grupo não derruba o outro (ver frete.service).
  *   Os ids dos cards seguem por posição na lista final ("frete_azul_ecomm_0",
  *   "frete_azul_azul_expresso_1", ...), como antes: a recotação da Expedição e o
@@ -107,16 +106,16 @@ export const CAIXA_AZUL = { comprimento: 32, largura: 23, alturaMaxima: 36 } as 
 export const CM_DE_ALTURA_POR_KG = 2.25;
 /** Peso que enche uma caixa (altura 36). */
 export const KG_POR_VOLUME_AZUL = 16;
-/** Limite da Azul por envio no ECOMM; acima disso a cotação é dividida. */
-export const LIMITE_ENVIO_ECOMM_KG = 30;
+/** Peso máximo da carga inteira no ECOMM; acima disso, outro serviço (23/12/2026). */
+export const LIMITE_CARGA_ECOMM_KG = 30;
 
 export type GrupoCotacaoAzul = "ECOMM" | "DEMAIS";
 
 export const GRUPOS_COTACAO_AZUL: Readonly<
-  Record<GrupoCotacaoAzul, { sigla: string; limiteEnvioKg: number | null; servicosApi: readonly string[] }>
+  Record<GrupoCotacaoAzul, { sigla: string; limiteCargaKg: number | null; servicosApi: readonly string[] }>
 > = {
-  ECOMM: { sigla: "ECOMM", limiteEnvioKg: LIMITE_ENVIO_ECOMM_KG, servicosApi: ["ECOMM"] },
-  DEMAIS: { sigla: "", limiteEnvioKg: null, servicosApi: ["EXPRESSO", "STANDARD", "PREMIUM"] }
+  ECOMM: { sigla: "ECOMM", limiteCargaKg: LIMITE_CARGA_ECOMM_KG, servicosApi: ["ECOMM"] },
+  DEMAIS: { sigla: "", limiteCargaKg: null, servicosApi: ["EXPRESSO", "STANDARD", "PREMIUM"] }
 };
 
 /** O que uma cotação da Azul manda e como lê a resposta. */
@@ -124,11 +123,9 @@ export type PlanoCotacaoAzul = {
   grupo: GrupoCotacaoAzul;
   /** Peso real do pedido, em kg. */
   pesoTotalKg: number;
-  /** Em quantas cotações o peso foi dividido (só o ECOMM passa de 1). */
-  divisor: number;
   /** `Itens[0].Volume`: caixas desta cotação. */
   volumes: number;
-  /** `Itens[0].Peso`: total desta cotação (P/d), arredondado para cima (`pesoTaxadoAzul`). */
+  /** `Itens[0].Peso`: total da carga, arredondado para cima (`pesoTaxadoAzul`). */
   pesoEnviadoKg: number;
   /** Peso de cada caixa, base da altura. */
   pesoPorVolumeKg: number;
@@ -151,20 +148,22 @@ export function pesoTaxadoAzul(pesoKg: number, grupo: GrupoCotacaoAzul): number 
   return grupo === "ECOMM" && peso <= 1 ? Math.ceil(peso * 4) / 4 : Math.ceil(peso);
 }
 
-/** Divide o peso em cotações (d) e cada cotação em caixas (n), e tira a altura. */
+/** O grupo leva esta carga? Vale o peso como a Azul taxa: 30 kg cabe no ECOMM, 30,1 (31) não. */
+export function grupoAzulLevaPeso(pesoTotalKg: number, grupo: GrupoCotacaoAzul): boolean {
+  const { limiteCargaKg } = GRUPOS_COTACAO_AZUL[grupo];
+  return limiteCargaKg === null || pesoTaxadoAzul(pesoTotalKg, grupo) <= limiteCargaKg;
+}
+
+/** Divide a carga em caixas (n) e tira a altura. */
 export function planejarCotacaoAzul(pesoTotalKg: number, grupo: GrupoCotacaoAzul): PlanoCotacaoAzul {
   const peso = Math.max(0, Number(pesoTotalKg) || 0);
-  const { limiteEnvioKg } = GRUPOS_COTACAO_AZUL[grupo];
-  const divisor = limiteEnvioKg ? Math.max(1, Math.ceil(peso / limiteEnvioKg)) : 1;
-  const pesoEnviado = peso / divisor;
-  const volumes = Math.max(1, Math.ceil(pesoEnviado / KG_POR_VOLUME_AZUL));
-  const pesoPorVolume = pesoEnviado / volumes;
+  const volumes = Math.max(1, Math.ceil(peso / KG_POR_VOLUME_AZUL));
+  const pesoPorVolume = peso / volumes;
   return {
     grupo,
     pesoTotalKg: peso,
-    divisor,
     volumes,
-    pesoEnviadoKg: pesoTaxadoAzul(pesoEnviado, grupo),
+    pesoEnviadoKg: pesoTaxadoAzul(peso, grupo),
     pesoPorVolumeKg: pesoPorVolume,
     altura: alturaDoVolumeAzul(pesoPorVolume)
   };
@@ -172,7 +171,7 @@ export function planejarCotacaoAzul(pesoTotalKg: number, grupo: GrupoCotacaoAzul
 
 /** Corpo que o webhook `cotacao-azul` espera, para um plano (o n8n troca a base por QNS02). */
 export function montarCorpoCotacaoAzul(plano: PlanoCotacaoAzul, input: { cep: string; valorTotal: number }) {
-  const valorTotal = Number(input.valorTotal || 0) / plano.divisor;
+  const valorTotal = Number(input.valorTotal || 0);
   return {
     CEPDestino: input.cep.replace(/\D/g, ""),
     ValorTotal: Number(valorTotal.toFixed(2)),
@@ -272,8 +271,8 @@ export function idCardAzul(servico: string, posicao: number): string {
 }
 
 /**
- * Itens crus de UMA cotação → cards da Azul do grupo do plano, nomeados, com o
- * Total multiplicado pelo divisor e a margem. O id aqui é provisório, por
+ * Itens crus de UMA cotação → cards da Azul do grupo do plano, nomeados, com a
+ * margem. O id aqui é provisório, por
  * posição dentro do grupo; `juntarCotacoesAzul` renumera na lista final.
  */
 export function mapearCotacoesAzul(
@@ -311,8 +310,7 @@ export function mapearCotacoesAzul(
     if (input.servicoAtivo && !input.servicoAtivo(servico)) continue;
 
     const prazo = item.Prazo as number | undefined;
-    // d envios ECOMM = d cotações iguais; o n8n só repassa o Total, então é só ele.
-    const total = Number((Number(item.Total || 0) * plano.divisor).toFixed(2));
+    const total = Number(Number(item.Total || 0).toFixed(2));
     // Sem valor não vira card de R$ 0,00 (lib/cotacao-sem-valor, 11/11/2026).
     if (!valorCotadoValido(total)) {
       input.aoDescartarSemValor?.(servico);
@@ -326,8 +324,6 @@ export function mapearCotacoesAzul(
     const valorFinal = total * margem;
     const prazoText = prazo ? (prazo === 1 ? "1 dia útil" : `${prazo} dias úteis`) : "Sob consulta";
     const idCotacao = item.ID_Cotacao !== undefined ? Number(item.ID_Cotacao) : undefined;
-    const volumesTotais = plano.volumes * plano.divisor;
-    const envios = plano.divisor > 1 ? ` | ${plano.divisor} envios` : "";
     // Com margem 1,0 o valor original é o próprio valor: não repete.
     const original = margem > 1 ? ` | Valor original: ${total.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}` : "";
 
@@ -338,13 +334,13 @@ export function mapearCotacoesAzul(
       servico,
       valor: valorFinal, // usar SEMPRE o valor final já com margem da Azul.
       prazo: prazoText,
-      observacao: `Volumes: ${volumesTotais} | Peso: ${plano.pesoTotalKg.toFixed(2)} KG${envios}${original}`,
+      observacao: `Volumes: ${plano.volumes} | Peso: ${plano.pesoTotalKg.toFixed(2)} KG${original}`,
       escolhido: false,
       pesoUsado: input.pesoGramas,
       valorOriginal: total,
       valorMargem: valorFinal,
       margemPercentual,
-      volumes: volumesTotais,
+      volumes: plano.volumes,
       pesoKg: plano.pesoTotalKg,
       id_cotacao: idCotacao
     });

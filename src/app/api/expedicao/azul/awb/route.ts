@@ -17,6 +17,7 @@ import {
   TAXA_COLETA_AZUL,
   TIPO_ENTREGA_AZUL,
   validarNaturezaProduto,
+  validarPesoDoServico,
   validarVolumes,
   volumesParaGravar,
   type ServicoAzul,
@@ -111,6 +112,8 @@ export async function POST(request: Request) {
   }));
   const erroVolumes = validarVolumes(volumes);
   if (erroVolumes) return erro(erroVolumes, 422);
+  const erroPeso = validarPesoDoServico(servico, volumes);
+  if (erroPeso) return erro(erroPeso, 422, { code: "ECOMM_ACIMA_DO_LIMITE" });
 
   // Regras do pedido (CIF, NF-e, sem AWB, cadastros completos).
   const r = await carregarContextoAzul(supabase, idInt);
