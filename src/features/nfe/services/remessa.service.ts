@@ -30,6 +30,7 @@ import { valoresDosItensDaNota } from "@/features/nfe/lib/valor-item-nfe";
 import {
   complementaresComCitacao,
   decidirRemessaAntecipada,
+  FORMA_REMESSA_ANTES_DA_VENDA,
   remessaAntecipadaAutorizada,
   type NotaParaRemessaAntecipada
 } from "@/lib/fiscal/remessa-antecipada";
@@ -370,11 +371,13 @@ export async function criarRascunhoRemessa(idInt: number): Promise<RemessaResult
  * O QUE E IGUAL A REMESSA DE DEPOIS DA VENDA
  *   Destinatario (`enderecoDaRemessa`: quem recebe, no endereco de entrega, com
  *   nome e CPF ou CNPJ), natureza 5949/6949 do catalogo com a tributacao dele
- *   (situacao 400, PIS/COFINS 99), frete e desconto zerados, forma 90 sem
- *   duplicata e `tipo_nota = 'REMESSA'` — que e o que faz `fn_montar_payload_nfe`
+ *   (situacao 400, PIS/COFINS 99), frete zerado, sem duplicata e `tipo_nota = 'REMESSA'` — que e o que faz `fn_montar_payload_nfe`
  *   sobrepor o destinatario pelo endereco. O payload nao muda.
  *
  * O QUE VEM DO PEDIDO
+ *   O DESCONTO GERAL (23/12/2026, caso 26732): o mesmo que a nota de venda leva.
+ *   `fn_montar_payload_nfe` reparte entre os itens, como na venda.
+ *   O pagamento e UMA linha, forma 99 (Outros), no total ja com o desconto.
  *   Itens, quantidades, valores, peso, transportadora e volumes, pelas MESMAS
  *   funcoes que o Faturar usa (`itensDaNotaPelaProposta`, `resolverTransporteDaNota`).
  *
@@ -450,6 +453,8 @@ export async function criarRascunhoRemessaAntecipada(idInt: number): Promise<Rem
   const sufixo = await proximoSufixoRefNfe(idInt);
   const ref = `NFE-${idInt}-${String(sufixo).padStart(3, "0")}`;
 
+  const descontoGeral = (proposta.resumo?.semArredondar?.descontoGeral ?? proposta.resumo?.descontoGeral) || 0;
+
   const { data: novaNota, error: erroNota } = await client
     .from("notas_fiscais")
     .insert({
@@ -472,7 +477,8 @@ export async function criarRascunhoRemessaAntecipada(idInt: number): Promise<Rem
       presenca_comprador: 2,
       tipo_contribuinte: 9,
       valor_produtos: 0,
-      valor_desconto: 0,
+      // O mesmo valor que `createOrReuseNfeDraft` grava na venda.
+      valor_desconto: descontoGeral,
       valor_frete: 0,
       valor_total_nf: 0,
       modalidade_frete: transporte.modalidadeFrete,
@@ -485,7 +491,7 @@ export async function criarRascunhoRemessaAntecipada(idInt: number): Promise<Rem
       end_entrega: false,
       informacoes_complementares: `Pedido ${idInt}`,
       cond_pgto: false,
-      forma_pgto: "SEM PAGAMENTO",
+      forma_pgto: FORMA_REMESSA_ANTES_DA_VENDA,
       pgto_is_configurado: true
     })
     .select("id, ref")
@@ -511,14 +517,25 @@ export async function criarRascunhoRemessaAntecipada(idInt: number): Promise<Rem
     console.error("[RemessaService] Erro ao gravar os itens da remessa antecipada:", erroItens);
   }
 
-  // 8. Totais pelo banco: itens, sem frete e sem desconto.
+  // 8. Totais pelo banco: itens menos o desconto geral, sem frete.
   try {
     await client.rpc("fn_recalcular_totais_nfe", { p_ref: novaNota.ref });
   } catch (err) {
     console.warn("[RemessaService] fn_recalcular_totais_nfe falhou na remessa antecipada:", err);
   }
 
-  // 9. Forma 90, valor 0,00 — exigencia do layout, nao cobranca.
+  // 9. Uma linha so, forma 99 (Outros), no total da nota: o total que o banco
+  //    calculou; sem ele, a mesma conta (itens menos desconto).
+  const { data: notaComTotal } = await client
+    .from("notas_fiscais")
+    .select("valor_total_nf")
+    .eq("id", novaNota.id)
+    .maybeSingle();
+  const totalDaConta =
+    itensInsert.reduce((soma, item) => soma + Math.round((Number(item.valor_bruto) || 0) * 100), 0) / 100 - descontoGeral;
+  const totalDaNota =
+    Number((notaComTotal as { valor_total_nf?: number | string | null } | null)?.valor_total_nf) ||
+    Math.round(totalDaConta * 100) / 100;
   const { error: erroPagamento } = await client.from("notas_fiscais_pagamentos").insert({
     id_int: idInt,
     ref: novaNota.ref,
@@ -526,13 +543,12 @@ export async function criarRascunhoRemessaAntecipada(idInt: number): Promise<Rem
     numero_parcela: 1,
     total_parcelas: 1,
     data_vencimento: new Date().toISOString().split("T")[0],
-    valor: 0,
-    forma_pagamento: "90",
-    descricao_forma_pagamento: "Sem pagamento",
+    valor: totalDaNota,
+    forma_pagamento: FORMA_REMESSA_ANTES_DA_VENDA,
     ativo: true
   });
   if (erroPagamento) {
-    console.error("[RemessaService] Erro ao gravar a forma 90 da remessa antecipada:", erroPagamento);
+    console.error("[RemessaService] Erro ao gravar o pagamento da remessa antecipada:", erroPagamento);
   }
 
   return { ok: true, id: String(novaNota.id), ref: String(novaNota.ref), idEndereco: endereco.id, reaproveitado: false };

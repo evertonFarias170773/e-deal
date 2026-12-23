@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, useCallback, useMemo, useRef, Fragment } from "react";
-import { ehNotaDeVenda, ehTipoDevolucao } from "@/lib/fiscal/tipo-nota";
+import { ehNotaDeVenda, ehTipoDevolucao, ehTipoRemessa } from "@/lib/fiscal/tipo-nota";
+import { linhaUnicaDaRemessa } from "@/lib/fiscal/remessa-antecipada";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
@@ -71,6 +72,7 @@ import {
   searchActiveProducts,
   updateNfeItem,
   recreateSinglePayment,
+  notaEhRemessaAntesDaVenda,
   previewNfeRascunho,
   invalidateNfePayments,
   getAlertasNfe,
@@ -292,6 +294,12 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
   const isReadOnly = note ? ["AUTORIZADA", "CANCELADA", "DENEGADA", "PROCESSANDO", "PROCESSANDO_AUTORIZACAO"].includes((note.status || "").toUpperCase()) : false;
   /** Nota de REMESSA: o destinatário é quem RECEBE, não o pagador. */
   const ehRemessa = String(note?.tipo_nota ?? "").trim().toUpperCase() === "REMESSA";
+  /**
+   * Remessa ANTES da venda (23/12/2026, caso 26732): uma linha so, 99 - Outros,
+   * que acompanha o total da nota. Sem parcela para gerar nem forma para trocar.
+   * A remessa de depois da venda nao entra aqui.
+   */
+  const [remessaAntesDaVenda, setRemessaAntesDaVenda] = useState(false);
   const [items, setItems] = useState<SupabaseNfeItemRow[]>([]);
   const [pagamentos, setPagamentos] = useState<SupabaseNfePagamentoRow[]>([]);
   const [events, setEvents] = useState<SupabaseNotaEventoRow[]>([]);
@@ -646,6 +654,9 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
     onConfirm: () => {}
   });
 
+  /** O Salvar recria a linha única com o total novo? Na remessa antes da venda, sempre. */
+  const recriaParcelaUnica = remessaAntesDaVenda || salvarRecriaParcelaAVista(pagamentos.length, pgtoFormaPagamento);
+
   const confirmActionWithPaymentCheck = (
     hasSignificantChanges: boolean
   ): Promise<boolean> => {
@@ -653,7 +664,7 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
       // À vista com uma parcela só: ela é recriada com o total novo, sem
       // confirmação. Com duas ou mais parcelas (boleto, ou entrada + boleto),
       // mudar o total invalida as parcelas com aviso, como sempre foi no boleto.
-      if (salvarRecriaParcelaAVista(pagamentos.length, pgtoFormaPagamento)) {
+      if (recriaParcelaUnica) {
         resolve(true);
         return;
       }
@@ -720,6 +731,7 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
         router.push("/notas-fiscais");
         return;
       }
+      setRemessaAntesDaVenda(ehTipoRemessa(dbNote.tipo_nota) && (await notaEhRemessaAntesDaVenda(dbNote.ref)));
       setNote(dbNote);
       setNaturezaOperacao(dbNote.natureza_operacao || "");
       setDropNaturezaOp(dbNote.drop_natureza_op || "");
@@ -1700,6 +1712,7 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
           ...original,
           ...(editedPagamentos.find((editado) => editado.id === original.id) ?? {})
         })),
+        remessaAntesDaVenda: remessaAntesDaVenda && !isReadOnly,
         cliente: cliente ? { ...cliente, id_cliente: note.id_cliente } : null,
         enderecoPrincipal: principalEndereco
       })
@@ -1961,7 +1974,8 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
         note.id,
         headerUpdates,
         itemsPayload,
-        editedPagamentos,
+        // Remessa antes da venda: quem grava a linha 99 e o recreateSinglePayment, abaixo.
+        remessaAntesDaVenda ? [] : editedPagamentos,
         cfopDerivado
       );
       if (res.success) {
@@ -1970,7 +1984,7 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
         // À vista com UMA parcela (ou nenhuma): lê o total atualizado e recria a
         // parcela. Com duas ou mais, o que está na tela já foi gravado acima e o
         // conjunto nunca é trocado aqui (24/11/2026, NF 41686).
-        if (salvarRecriaParcelaAVista(pagamentos.length, pgtoFormaPagamento)) {
+        if (recriaParcelaUnica) {
           const dbNote = await getNfeById(note.id);
           if (dbNote) {
             await recreateSinglePayment(note.id, note.ref, note.id_int, dbNote.valor_total_nf, pgtoFormaPagamento);
@@ -2176,7 +2190,7 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
           await recalcularTotaisNfe(note.ref);
 
           // À vista com uma parcela só: recria. Com duas ou mais, não troca o conjunto.
-          if (salvarRecriaParcelaAVista(pagamentos.length, pgtoFormaPagamento)) {
+          if (recriaParcelaUnica) {
             const dbNote = await getNfeById(note.id);
             if (dbNote) {
               await recreateSinglePayment(note.id, note.ref, note.id_int, dbNote.valor_total_nf, pgtoFormaPagamento);
@@ -2225,7 +2239,7 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
           await recalcularTotaisNfe(note.ref);
 
           // À vista com uma parcela só: recria. Com duas ou mais, não troca o conjunto.
-          if (salvarRecriaParcelaAVista(pagamentos.length, pgtoFormaPagamento)) {
+          if (recriaParcelaUnica) {
             const dbNote = await getNfeById(note.id);
             if (dbNote) {
               await recreateSinglePayment(note.id, note.ref, note.id_int, dbNote.valor_total_nf, pgtoFormaPagamento);
@@ -2242,7 +2256,7 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
       }
     };
 
-    if (pagamentos.length > 0 && !salvarRecriaParcelaAVista(pagamentos.length, pgtoFormaPagamento)) {
+    if (pagamentos.length > 0 && !recriaParcelaUnica) {
       setConfirmModal({
         isOpen: true,
         title: "Remover Item e Invalidar Pagamentos",
@@ -2326,7 +2340,7 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
           showToast({ type: "success", title: "Item salvo com sucesso!" });
 
           // À vista com uma parcela só: recria. Com duas ou mais, não troca o conjunto.
-          if (salvarRecriaParcelaAVista(pagamentos.length, pgtoFormaPagamento)) {
+          if (recriaParcelaUnica) {
             const dbNote = await getNfeById(note.id);
             if (dbNote) {
               await recreateSinglePayment(note.id, note.ref, note.id_int, dbNote.valor_total_nf, pgtoFormaPagamento);
@@ -2428,6 +2442,10 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
     // banco recusa outra coisa (alerta DEVOLUCAO_PAGAMENTO_INVALIDO).
     if (ehTipoDevolucao(note.tipo_nota)) {
       showToast({ type: "warning", title: "Nota de devolução não tem parcelas: ela sai sem pagamento (forma 90, R$ 0,00)." });
+      return;
+    }
+    if (remessaAntesDaVenda) {
+      showToast({ type: "warning", title: "Remessa antes da venda não tem parcelas: ela sai com uma linha só, 99 - Outros, no total da nota." });
       return;
     }
     if (isReadOnly) {
@@ -2661,7 +2679,7 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
     //      (entrada na forma da cobrança + boleto(s) com o restante): mostra a
     //      diferença e pede confirmação explícita.
     const parcelasNoBanco = await getNfePagamentos(note.id);
-    if (salvarMudouAsParcelas(parcelasNaTela, parcelasNoBanco)) {
+    if (!remessaAntesDaVenda && salvarMudouAsParcelas(parcelasNaTela, parcelasNoBanco)) {
       setConfirmModal({
         isOpen: true,
         title: "As parcelas mudaram ao salvar",
@@ -2679,7 +2697,9 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
       return;
     }
 
-    const faturadoComEntrada = await lerSugestaoEntradaBoletoDoPedido(Number(note.id_int)).catch(() => null);
+    const faturadoComEntrada = remessaAntesDaVenda
+      ? null
+      : await lerSugestaoEntradaBoletoDoPedido(Number(note.id_int)).catch(() => null);
     const diferencas = faturadoComEntrada
       ? diferencasDoFaturadoComEntrada(parcelasNoBanco, faturadoComEntrada)
       : [];
@@ -4658,7 +4678,7 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
             </h2>
 
             {/* Banner de pagamentos invalidados */}
-            {paymentsInvalidated && (
+            {paymentsInvalidated && !remessaAntesDaVenda && (
               <div className="flex flex-col gap-2 p-4 bg-rose-50 border border-rose-200 text-rose-900 rounded-2xl text-sm font-semibold shadow-sm animate-in fade-in slide-in-from-top-2 duration-200">
                 <div className="flex items-center gap-2">
                   <AlertTriangle className="h-5 w-5 text-rose-600 shrink-0" />
@@ -4680,7 +4700,9 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
                 </div>
                 <p className="text-xs text-slate-600 font-medium">
                   O valor total da nota fiscal é <strong>{formatCurrency(computedValorTotalNf)}</strong>, mas a soma das parcelas atuais é <strong>{formatCurrency(sumOfPayments)}</strong> (diferença de {formatCurrency(Math.abs(computedValorTotalNf - sumOfPayments))}).
-                  {pgtoFormaPagamento === "15" ? (
+                  {remessaAntesDaVenda ? (
+                    <span> Salve o rascunho: a linha 99 - Outros acompanha o total da nota.</span>
+                  ) : pgtoFormaPagamento === "15" ? (
                     <span> Recomendamos regerar as parcelas abaixo para conciliar o financeiro fiscal.</span>
                   ) : (
                     <span> Por favor, salve o rascunho ou ajuste os valores das parcelas para conciliar o financeiro fiscal.</span>
@@ -4689,7 +4711,22 @@ export function NfeDetailPage({ noteId }: NfeDetailPageProps) {
               </div>
             )}
 
-            {pagamentos.length === 0 ? (
+            {remessaAntesDaVenda && !isReadOnly ? (
+              <div data-remessa-antes-da-venda className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-6">
+                <p className="flex justify-between text-sm font-bold text-slate-800">
+                  <span>99 - Outros</span>
+                  <span>{formatCurrency(computedValorTotalNf)}</span>
+                </p>
+                <p className="text-xs leading-relaxed text-slate-600">
+                  A remessa antes da venda sai com uma linha só, que acompanha o total da nota. Não cobra nada e não tem parcelas: o pagamento vai na nota de venda, que ainda precisa ser emitida.
+                </p>
+                {!linhaUnicaDaRemessa(pagamentos) && (
+                  <p className="text-xs font-semibold text-amber-800">
+                    O que está gravado neste rascunho é diferente. Salve o rascunho para corrigir.
+                  </p>
+                )}
+              </div>
+            ) : pagamentos.length === 0 ? (
               <div className="space-y-4">
                 {renderSugestaoTitulos()}
                 <div className="bg-slate-50 border border-slate-200 rounded-2xl p-6 space-y-4">

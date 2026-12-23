@@ -1,5 +1,6 @@
 import { getSupabaseClient } from "@/lib/supabase/client";
-import { ehNotaDeVenda, ehTipoDevolucao } from "@/lib/fiscal/tipo-nota";
+import { ehNotaDeVenda, ehTipoDevolucao, ehTipoRemessa } from "@/lib/fiscal/tipo-nota";
+import { ehRemessaAntesDaVenda, FORMA_REMESSA_ANTES_DA_VENDA, type NotaParaRemessaAntecipada } from "@/lib/fiscal/remessa-antecipada";
 import { lerTodas, lerPorIds, type ConsultaPaginavel } from "@/lib/supabase/ler-todas";
 import { cobrancaEhRetrabalho, marcaDeRetrabalho } from "@/lib/retrabalho";
 import { resolverPagadorDoBoletoC6 } from "@/features/cobrancas/services/boleto-c6";
@@ -2606,6 +2607,30 @@ async function notaEhDevolucao(client: NonNullable<ReturnType<typeof getSupabase
   return ehTipoDevolucao((data as { tipo_nota?: string | null } | null)?.tipo_nota);
 }
 
+/**
+ * A nota e REMESSA ANTES DA VENDA? (23/12/2026, caso 26732)
+ *
+ * Ela sai com uma linha so, 99 (Outros), no total da nota. A tela aceitava PIX
+ * porque nada aqui perguntava o tipo da nota: so a devolucao era protegida. A remessa de
+ * DEPOIS da venda devolve `false` e nao muda. Erro de leitura estoura: seguir
+ * sem saber gravaria a parcela que esta regra existe para impedir.
+ */
+export async function notaEhRemessaAntesDaVenda(ref: string): Promise<boolean> {
+  const client = getSupabaseClient();
+  if (!client || !ref) return false;
+  const colunas = "ref, id_int, tipo_nota, status, ambiente, numero_nf, data_autorizacao, created_at";
+  const { data: nota, error } = await client.from("notas_fiscais").select(colunas).eq("ref", ref).maybeSingle();
+  if (error) throw error;
+  const linha = nota as (NotaParaRemessaAntecipada & { id_int?: number | null }) | null;
+  if (!linha || !ehTipoRemessa(linha.tipo_nota)) return false;
+  const { data: doPedido, error: erroPedido } = await client
+    .from("notas_fiscais")
+    .select(colunas)
+    .eq("id_int", Number(linha.id_int));
+  if (erroPedido) throw erroPedido;
+  return ehRemessaAntesDaVenda(linha, (doPedido ?? []) as NotaParaRemessaAntecipada[]);
+}
+
 export async function gerarPagamentosNfe(
   ref: string,
   valorEntrada: number,
@@ -2619,6 +2644,9 @@ export async function gerarPagamentosNfe(
   if (!client) throw new Error("Supabase client not initialized");
   if (await notaEhDevolucao(client, ref)) {
     return { ok: false, mensagem: "Nota de devolução não tem parcelas: ela sai sem pagamento (forma 90, R$ 0,00)." };
+  }
+  if (await notaEhRemessaAntesDaVenda(ref)) {
+    return { ok: false, mensagem: "Remessa antes da venda não tem parcelas: ela sai com uma linha só, 99 - Outros, no total da nota." };
   }
   const { data, error } = await client.rpc("fn_gerar_pagamentos_nfe", {
     p_ref: ref,
@@ -2991,6 +3019,17 @@ export async function recreateSinglePayment(
     if (devolucao) {
       formaPagamento = "90";
       valorTotal = 0;
+    } else if (await notaEhRemessaAntesDaVenda(ref)) {
+      // Remessa ANTES da venda (23/12/2026): sempre 99 - Outros, no total que
+      // está no banco, qualquer que seja a forma ou o valor que a tela mandou.
+      const { data: nota, error: erroNota } = await client
+        .from("notas_fiscais")
+        .select("valor_total_nf")
+        .eq("ref", ref)
+        .single();
+      if (erroNota) throw erroNota;
+      formaPagamento = FORMA_REMESSA_ANTES_DA_VENDA;
+      valorTotal = Number((nota as { valor_total_nf?: number | string | null }).valor_total_nf) || 0;
     }
 
     // 1. Soft-delete (set ativo = false) existing payments for the note

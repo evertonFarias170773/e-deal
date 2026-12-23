@@ -1901,6 +1901,12 @@ export function NotasFiscaisPage() {
       showToast({ type: "warning", title: "Pedido não identificado." });
       return;
     }
+    // O botão fica logo abaixo do Emitir NF-e (produto): pergunta antes (23/12/2026).
+    const ok = window.confirm(
+      `Gerar a nota de REMESSA do pedido #${idInt}?\n\n` +
+        `Esta não é a nota de venda. A venda ainda precisa ser emitida, pelo Emitir NF-e (produto).`
+    );
+    if (!ok) return;
     setGerandoRemessaAntecipadaId(idInt);
     try {
       showToast({ type: "info", title: "Montando a nota de remessa antes da venda..." });

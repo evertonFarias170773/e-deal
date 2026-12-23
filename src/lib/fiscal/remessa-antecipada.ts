@@ -10,7 +10,7 @@
  * O QUE JÁ EXISTIA E NÃO MUDA
  *   A remessa DEPOIS da venda (`criarRascunhoRemessa`), que nasce da nota de
  *   venda autorizada. Esta aqui nasce do PEDIDO, com os mesmos parâmetros
- *   fiscais (5949/6949, situação 400, PIS/COFINS 99, forma 90 sem duplicata) e o
+ *   fiscais (5949/6949, situação 400, PIS/COFINS 99, sem duplicata) e o
  *   mesmo destinatário: quem recebe, no endereço de entrega.
  *
  * QUANDO UMA REMESSA É "ANTECIPADA"
@@ -63,6 +63,33 @@ export function remessasAntecipadas<T extends NotaParaRemessaAntecipada>(notas: 
   const lista = notas ?? [];
   const corte = primeiraVendaAutorizadaEm(lista);
   return lista.filter((nota) => ehRemessa(nota) && (corte === null || emMilissegundos(nota.created_at) < corte));
+}
+
+/**
+ * Esta nota é uma remessa ANTES da venda? (23/12/2026, caso 26732)
+ *
+ * Ela sai com UMA linha de pagamento: forma 99 (Outros), no total da nota já com
+ * o desconto, como as remessas que a SEFAZ autoriza. A linha acompanha o total e
+ * não vira PIX, boleto nem parcela. A remessa de depois da venda não entra aqui.
+ */
+export function ehRemessaAntesDaVenda(
+  nota: NotaParaRemessaAntecipada | null | undefined,
+  notasDoPedido: readonly NotaParaRemessaAntecipada[] | null | undefined
+): boolean {
+  if (!nota || !ehRemessa(nota)) return false;
+  const outras = (notasDoPedido ?? []).filter((n) => n.ref !== nota.ref);
+  return remessasAntecipadas([...outras, nota]).some((n) => n.ref === nota.ref);
+}
+
+/** Forma fiscal da remessa antes da venda: 99 - Outros. */
+export const FORMA_REMESSA_ANTES_DA_VENDA = "99";
+
+/** Uma linha ativa só, e na forma 99? O valor é conferido pela conciliação de sempre. */
+export function linhaUnicaDaRemessa(
+  parcelas: ReadonlyArray<{ forma_pagamento?: string | null; ativo?: boolean | null }>
+): boolean {
+  const ativas = parcelas.filter((p) => p.ativo !== false);
+  return ativas.length === 1 && String(ativas[0].forma_pagamento ?? "").trim() === FORMA_REMESSA_ANTES_DA_VENDA;
 }
 
 /** A remessa antecipada AUTORIZADA mais recente, ou `null`. */

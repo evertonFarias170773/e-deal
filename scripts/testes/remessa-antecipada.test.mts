@@ -13,12 +13,15 @@ import {
   citacaoDaRemessa,
   complementaresComCitacao,
   decidirRemessaAntecipada,
+  ehRemessaAntesDaVenda,
   escolherNotaDeTransporteDoPedido,
+  linhaUnicaDaRemessa,
   remessaAntecipadaAutorizada,
   remessasAntecipadas,
   type NotaParaRemessaAntecipada
 } from "@/lib/fiscal/remessa-antecipada";
 import { escolherNotaAutorizadaDoPedido } from "@/lib/fiscal/nota-do-pedido";
+import { levantarPendencias } from "@/features/nfe/pendencias";
 
 let falhas = 0;
 function caso(nome: string, fn: () => void) {
@@ -134,6 +137,47 @@ caso("não repete: já citada devolve null", () => {
 caso("chave digitada com espaços também conta como citada", () => {
   const espacada = CHAVE.replace(/(\d{4})/g, "$1 ");
   assert.equal(complementaresComCitacao(`Remessa chave ${espacada}`, remessaAut), null);
+});
+
+console.log("\n5. Pagamento da remessa antes da venda: uma linha, 99 - Outros, no total (23/12/2026)");
+const rascunhoRemessa = { ...remessaAut, status: "PENDENTE", numero_nf: null };
+caso("rascunho sem venda autorizada: é antes da venda", () => {
+  assert.equal(ehRemessaAntesDaVenda(rascunhoRemessa, [vendaRascunho, rascunhoRemessa]), true);
+});
+caso("remessa criada depois da venda autorizada: não é", () => {
+  assert.equal(ehRemessaAntesDaVenda(remessaPosVenda, [vendaAut, remessaPosVenda]), false);
+});
+caso("nota de venda: não é", () => {
+  assert.equal(ehRemessaAntesDaVenda(vendaRascunho, [vendaRascunho]), false);
+});
+caso("só a linha 99 sozinha confere", () => {
+  assert.equal(linhaUnicaDaRemessa([{ forma_pagamento: "99" }]), true);
+  assert.equal(linhaUnicaDaRemessa([{ forma_pagamento: "17", ativo: false }, { forma_pagamento: "99", ativo: true }]), true);
+  for (const forma of ["17", "15", "90", null]) assert.equal(linhaUnicaDaRemessa([{ forma_pagamento: forma }]), false);
+  assert.equal(linhaUnicaDaRemessa([{ forma_pagamento: "99" }, { forma_pagamento: "99" }]), false);
+  assert.equal(linhaUnicaDaRemessa([]), false);
+});
+
+const codigosDePagamento = (forma: string, valor: number, remessaAntesDaVenda: boolean) =>
+  JSON.stringify(
+    levantarPendencias({
+      nota: { valor_produtos: 5410, valor_desconto: 910, valor_frete: 0, valor_total_nf: 4500 },
+      itens: [],
+      pagamentos: [{ id: "p", forma_pagamento: forma, valor, data_vencimento: "2026-12-23" }],
+      remessaAntesDaVenda,
+      cliente: null,
+      enderecoPrincipal: null
+    } as unknown as Parameters<typeof levantarPendencias>[0])
+  ).match(/REMESSA_PAGAMENTO_INVALIDO|PAGAMENTOS_DIVERGENTES/g) ?? [];
+caso("26732: 99 em 4.500,00 não tem pendência de pagamento", () => {
+  assert.deepEqual(codigosDePagamento("99", 4500, true), []);
+});
+caso("PIX no mesmo total é impedido; 99 sem o desconto diverge", () => {
+  assert.deepEqual(codigosDePagamento("17", 4500, true), ["REMESSA_PAGAMENTO_INVALIDO"]);
+  assert.deepEqual(codigosDePagamento("99", 5410, true), ["PAGAMENTOS_DIVERGENTES"]);
+});
+caso("fora dela, PIX no total segue como sempre", () => {
+  assert.deepEqual(codigosDePagamento("17", 4500, false), []);
 });
 
 console.log(falhas ? `\n${falhas} falha(s)` : "\ntudo ok");

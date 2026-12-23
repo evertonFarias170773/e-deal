@@ -29,6 +29,8 @@
  *   entra por parâmetro. É o que permite testar a lista sem subir a tela.
  */
 
+import { linhaUnicaDaRemessa } from "@/lib/fiscal/remessa-antecipada";
+
 /** Abas da tela de NF-e. Mesmos rótulos de `TabName` em NfeDetailPage. */
 export type BlocoNfe =
   | "Resumo"
@@ -157,6 +159,8 @@ export interface RascunhoParaPendencias {
   nota: NotaParaPendencias;
   itens: ItemParaPendencias[];
   pagamentos: PagamentoParaPendencias[];
+  /** Remessa antes da venda: uma linha so, 99 - Outros, no total da nota. */
+  remessaAntesDaVenda?: boolean;
   cliente: ClienteParaPendencias | null;
   /** Endereço `tipo_endereco = 'principal'` do cliente — o que a NF-e usa. */
   enderecoPrincipal: EnderecoParaPendencias | null;
@@ -592,6 +596,13 @@ export function levantarPendencias(rascunho: RascunhoParaPendencias): Pendencia[
       "SEM_PAGAMENTOS",
       "Pagamentos",
       "A nota não tem parcelas. É permitido, mas nada aparece no DANFE.",
+      { tipo: "aba", bloco: "Pagamentos" }
+    );
+  } else if (rascunho.remessaAntesDaVenda && !linhaUnicaDaRemessa(pagamentos)) {
+    impede(
+      "REMESSA_PAGAMENTO_INVALIDO",
+      "Pagamentos",
+      "A remessa antes da venda sai com uma linha só, 99 - Outros, no total da nota. Salve o rascunho para corrigir.",
       { tipo: "aba", bloco: "Pagamentos" }
     );
   } else if (Math.abs(diferencaPagamento) > 0.01) {

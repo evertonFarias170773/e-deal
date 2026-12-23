@@ -221,7 +221,10 @@ caso("M. a tela e o modal usam as regras", () => {
   assert.match(tela, /formaDoGeradorPelasParcelas\(dbPayments, dbNote\.forma_pgto\)/);
   assert.doesNotMatch(tela, /setPgtoFormaPagamento\(dbPayments\[0\]/);
   assert.doesNotMatch(tela, /pgtoFormaPagamento !== "15"/);
-  assert.equal((tela.match(/salvarRecriaParcelaAVista\(pagamentos\.length, pgtoFormaPagamento\)/g) ?? []).length, 6);
+  // A regra mora numa constante só (23/12/2026) e vale nos seis pontos da tela.
+  assert.match(tela, /const recriaParcelaUnica = remessaAntesDaVenda \|\| salvarRecriaParcelaAVista\(pagamentos\.length, pgtoFormaPagamento\);/);
+  assert.equal((tela.match(/salvarRecriaParcelaAVista\(/g) ?? []).length, 1);
+  assert.equal((tela.match(/if \((?:pagamentos\.length > 0 && !)?recriaParcelaUnica\)/g) ?? []).length, 6);
   assert.match(tela, /salvarMudouAsParcelas\(parcelasNaTela, parcelasNoBanco\)/);
   assert.match(tela, /diferencasDoFaturadoComEntrada\(parcelasNoBanco, faturadoComEntrada\)/);
   assert.ok((tela.match(/sincronizarFormaDaNota\(note\.id\)/g) ?? []).length >= 2);
