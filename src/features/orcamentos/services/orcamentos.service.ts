@@ -25,10 +25,8 @@ import {
   congelarChecklistDosItensNovos,
   type ItemNovoParaCongelar
 } from "@/features/orcamentos/services/boletim-snapshot.service";
-// O criterio de "pedido em aberto" e o da Expedicao. Nao duplicar a lista aqui.
-import { STATUS_PEDIDO_EM_ABERTO } from "@/features/expedicao/lib/pedido-em-aberto";
+import { contarUsosEmAberto, lerOutrosUsosDoEndereco } from "@/features/orcamentos/lib/endereco-compartilhado";
 import {
-  atualizarEnderecoDoOrcamento,
   inserirEnderecoDoOrcamento,
   salvarEnderecoDeEntrega,
   type ResultadoEndereco
@@ -83,6 +81,7 @@ import { listarCotacoesFrete } from "@/features/orcamentos/services/frete.servic
 import { semCorreiosAcimaDoLimite } from "@/features/orcamentos/lib/cotacao-sedex";
 import { freteDoTextoGravado } from "@/features/orcamentos/lib/frete-do-texto";
 import { lerSituacaoFretePedido } from "@/features/orcamentos/services/situacao-frete-pedido";
+import { cepParaGravarNaCotacao } from "@/features/orcamentos/lib/cep-da-cotacao";
 import { avaliarFreteParaLiberacao, formatarPesoGramas } from "@/features/orcamentos/services/frete-desatualizado";
 import { linhaParaGravarFreteManual, normalizarFreteManual, validarFreteManual } from "@/features/orcamentos/lib/frete-manual";
 import { parseCurrencyBR } from "@/lib/formatters/currency";
@@ -4647,7 +4646,15 @@ export async function saveProposta(
           // Serviço, valor, prazo, peso e origem: a mesma linha que montou o
           // frete do texto do box 9 (`linhaDaCotacao`, acima do texto).
           ...linhaDaCotacao,
-          cep: cepText || null,
+          // O CEP COTADO, não o de agora (23/12/2026, pedido 26918): mesma razão do
+          // peso. Gravar o do endereço atual apagava a prova de que o frete é de
+          // outro CEP, e a trava de cobrança e liberação não via.
+          cep: cepParaGravarNaCotacao({
+            cepCotado: chosenFrete?.cepCotado,
+            cepDaEntrega: cepText,
+            modalidade: modalidadeVigente,
+            isAvulso: formState.isAvulso === true
+          }),
           escolhido: true
         };
 
@@ -5851,38 +5858,30 @@ export async function insertEnderecoProposta(
 /**
  * O "Salvar" do modal de endereco aberto sobre um endereco existente (botao
  * "Salvar endereco" e lapis do bloco 5). Endereco PRINCIPAL nunca e alterado
- * por aqui: o digitado vira um endereco de ENTREGA novo, ou reaproveita um
- * igual. Regra e motivo (pedido 23320) em lib/endereco-entrega-proposta.
+ * por aqui, nem o que outro pedido ou orcamento usa: o digitado vira um endereco
+ * de ENTREGA novo, ou reaproveita um identico. Regra e motivo (pedidos 23320 e
+ * 26918) em lib/endereco-entrega-proposta.
  */
 export async function salvarEnderecoDeEntregaDaProposta(
   idVinculado: string,
-  endereco: Omit<CadastroEndereco, "id">
+  endereco: Omit<CadastroEndereco, "id">,
+  idIntAtual: number | null
 ): Promise<ResultadoEndereco> {
   const client = getSupabaseClient();
   if (!client) {
     return { success: false, errorMessage: "Cliente Supabase indisponível." };
   }
-  return salvarEnderecoDeEntrega(client, idVinculado, endereco);
+  return salvarEnderecoDeEntrega(client, idVinculado, endereco, idIntAtual);
 }
 
 /**
- * QUANTOS OUTROS PEDIDOS EM ABERTO USAM ESTE ENDERECO (19/09/2026).
+ * QUANTOS OUTROS PEDIDOS E ORCAMENTOS EM ABERTO USAM ESTE ENDERECO (19/09/2026).
  *
- * `enderecos` e compartilhado: 697 enderecos servem a mais de uma proposta, um
- * deles a 67. Editar o recebedor de um endereco muda a etiqueta de todos os
- * pedidos que entregam nele, e ate aqui a tela nao dizia isso. O numero e so
- * informativo — quem decide continua sendo quem atende.
+ * So informa: editar por aqui ja nao muda o endereco dos outros (23/12/2026).
+ * Desde a mesma data conta tambem os orcamentos (NOVO, AGUARDANDO...), que antes
+ * ficavam de fora. Leitura e criterio em lib/endereco-compartilhado.
  *
- * "EM ABERTO" E O CRITERIO DA EXPEDICAO, nao um corte novo: painel
- * (`is_prd_aprovado`, status do funil, sem `encerrado_teste_em`) e ainda nao
- * ENTREGUE. Pedido fora disso nao imprime etiqueta.
- *
- * Conta PEDIDOS distintos, nao linhas: o endereco pode chegar pelo que a
- * proposta gravou (`propostas.id_endereco_ent`) ou pelo que o despacho gravou
- * (`expedicoes.id_endereco_entrega`), e o mesmo pedido costuma ter os dois.
- *
- * Leitura com a sessao do usuario. Falha nao vira alarme: devolve 0 e a tela
- * simplesmente nao avisa — melhor calar do que inventar um numero.
+ * Falha nao vira alarme: devolve 0 e a tela simplesmente nao avisa.
  */
 export async function contarOutrosPedidosNoEndereco(
   idEndereco: string,
@@ -5890,72 +5889,14 @@ export async function contarOutrosPedidosNoEndereco(
 ): Promise<number> {
   const client = getSupabaseClient();
   if (!client || !idEndereco) return 0;
-
-  const pedidos = new Set<number>();
-  const somar = (linhas: { id_int: number | null }[] | null) => {
-    (linhas || []).forEach((linha) => {
-      const idInt = Number(linha.id_int);
-      if (Number.isInteger(idInt) && idInt > 0 && idInt !== idIntAtual) pedidos.add(idInt);
-    });
-  };
-
   try {
-    const [porProposta, porDespacho] = await Promise.all([
-      client
-        .from("propostas")
-        .select("id_int")
-        .eq("id_endereco_ent", idEndereco)
-        .eq("is_prd_aprovado", true)
-        .is("encerrado_teste_em", null)
-        .in("status_interno", STATUS_PEDIDO_EM_ABERTO),
-      client.from("expedicoes").select("id_int").eq("id_endereco_entrega", idEndereco)
-    ]);
-
-    if (porProposta.error) {
-      console.error("[OrcamentosService] Erro ao contar pedidos no endereco:", porProposta.error);
-      return 0;
-    }
-    somar(porProposta.data);
-
-    // O despacho pode apontar para um endereco que a proposta nao gravou. Esses
-    // pedidos so entram se tambem estiverem em aberto — mesma regra.
-    const idsDoDespacho = (porDespacho.data || [])
-      .map((linha) => Number(linha.id_int))
-      .filter((idInt) => Number.isInteger(idInt) && idInt > 0 && idInt !== idIntAtual && !pedidos.has(idInt));
-
-    if (idsDoDespacho.length > 0) {
-      const { data: aindaAbertos } = await client
-        .from("propostas")
-        .select("id_int")
-        .in("id_int", idsDoDespacho)
-        .eq("is_prd_aprovado", true)
-        .is("encerrado_teste_em", null)
-        .in("status_interno", STATUS_PEDIDO_EM_ABERTO);
-      somar(aindaAbertos);
-    }
-
-    return pedidos.size;
+    const leitura = await lerOutrosUsosDoEndereco(client, idEndereco, idIntAtual);
+    if (leitura.ok) return contarUsosEmAberto(leitura.usos);
+    console.error("[OrcamentosService] Erro ao contar pedidos no endereco:", leitura.errorMessage);
   } catch (err) {
     console.error("[OrcamentosService] Excecao ao contar pedidos no endereco:", err);
-    return 0;
   }
-}
-
-export async function updateEnderecoProposta(
-  id: string,
-  endereco: Omit<CadastroEndereco, "id">
-): Promise<{ success: boolean; data?: CadastroEndereco; errorMessage?: string }> {
-  const client = getSupabaseClient();
-  if (!client) {
-    return { success: false, errorMessage: "Cliente Supabase indisponível." };
-  }
-
-  // Recusa linha PRINCIPAL (o endereco fiscal): lib/endereco-entrega-proposta.
-  const resultado = await atualizarEnderecoDoOrcamento(client, id, endereco);
-  if (!resultado.success && process.env.NODE_ENV === "development") {
-    console.error("[OrcamentosService] Erro ao atualizar endereco:", resultado.errorMessage);
-  }
-  return resultado;
+  return 0;
 }
 
 /**
@@ -6280,7 +6221,8 @@ export async function liberarPropostaParaProducao(
 
   // 4b. Frete cotado para o peso de agora (19/12/2026, decisão do Everton,
   //     caso 26717: liberado com frete de 366,7 g e o pedido pesando 19,7 kg).
-  //     Peso dos itens ACIMA do cotado, ou frete marcado como desatualizado
+  //     Peso dos itens ACIMA do cotado, CEP da entrega diferente do cotado
+  //     (23/12/2026, pedido 26918) ou frete marcado como desatualizado
   //     (card "Preservado" numa recotação), recusa — sem confirmação para
   //     passar por cima. Vale para "Liberar e enviar", "Liberar sem enviar" e a
   //     liberação automática de prateleira, que passam todos por aqui. RETIRA,

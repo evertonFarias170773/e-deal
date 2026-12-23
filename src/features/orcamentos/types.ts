@@ -172,6 +172,12 @@ export type PropostaFrete = {
    */
   desatualizado?: boolean;
   /**
+   * CEP para o qual este card foi cotado (23/12/2026, pedido 26918). No banco,
+   * `cotacao_frete.cep`. Diferente do CEP da entrega, trava cobrança e liberação.
+   * Ausente = não se sabe. Ver lib/cep-da-cotacao.ts.
+   */
+  cepCotado?: string | null;
+  /**
    * Frete manual lançado pelo formulário "Frete manual" (20/12/2026): contato,
    * número da cotação, anexo e autor. No banco, `fretes_manuais`, apontado por
    * `cotacao_frete.id_frete_manual`. Ausente em card automático e em frete

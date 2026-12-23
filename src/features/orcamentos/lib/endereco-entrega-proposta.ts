@@ -11,9 +11,12 @@
  *   - Endereco PRINCIPAL (ou o unico do cadastro) nunca e alterado por aqui: o
  *     que foi digitado vira um endereco NOVO do tipo ENTREGA, e e ele que o
  *     pedido passa a usar. O principal so muda no cadastro do cliente.
- *   - Se o cadastro ja tem um endereco de ENTREGA igual ao digitado (CEP,
- *     numero, rua e complemento), ele e reaproveitado em vez de duplicado.
- *   - Endereco que ja e de entrega continua sendo editado como antes.
+ *   - Endereco de entrega usado por OUTRO pedido ou orcamento tambem nao e
+ *     alterado (23/12/2026, pedidos 26918 e 26919): editar dentro de um pedido
+ *     vale so para ele. Conta qualquer status; so o que e usado apenas por este
+ *     pedido continua sendo editado na propria linha.
+ *   - Se o cadastro ja tem um endereco de ENTREGA identico ao digitado, ate no
+ *     recebedor, ele e reaproveitado sem escrita, em vez de duplicado.
  *   - O orcamento nunca cria nem grava o tipo PRINCIPAL.
  *
  * DUAS TRAVAS, de proposito. A decisao (`decidirGravacaoDoEndereco`) escolhe o
@@ -26,6 +29,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CadastroEndereco } from "@/features/cadastros/types";
+import { lerOutrosUsosDoEndereco } from "@/features/orcamentos/lib/endereco-compartilhado";
 
 export const MENSAGEM_PRINCIPAL_SO_NO_CADASTRO =
   "O endereço principal é o fiscal e só se altera no cadastro do cliente.";
@@ -60,6 +64,8 @@ export type ResultadoEndereco = {
   errorMessage?: string;
   /** O que foi feito com o que a pessoa digitou. So vem quando `success`. */
   acao?: AcaoDoEndereco;
+  /** O endereco aberto e usado por outro pedido ou orcamento, e por isso ficou como estava. */
+  compartilhado?: boolean;
 };
 
 // ── Regras puras ────────────────────────────────────────────────────────────
@@ -144,16 +150,22 @@ export type Decisao =
 export function decidirGravacaoDoEndereco(
   vinculado: LinhaEndereco,
   doCadastro: LinhaEndereco[],
-  digitado: EnderecoDigitado
+  digitado: EnderecoDigitado,
+  usadoPorOutroPedido: boolean
 ): Decisao {
-  if (!enderecoProtegido(vinculado, doCadastro)) return { acao: "editar" };
+  if (!usadoPorOutroPedido && !enderecoProtegido(vinculado, doCadastro)) return { acao: "editar" };
 
   if (mesmoLocal(digitado, vinculado) && mesmoRestante(digitado, vinculado) && mesmoRecebedor(digitado, vinculado)) {
     return { acao: "sem_mudanca" };
   }
 
   const igual = doCadastro.find(
-    (linha) => linha.id !== vinculado.id && ehTipoEntrega(linha.tipo_endereco) && mesmoLocal(digitado, linha)
+    (linha) =>
+      linha.id !== vinculado.id &&
+      ehTipoEntrega(linha.tipo_endereco) &&
+      mesmoLocal(digitado, linha) &&
+      mesmoRestante(digitado, linha) &&
+      mesmoRecebedor(digitado, linha)
   );
   if (igual) return { acao: "reutilizar", idEndereco: igual.id };
 
@@ -233,7 +245,7 @@ export async function atualizarEnderecoDoOrcamento(
 }
 
 /**
- * Grava so o recebedor de um endereco que NAO e principal.
+ * Grava so o recebedor de um endereco que ACABOU de ser criado por aqui.
  *
  * Existe porque o gatilho `trg_preencher_dados_recebedor_endereco` (BEFORE
  * INSERT) troca recebedor, documento e IE pelos do cliente em todo INSERT: o
@@ -308,7 +320,9 @@ export async function inserirEnderecoDoOrcamento(
 export async function salvarEnderecoDeEntrega(
   client: SupabaseClient,
   idVinculado: string,
-  digitado: EnderecoDigitado
+  digitado: EnderecoDigitado,
+  /** `id_int` da proposta aberta; `null` quando ela ainda nao foi salva. */
+  idIntAtual: number | null
 ): Promise<ResultadoEndereco> {
   const { data: lido, error: erroVinculado } = await client
     .from("enderecos")
@@ -329,20 +343,27 @@ export async function salvarEnderecoDeEntrega(
   if (erroLista) return { success: false, errorMessage: erroLista.message || "Erro ao ler os endereços do cadastro." };
   const doCadastro = (lista as LinhaEndereco[] | null) || [];
 
-  const decisao = decidirGravacaoDoEndereco(vinculado, doCadastro, digitado);
+  // Sem saber quem mais usa, nao grava: reescrever o compartilhado muda a entrega de outro pedido.
+  const outros = await lerOutrosUsosDoEndereco(client, idVinculado, idIntAtual);
+  if (!outros.ok) {
+    return { success: false, errorMessage: "Não foi possível conferir se outro pedido usa este endereço. Tente de novo." };
+  }
+  const compartilhado = outros.usos.length > 0;
+
+  const decisao = decidirGravacaoDoEndereco(vinculado, doCadastro, digitado, compartilhado);
 
   if (decisao.acao === "editar") return atualizarEnderecoDoOrcamento(client, idVinculado, digitado);
 
   if (decisao.acao === "sem_mudanca") {
-    return { success: true, acao: "sem_mudanca", data: paraCadastroEndereco(vinculado) };
+    return { success: true, acao: "sem_mudanca", compartilhado, data: paraCadastroEndereco(vinculado) };
   }
 
   if (decisao.acao === "reutilizar") {
     const existente = doCadastro.find((linha) => linha.id === decisao.idEndereco) as LinhaEndereco;
-    const linha = await gravarRecebedorDigitado(client, existente, digitado);
-    return { success: true, acao: "reutilizado", data: paraCadastroEndereco(linha) };
+    return { success: true, acao: "reutilizado", compartilhado, data: paraCadastroEndereco(existente) };
   }
 
   // O tipo do rascunho e o do endereco aberto (principal): o novo e sempre ENTREGA.
-  return inserirEnderecoDoOrcamento(client, { ...digitado, tipo: "entrega", id_cliente: vinculado.id_cliente });
+  const criado = await inserirEnderecoDoOrcamento(client, { ...digitado, tipo: "entrega", id_cliente: vinculado.id_cliente });
+  return criado.success ? { ...criado, compartilhado } : criado;
 }

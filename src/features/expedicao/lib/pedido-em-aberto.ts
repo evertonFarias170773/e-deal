@@ -2,9 +2,9 @@
  * O QUE A EXPEDICAO CHAMA DE PEDIDO, E O QUE ELA CHAMA DE PEDIDO EM ABERTO.
  *
  * Estava dentro de `expedicao.service.ts` e saiu para ca em 19/09/2026 sem
- * mudar de valor: o modal de endereco do orcamento precisa da MESMA definicao
- * para avisar quantos outros pedidos aquele endereco serve, e importar o
- * servico inteiro so por uma lista seria carregar o painel junto.
+ * mudar de valor. O aviso do modal de endereco do orcamento usou esta lista ate
+ * 23/12/2026; hoje ele conta tambem os orcamentos e tem criterio proprio
+ * (`orcamentos/lib/endereco-compartilhado.ts`).
  *
  * `expedicao.service.ts` continua reexportando `STATUS_FUNIL_EXPEDICAO`: quem
  * ja importava de la nao precisa saber que a lista mudou de arquivo.

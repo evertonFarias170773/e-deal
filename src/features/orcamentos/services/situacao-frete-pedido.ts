@@ -21,8 +21,9 @@ import {
   mensagemFreteDesatualizado,
   type SituacaoFreteCobranca
 } from "@/features/orcamentos/services/frete-desatualizado";
+import { cepsDivergem } from "@/features/orcamentos/lib/cep-da-cotacao";
 
-type CotacaoRow = { peso: number | null; valor: number | null; servico: string | null; desatualizado: boolean | null };
+type CotacaoRow = { peso: number | null; valor: number | null; servico: string | null; desatualizado: boolean | null; cep: string | null };
 type ItemPesoRow = { peso_total: number | null };
 
 export type LeituraSituacaoFrete =
@@ -32,7 +33,7 @@ export type LeituraSituacaoFrete =
 export async function lerSituacaoFretePedido(client: SupabaseClient, idInt: number): Promise<LeituraSituacaoFrete> {
   const { data: cotacao, error: erroCotacao } = await client
     .from("cotacao_frete")
-    .select("peso, valor, servico, desatualizado")
+    .select("peso, valor, servico, desatualizado, cep")
     .eq("id_int", idInt)
     .eq("escolhido", true)
     .limit(1)
@@ -61,9 +62,9 @@ export async function lerSituacaoFretePedido(client: SupabaseClient, idInt: numb
   const [{ data: vinculo, error: erroVinculo }, { data: freteComplementar, error: erroLedger }] = await Promise.all([
     client
       .from("propostas")
-      .select("id_int_pedido_principal, modalidade_frete")
+      .select("id_int_pedido_principal, modalidade_frete, id_endereco_ent")
       .eq("id_int", idInt)
-      .maybeSingle<{ id_int_pedido_principal: number | null; modalidade_frete: string | null }>(),
+      .maybeSingle<{ id_int_pedido_principal: number | null; modalidade_frete: string | null; id_endereco_ent: string | null }>(),
     client
       .from("complementos_frete")
       .select("id, desvinculado_em")
@@ -77,6 +78,34 @@ export async function lerSituacaoFretePedido(client: SupabaseClient, idInt: numb
     return { ok: false, erro: `Nao foi possivel ler o frete complementar: ${(erroVinculo ?? erroLedger)?.message}` };
   }
 
+  // CEP COTADO x CEP DA ENTREGA (23/12/2026, pedidos 26918 e 26919). O endereço é
+  // o que o pedido usa agora. Quando divergem, a recotação aplicada na Expedição
+  // é a referência mais nova (ela não regrava `cotacao_frete`): se foi feita para
+  // o CEP da entrega, o frete está certo.
+  let cepCotado = cotacao?.cep ?? null;
+  let cepEntrega: string | null = null;
+  if (cepCotado && vinculo?.id_endereco_ent) {
+    const { data: endereco, error: erroEndereco } = await client
+      .from("enderecos")
+      .select("cep")
+      .eq("id", vinculo.id_endereco_ent)
+      .maybeSingle<{ cep: string | null }>();
+    if (erroEndereco) return { ok: false, erro: `Nao foi possivel ler o endereco de entrega: ${erroEndereco.message}` };
+    cepEntrega = endereco?.cep ?? null;
+
+    if (cepsDivergem(cepCotado, cepEntrega)) {
+      const { data: recotacao, error: erroRecotacao } = await client
+        .from("expedicao_recotacoes")
+        .select("cep")
+        .eq("id_int", idInt)
+        .order("aplicado_em", { ascending: false })
+        .limit(1)
+        .maybeSingle<{ cep: string | null }>();
+      if (erroRecotacao) return { ok: false, erro: `Nao foi possivel ler a recotacao do frete: ${erroRecotacao.message}` };
+      if (recotacao?.cep) cepCotado = recotacao.cep;
+    }
+  }
+
   const situacao = avaliarFreteParaCobranca({
     pesoCotadoGramas: cotacao?.peso ?? null,
     pesoAtualGramas,
@@ -86,6 +115,8 @@ export async function lerSituacaoFretePedido(client: SupabaseClient, idInt: numb
     temItens: itensAtivos.length > 0,
     marcadoDesatualizado: cotacao?.desatualizado === true,
     modalidade: vinculo?.modalidade_frete ?? null,
+    cepCotado,
+    cepEntrega,
     complemento: {
       vinculado: vinculo?.id_int_pedido_principal != null,
       temFreteAplicado: Boolean(freteComplementar),

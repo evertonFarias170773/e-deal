@@ -80,9 +80,9 @@ export function normalizarFreteManual(d: DadosFreteManual & { semNumero?: boolea
 /**
  * O card do frete manual. Mesmo registro que o dropdown criava (`manual_<ts>`,
  * "Cadastro manual", origem MANUAL), que a recotação preserva como manual; o
- * peso do card é o peso considerado.
+ * peso do card é o peso considerado, e o CEP, o da entrega no lançamento.
  */
-export function cardDoFreteManual(dados: DadosFreteManual, idInt: number, agora: number = Date.now()): PropostaFrete {
+export function cardDoFreteManual(dados: DadosFreteManual, idInt: number, agora: number = Date.now(), cepCotado: string | null = null): PropostaFrete {
   return {
     id: `manual_${agora}`,
     id_int: Number(idInt) || 0,
@@ -94,6 +94,7 @@ export function cardDoFreteManual(dados: DadosFreteManual, idInt: number, agora:
     escolhido: true,
     pesoUsado: dados.pesoConsiderado,
     origem: "MANUAL",
+    ...(cepCotado ? { cepCotado } : {}),
     freteManual: dados
   };
 }

@@ -148,6 +148,7 @@ import { CartaoEndereco } from "@/features/orcamentos/components/CartaoEndereco"
 import { FreteManualModal } from "@/features/orcamentos/components/FreteManualModal";
 import { fetchComSessao } from "@/lib/supabase/sessao";
 import { cardDoFreteManual, textoNumeroCotacao } from "@/features/orcamentos/lib/frete-manual";
+import { cepsDivergem, formatarCep } from "@/features/orcamentos/lib/cep-da-cotacao";
 import { barreiraNfAutorizada, barreirasDaTrocaDeFrete } from "@/features/expedicao/services/corrigir-frete-simulacao";
 import {
   aplicarValorDigitado,
@@ -317,7 +318,11 @@ function getDestinationKey(
     const cep = currentAddress?.cep ? currentAddress.cep.replace(/\D/g, "") : "";
     const city = currentAddress?.cidade ? normalizeName(currentAddress.cidade) : "";
     const uf = currentAddress?.uf ? currentAddress.uf.toLowerCase().trim() : "";
-    const addrId = enderecoId || "";
+    // O frete depende do lugar, nao do registro: com CEP, trocar de endereco no
+    // mesmo CEP, cidade e UF nao recota nem desfaz o frete escolhido. Importa desde
+    // 23/12/2026, quando corrigir o recebedor de um endereco compartilhado passou a
+    // criar outro registro.
+    const addrId = cep ? "" : enderecoId || "";
     return `db_${addrId}_${cep}_${city}_${uf}`;
   }
 }
@@ -1873,9 +1878,14 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
     const card = form.fretes.find((f) => f.id === form.freteEscolhidoId || f.escolhido);
     if (!card || !(Number(card.valor) > 0)) return null;
     const pesoDiverge = !isCotandoFrete && !isFreightOutdated && pesoDivergeDaCotacao(resumo.pesoTotal, card.pesoUsado);
-    if (card.desatualizado !== true && !pesoDiverge) return null;
-    return { card, pesoCotado: Number(card.pesoUsado) || 0, pesoAtual: resumo.pesoTotal };
-  }, [form.isAvulso, ehComplemento, form.modalidadeFrete, form.fretes, form.freteEscolhidoId, isCotandoFrete, isFreightOutdated, resumo.pesoTotal]);
+    // Cotado para outro CEP (23/12/2026, pedido 26918): mesma trava, outro texto.
+    // So antes da liberacao: depois dela quem recota e a Expedicao, que nao regrava
+    // `cotacao_frete`, e a tela avisaria de um frete que ja foi refeito.
+    const cepAtual = form.clienteNaoCadastrado ? form.cepLivre : currentAddress?.cep;
+    const cepDiverge = proposta?.is_prd_aprovado !== true && !isCotandoFrete && !isFreightOutdated && cepsDivergem(card.cepCotado, cepAtual);
+    if (card.desatualizado !== true && !pesoDiverge && !cepDiverge) return null;
+    return { card, pesoCotado: Number(card.pesoUsado) || 0, pesoAtual: resumo.pesoTotal, cepDiverge, cepAtual };
+  }, [form.isAvulso, ehComplemento, form.modalidadeFrete, form.fretes, form.freteEscolhidoId, form.clienteNaoCadastrado, form.cepLivre, currentAddress?.cep, proposta?.is_prd_aprovado, isCotandoFrete, isFreightOutdated, resumo.pesoTotal]);
 
   /**
    * Existe cotação de frete a caminho — já em rede OU ainda no debounce.
@@ -2203,7 +2213,7 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
   }, [cliente?.idCliente]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /**
-   * ENDERECO COMPARTILHADO: quantos outros pedidos em aberto entregam nele.
+   * ENDERECO COMPARTILHADO: quantos outros pedidos e orcamentos em aberto o usam.
    *
    * Conta ao ABRIR o lapis, nao a cada tecla, e so em edicao — endereco novo
    * ainda nao serve a ninguem. O aviso e informativo e nao trava o Salvar; por
@@ -2487,7 +2497,7 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
       // Sem o card "Retirada Local" (14/09/2026): ele duplicava o botao RETIRA
       // da barra de modalidade. Retirada se declara la, nao escolhendo cotacao.
       // Cards de cotacao: origem COTACAO e valor cotado (lib/origem-frete, 21/10/2026).
-      const allResults = marcarComoCotacao([...sedexResults, ...azulResults, ...transpResults, ...veppoResults]);
+      const allResults = marcarComoCotacao([...sedexResults, ...azulResults, ...transpResults, ...veppoResults], cep);
 
       setForm((prev) => {
         // Preservação de frete só vale para mudanças de peso/produto no mesmo destino. Mudança de endereço invalida a cotação anterior.
@@ -3271,18 +3281,28 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
     }
 
     if (addressModalMode === "edit" && editingAddressId) {
+      // Complemento: a entrega e a do principal; editar daqui mudaria o endereco dele.
+      if (ehComplemento) {
+        showToast({ type: "warning", title: `Endereço herdado do pedido #${form.idIntPedidoPrincipal}`, description: "Altere o endereço de entrega no pedido principal." });
+        return;
+      }
       setIsSavingAddress(true);
       try {
         /*
           ENDERECO PRINCIPAL NAO E ALTERADO POR AQUI (pedido 23320, 09/10/2026).
           O servico decide: endereco de entrega e editado como sempre; principal
-          (ou o unico do cadastro) fica intacto e o digitado vira um endereco de
-          ENTREGA novo — ou reaproveita um igual. Nos dois ultimos casos o
-          pedido passa a apontar para ele, como em "Adicionar novo endereco".
+          (ou o unico do cadastro) e o que outro pedido ou orcamento usa
+          (23/12/2026, 26918) ficam intactos e o digitado vira um endereco de
+          ENTREGA novo — ou reaproveita um identico. Nesses casos o pedido passa
+          a apontar para ele, como em "Adicionar novo endereco".
         */
-        const { success, data, errorMessage, acao } = await salvarEnderecoDeEntregaDaProposta(editingAddressId, {
-          ...addressDraft,
-        });
+        const eraPrincipal = addressDraft.tipo === "principal";
+        const idIntAtual = form.id_int === "NOVO" ? null : Number(form.id_int) || null;
+        const { success, data, errorMessage, acao, compartilhado } = await salvarEnderecoDeEntregaDaProposta(
+          editingAddressId,
+          { ...addressDraft },
+          idIntAtual
+        );
 
         if (!success || !data) {
           showToast({ type: "error", title: "Erro ao atualizar endereço", description: errorMessage || "Não foi possível atualizar o endereço no banco." });
@@ -3313,13 +3333,15 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
           if (eraDoPagador) setCompradorAddresses(incluir);
           else setProposalAddresses(incluir);
           setEnderecosRegravados((current) => ({ ...current, [data.id]: data }));
-          // Complemento: a entrega continua sendo a do pedido principal.
-          if (!ehComplemento) updateField("enderecoId", data.id);
+          updateField("enderecoId", data.id);
           fecharModalDeEndereco();
           showToast({
             type: "success",
             title: acao === "criado" ? "Endereço de entrega criado." : "Endereço de entrega já cadastrado foi selecionado.",
-            description: "O endereço principal não foi alterado: ele é o fiscal e só muda no cadastro do cliente."
+            description:
+              !eraPrincipal && compartilhado
+                ? "O endereço anterior é usado em outro pedido e não foi alterado. Clique em Salvar alterações para este pedido usar o novo."
+                : "O endereço principal não foi alterado: ele é o fiscal e só muda no cadastro do cliente. Clique em Salvar alterações para este pedido usar o novo."
           });
           return;
         }
@@ -4083,7 +4105,7 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
       const chavesPresentes = new Set(prev.fretes.map((f) => getStableFreightKey(f)));
       // Cards de cotacao: origem COTACAO e valor cotado (lib/origem-frete), como nas
       // outras duas portas. Sem isto o card acrescentado aqui nao travava (21/10/2026).
-      const cotadas = marcarComoCotacao([...sedex, ...azul, ...transp, ...veppo]);
+      const cotadas = marcarComoCotacao([...sedex, ...azul, ...transp, ...veppo], cep);
       const novas = cotadas
         .filter((f) => !ehFreteDeRetirada(f) && !chavesPresentes.has(getStableFreightKey(f)))
         .map((f) => ({ ...f, escolhido: false }));
@@ -4293,7 +4315,7 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
 
     // Sem o card "Retirada Local" — mesma remocao da cotacao automatica acima.
     // Cards de cotacao: origem COTACAO e valor cotado (lib/origem-frete, 21/10/2026).
-    const allResults = marcarComoCotacao([...sedexResults, ...azulResults, ...transpResults, ...veppoResults]);
+    const allResults = marcarComoCotacao([...sedexResults, ...azulResults, ...transpResults, ...veppoResults], cep);
 
     // "Atualizar fretes" e explicito: o card novo, com o valor cotado e sem a marca
     // do valor digitado do motoboy interno (lib/origem-frete, 27/10/2026).
@@ -4447,7 +4469,7 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
       showToast({ type: "warning", title: "Troca de frete bloqueada", description: bloqueioTrocaFrete });
       return;
     }
-    const freteManual = cardDoFreteManual(dados, Number(form.id_int) || 0);
+    const freteManual = cardDoFreteManual(dados, Number(form.id_int) || 0, Date.now(), (form.clienteNaoCadastrado ? form.cepLivre : currentAddress?.cep) || null);
     setValorCobradoCifDraft(null);
     setFreteManualAberto(false);
     setForm((current) => ({
@@ -6728,7 +6750,9 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
             <p className="font-bold">Frete desatualizado</p>
             <p className="mt-1">
               O frete escolhido ({freteDesatualizadoNaTela.card.servico || freteDesatualizadoNaTela.card.transportadora}, {formatCurrency(freteDesatualizadoNaTela.card.valor)}) foi cotado para{" "}
-              {formatWeightFromGrams(freteDesatualizadoNaTela.pesoCotado)} e o pedido tem {formatWeightFromGrams(freteDesatualizadoNaTela.pesoAtual)}.
+              {freteDesatualizadoNaTela.cepDiverge
+                ? `o CEP ${formatarCep(freteDesatualizadoNaTela.card.cepCotado)} e a entrega é no CEP ${formatarCep(freteDesatualizadoNaTela.cepAtual)}. Clique em "Atualizar fretes".`
+                : `${formatWeightFromGrams(freteDesatualizadoNaTela.pesoCotado)} e o pedido tem ${formatWeightFromGrams(freteDesatualizadoNaTela.pesoAtual)}.`}{" "}
               Escolha um frete novo na aba Fretes e salve. Até lá não sai cobrança, nem pelo link do cliente, e o pedido não pode ser liberado para produção.
             </p>
           </div>
@@ -10245,9 +10269,9 @@ function AddressModal({ draft, onChange, onClose, onSave, isSaving, mode = "crea
           <p className="text-sm text-amber-900">
             <span className="font-semibold">
               Este endereço é usado em {outrosPedidosEmAberto}{" "}
-              {outrosPedidosEmAberto === 1 ? "outro pedido em aberto" : "outros pedidos em aberto"}.
+              {outrosPedidosEmAberto === 1 ? "outro pedido ou orçamento em aberto" : "outros pedidos ou orçamentos em aberto"}.
             </span>{" "}
-            Alterar recebedor ou endereço muda também as etiquetas {outrosPedidosEmAberto === 1 ? "dele" : "deles"}.
+            O que você alterar aqui vale só para este pedido e será salvo como outro endereço de entrega.
           </p>
         </div>
       ) : null}

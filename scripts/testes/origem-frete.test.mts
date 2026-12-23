@@ -206,8 +206,10 @@ checar("manual e antigo seguem livres com qualquer transportadora", [valorTravad
 const tela = ler("src/features/orcamentos/OrcamentoFormPage.tsx");
 checar("tela: cards de cotacao marcados nas TRES portas (automatica, Atualizar fretes e a da abertura da aba)", [
   (tela.match(/const allResults = marcarComoCotacao\(\[/g) ?? []).length,
-  tela.includes("const cotadas = marcarComoCotacao([...sedex, ...azul, ...transp, ...veppo]);")
+  tela.includes("const cotadas = marcarComoCotacao([...sedex, ...azul, ...transp, ...veppo], cep);")
 ], [2, true]);
+// Cada porta carimba o CEP cotado (23/12/2026, pedido 26918): sem ele a trava de CEP nao ve a troca.
+checar("tela: as tres portas carimbam o CEP cotado", (tela.match(/marcarComoCotacao\(\[[^\]]*\], cep\)/g) ?? []).length, 3);
 // Toda chamada de cotacao da tela termina em marcarComoCotacao: tres blocos que cotam, tres marcas.
 checar("tela: nenhuma porta de cotacao sem a marca", [(tela.match(/solicitarCotacaoVeppo\(/g) ?? []).length, (tela.match(/marcarComoCotacao\(\[/g) ?? []).length], [3, 3]);
 // 22/10/2026 a 19/12/2026 o dropdown de transportadora era a porta do frete manual CIF.

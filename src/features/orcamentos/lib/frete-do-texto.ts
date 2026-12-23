@@ -23,6 +23,8 @@ export type LinhaDaCotacao = {
   escolhido?: boolean | null;
   peso?: number | string | null;
   origem?: string | null;
+  /** CEP para o qual o frete foi cotado. Ver `PropostaFrete.cepCotado`. */
+  cep?: string | null;
   /** Frete "Preservado" com o peso antigo (19/12/2026). Ver `PropostaFrete.desatualizado`. */
   desatualizado?: boolean | null;
   /** Por que ficou desatualizado, com os pesos; só rastreio (19/12/2026). */
@@ -50,6 +52,7 @@ export function mapCotacaoRowToPropostaFrete(row: LinhaDaCotacao): PropostaFrete
     pesoUsado: Number(row.peso || 0),
     origem,
     ...(row.desatualizado === true ? { desatualizado: true } : {}),
+    ...(row.cep ? { cepCotado: row.cep } : {}),
     // Frete manual com rastreio (20/12/2026): contato, cotação, anexo e autor voltam com o card.
     ...(row.frete_manual ? { freteManual: dadosDaLinhaFreteManual(row.frete_manual) } : {}),
     // Margem da época (20/12/2026): relida como gravada; null = cotação de antes da tela.

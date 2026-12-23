@@ -61,9 +61,12 @@ export function ehFreteManual(frete: Pick<FreteComOrigem, "id" | "observacao" | 
   return frete.origem === "MANUAL" || frete.id.startsWith("manual_") || frete.observacao === "Cadastro manual";
 }
 
-/** Cards que acabaram de vir de uma cotacao: origem COTACAO e o valor cotado guardado. */
-export function marcarComoCotacao<T extends { valor: number }>(fretes: readonly T[]): (T & { origem: OrigemFrete; valorCotado: number })[] {
-  return fretes.map((f) => ({ ...f, origem: "COTACAO" as const, valorCotado: f.valor }));
+/** Cards que acabaram de vir de uma cotacao: origem COTACAO, o valor cotado e o CEP cotado guardados. */
+export function marcarComoCotacao<T extends { valor: number }>(
+  fretes: readonly T[],
+  cepCotado?: string | null
+): (T & { origem: OrigemFrete; valorCotado: number; cepCotado?: string | null })[] {
+  return fretes.map((f) => ({ ...f, origem: "COTACAO" as const, valorCotado: f.valor, ...(cepCotado ? { cepCotado } : {}) }));
 }
 
 /**

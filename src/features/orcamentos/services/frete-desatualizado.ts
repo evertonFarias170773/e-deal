@@ -21,6 +21,8 @@
  * duas a partir daqui.
  */
 
+import { cepsDivergem, formatarCep } from "@/features/orcamentos/lib/cep-da-cotacao";
+
 /**
  * Diferença abaixo disto é arredondamento, não mudança de pedido.
  *
@@ -49,6 +51,11 @@ export type MotivoFreteCobranca =
    * vendedor escolher um frete novo.
    */
   | "FRETE_DESATUALIZADO"
+  /**
+   * O frete foi cotado para um CEP e a entrega é em outro (23/12/2026, pedidos
+   * 26918 e 26919). Bloqueia até recotar para o CEP da entrega.
+   */
+  | "CEP_DIVERGENTE"
   /** RETIRA ou FOB: não há frete cobrado, então o peso não muda o que o cliente paga. Não bloqueia. */
   | "SEM_COBRANCA_DE_FRETE"
   /** Pedido complementar CIF sem frete complementar aplicado. Bloqueia. */
@@ -64,7 +71,7 @@ export type MotivoFreteCobranca =
 
 export type SituacaoFreteCobranca = {
   /**
-   * Impede gerar cobrança? Impedem `PESO_DIVERGENTE`, `FRETE_DESATUALIZADO` e, no pedido complementar (CIF),
+   * Impede gerar cobrança? Impedem `PESO_DIVERGENTE`, `CEP_DIVERGENTE`, `FRETE_DESATUALIZADO` e, no pedido complementar (CIF),
    * `FRETE_COMPLEMENTAR_PENDENTE` e `FRETE_COMPLEMENTAR_INVALIDADO`.
    */
   bloqueia: boolean;
@@ -77,6 +84,9 @@ export type SituacaoFreteCobranca = {
   diferencaGramas: number;
   valorFrete: number;
   servico: string | null;
+  /** Só em `CEP_DIVERGENTE`: os dois CEPs, já formatados. */
+  cepCotado?: string;
+  cepEntrega?: string;
 };
 
 function numero(valor: unknown): number {
@@ -111,6 +121,13 @@ export function avaliarFreteParaCobranca(entrada: {
    * entram na trava (19/12/2026). Opcional, como o de cima.
    */
   modalidade?: string | null;
+  /**
+   * `cotacao_frete.cep` e o CEP do endereço de entrega do pedido (23/12/2026).
+   * Opcionais: sem um dos dois (chamador que não informa, cotação antiga, pedido
+   * sem endereço) não há o que comparar e nada muda.
+   */
+  cepCotado?: string | null;
+  cepEntrega?: string | null;
   /** A proposta tem ao menos um item ativo? Sem item não há peso a comparar. */
   temItens: boolean;
   /**
@@ -188,6 +205,19 @@ export function avaliarFreteParaCobranca(entrada: {
     return { ...base, bloqueia: true, motivo: "FRETE_DESATUALIZADO" };
   }
 
+  // Cotado para um CEP, entrega em outro: o valor é de outro destino, para mais
+  // ou para menos. Vem antes do peso, e não depende de haver peso cotado. Sem
+  // item ativo não bloqueia, pela mesma razão do SEM_ITENS abaixo.
+  if (entrada.temItens && cepsDivergem(entrada.cepCotado, entrada.cepEntrega)) {
+    return {
+      ...base,
+      bloqueia: true,
+      motivo: "CEP_DIVERGENTE",
+      cepCotado: formatarCep(entrada.cepCotado),
+      cepEntrega: formatarCep(entrada.cepEntrega)
+    };
+  }
+
   // Cotação anterior à gravação do peso cotado: não dá para saber se mudou.
   // Não inventar divergência — bloquear aqui travaria o histórico inteiro.
   if (pesoCotado === null) {
@@ -235,6 +265,13 @@ export function mensagemFreteDesatualizado(situacao: SituacaoFreteCobranca): str
       "Escolha um frete novo na aba Fretes e salve antes de gerar a cobrança."
     );
   }
+  if (situacao.motivo === "CEP_DIVERGENTE") {
+    const servico = situacao.servico ? ` (${situacao.servico})` : "";
+    return (
+      `O frete de R$ ${situacao.valorFrete.toFixed(2).replace(".", ",")}${servico} foi cotado para o CEP ${situacao.cepCotado} ` +
+      `e a entrega é no CEP ${situacao.cepEntrega}. Atualize o frete na aba Fretes e salve antes de gerar a cobrança.`
+    );
+  }
   if (situacao.motivo !== "PESO_DIVERGENTE" || situacao.pesoCotadoGramas === null) {
     return "";
   }
@@ -265,7 +302,8 @@ export type VereditoFreteLiberacao = { bloqueia: boolean; mensagem: string };
  * 26717: o pedido foi liberado com frete cotado para 366,7 g pesando 19,7 kg).
  *
  * Recusa, sem confirmação para passar por cima, quando:
- *   - o frete está marcado como desatualizado (card "Preservado"); ou
+ *   - o frete está marcado como desatualizado (card "Preservado");
+ *   - o CEP cotado é diferente do CEP da entrega (23/12/2026, 26918); ou
  *   - o peso dos itens está ACIMA do cotado além da tolerância (a mesma da
  *     cobrança, 1 g). Peso menor não trava a liberação (o pedido
  *     foi de peso ACIMA, como no 26717). A cobrança continua conferindo os
@@ -275,6 +313,12 @@ export type VereditoFreteLiberacao = { bloqueia: boolean; mensagem: string };
  * não: o frete dele é o complementar, com regra própria na cobrança.
  */
 export function avaliarFreteParaLiberacao(situacao: SituacaoFreteCobranca): VereditoFreteLiberacao {
+  if (situacao.motivo === "CEP_DIVERGENTE") {
+    return {
+      bloqueia: true,
+      mensagem: `O frete foi cotado para o CEP ${situacao.cepCotado} e a entrega é no CEP ${situacao.cepEntrega}. Atualize o frete antes de liberar.`
+    };
+  }
   const acima = situacao.motivo === "PESO_DIVERGENTE" && situacao.diferencaGramas > 0;
   if (situacao.motivo !== "FRETE_DESATUALIZADO" && !acima) return { bloqueia: false, mensagem: "" };
   // Marcado sem diferença de peso (pesos iguais): não repete o mesmo peso duas vezes.
