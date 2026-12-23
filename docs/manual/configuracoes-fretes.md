@@ -1,6 +1,6 @@
 # Configurações: Fretes
 
-> **Última revisão:** 20/12/2026
+> **Última revisão:** 23/12/2026 (a Azul passa a ser cotada direto pelo Vibe, pela loja que despacha; novo quadro **Caminho da cotação da Azul**, com a chave para voltar ao n8n)
 > **Caminho no menu:** Configurações → Fretes
 > **Endereço:** `/configuracoes/fretes`
 
@@ -21,6 +21,7 @@ A diretoria ajusta aqui as regras de frete que antes ficavam no código: a marge
 |---|---|---|
 | Interruptor da coluna **Ligado** | **Fontes, serviços e margem** | Liga ou desliga o serviço: Correios SEDEX e PAC, Azul Cargo ECOMM, Standard, Expresso e Premium, VEPPO, Transportadora São Miguel, Motoboy e Transportadora Unesul. |
 | Campo **Margem** + **Salvar** | **Fontes, serviços e margem** | Grava a margem em % (de 0 a 100). Só a Azul e a VEPPO têm margem. |
+| Interruptor **Cotar a Azul pelo n8n (reserva)** | **Caminho da cotação da Azul** | Desligado, que é o normal, o Vibe cota direto na Azul. Ligado, a cotação volta a passar pelo n8n, como era antes de 23/12/2026. |
 | Campo de hora + **Salvar** | **Hora de corte por tipo de transporte** | Grava a hora de corte do tipo de transporte. |
 | **Buscar cidade** e interruptor | **Cidades atendidas pela VEPPO** | Tira a cidade da VEPPO ou a devolve. |
 | **Buscar base, nome, cidade ou UF** e interruptor **Elegível** | **Unidades elegíveis da Azul** | Liga ou desliga a unidade de retirada da Azul. |
@@ -39,6 +40,14 @@ A diretoria ajusta aqui as regras de frete que antes ficavam no código: a marge
 1. Em **Fontes, serviços e margem**, clique no interruptor **Ligado** do serviço.
 2. Aparece "Gravado: ... desligado". Em até 1 minuto o card some de todas as cotações.
 
+### Voltar a cotar a Azul pelo n8n
+
+Use só se a cotação direta da Azul parar.
+
+1. Em **Caminho da cotação da Azul**, ligue **Cotar a Azul pelo n8n (reserva)**.
+2. Aparece "Gravado: Azul cotada pelo n8n (reserva)". Vale para a próxima cotação em até 1 minuto.
+3. Para voltar ao normal, desligue o mesmo interruptor.
+
 ### Mudar a hora de corte
 
 1. Em **Hora de corte por tipo de transporte**, escolha a hora nova.
@@ -53,6 +62,8 @@ A diretoria ajusta aqui as regras de frete que antes ficavam no código: a marge
 - A Transportadora Unesul volta a cotar se for ligada, com o valor que a tabela de transportadoras tiver. Confira as tarifas dela antes de ligar.
 - Cidade da VEPPO desligada não cota. Continua valendo a regra de sempre: só RS, fora de Porto Alegre.
 - A unidade da Azul pode levar até 10 minutos para valer nas telas abertas.
+- A Azul é cotada pela loja que despacha (POA04) desde 23/12/2026. Pelo n8n ela é cotada pela base antiga (QNS02): o **EXPRESSO** sai cerca de 10% mais barato do que a Azul cobra, o **STANDARD** pode mudar e o **ECOMM** é igual. A chave não muda margem, serviço ligado nem frete já gravado.
+- O quadro **Caminho da cotação da Azul** só aparece depois que a chave é criada no banco. Sem ela, a cotação sai direto pelo Vibe.
 - Se a configuração não puder ser lida, a cotação usa os valores iniciais e não para.
 - A hora de corte vale para o boletim e para a OS que nascem depois da mudança. Boletim já preenchido não muda.
 - Ficam fora da tela, e não mudam: a tolerância de 1 g, o CIF nunca zero, a recotação que só barateia, a trava de R$ 4,00 do despacho, as tarifas da São Miguel e do Motoboy e os limites físicos das transportadoras.
@@ -86,3 +97,4 @@ A diretoria ajusta aqui as regras de frete que antes ficavam no código: a marge
 - `src/features/pedidos/hora-corte.service.ts`
 - `src/features/pedidos/hora-entrega.ts`
 - `supabase/migrations/20261220b_fretes_configuracao.sql`
+- `supabase/migrations/20261223a_azul_cotacao_via_n8n.sql`

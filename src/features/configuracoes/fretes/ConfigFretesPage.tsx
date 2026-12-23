@@ -18,6 +18,7 @@ import Link from "next/link";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { PageHeader } from "@/components/common/PageHeader";
+import { CHAVE_AZUL_VIA_N8N } from "@/features/orcamentos/lib/config-frete";
 import { esquecerConfigFrete } from "@/features/orcamentos/services/config-frete.service";
 import { esquecerHorasDeCorte } from "@/features/pedidos/hora-corte.service";
 import { horaDoBanco } from "@/features/pedidos/hora-entrega";
@@ -179,6 +180,9 @@ export function ConfigFretesPage() {
     [recarregar]
   );
 
+  // Chave de reserva da Azul (23/12/2026): não é serviço, tem quadro próprio.
+  const azulViaN8n = dados?.servicos.find((s) => s.chave === CHAVE_AZUL_VIA_N8N);
+
   const cidadesFiltradas = useMemo(() => {
     const q = buscaCidade.trim().toLowerCase();
     return (dados?.cidades ?? []).filter((c) => !q || c.cidade.toLowerCase().includes(q));
@@ -226,7 +230,7 @@ export function ConfigFretesPage() {
                 </tr>
               </thead>
               <tbody>
-                {dados.servicos.map((s) => (
+                {dados.servicos.filter((s) => s.chave !== CHAVE_AZUL_VIA_N8N).map((s) => (
                   <tr key={s.chave} className="border-t border-slate-100 dark:border-slate-800">
                     <td className={td}>{s.rotulo}</td>
                     <td className={td}>
@@ -276,6 +280,31 @@ export function ConfigFretesPage() {
               </tbody>
             </table>
           </Secao>
+
+          {azulViaN8n ? (
+            <Secao
+              titulo="Caminho da cotação da Azul"
+              descricao="Desligado (o normal): o Vibe cota direto na Azul, pela loja que despacha (POA04). Ligado: volta a cotar pelo n8n, pela base antiga (QNS02), com o EXPRESSO mais barato do que a Azul cobra. Use só se a cotação direta parar."
+            >
+              <div className="flex items-center gap-3">
+                <Interruptor
+                  ligado={azulViaN8n.ativo}
+                  rotulo="Cotar a Azul pelo n8n (reserva)"
+                  desabilitado={gravando !== null}
+                  aoTrocar={() =>
+                    void alterar(
+                      "servico",
+                      azulViaN8n.chave,
+                      "ativo",
+                      !azulViaN8n.ativo,
+                      azulViaN8n.ativo ? "Azul cotada direto pelo Vibe" : "Azul cotada pelo n8n (reserva)"
+                    )
+                  }
+                />
+                <span className="text-sm text-slate-700 dark:text-slate-200">Cotar a Azul pelo n8n (reserva)</span>
+              </div>
+            </Secao>
+          ) : null}
 
           <Secao titulo="Hora de corte por tipo de transporte" descricao="A hora que o boletim e a OS preenchem sozinhos, pela categoria de frete do pedido.">
             <table className="w-full">

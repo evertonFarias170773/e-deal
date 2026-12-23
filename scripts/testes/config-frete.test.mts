@@ -76,7 +76,7 @@ confere("Unesul nasce desligada; o resto ligado", !servicoFreteAtivo(inicial, "u
 
 // ── B ───────────────────────────────────────────────────────────────────────
 console.log("== B. margem da época");
-const mudada: ConfigFrete = { origem: "banco", servicos: { ...inicial.servicos, "azul.ecomm": { ativo: true, margemPercentual: 25 }, veppo: { ativo: true, margemPercentual: 30 } } };
+const mudada: ConfigFrete = { origem: "banco", azulViaN8n: false, servicos: { ...inicial.servicos, "azul.ecomm": { ativo: true, margemPercentual: 25 }, veppo: { ativo: true, margemPercentual: 30 } } };
 confere("cotação nova (sem pedido): ECOMM com a configuração (25)", margemQueVale(mudada, "azul.ecomm", null).percentual === 25);
 confere("pedido com ECOMM escolhido e 15 gravado: 15 (época)", margemQueVale(mudada, "azul.ecomm", { servico: "ECOMM", margem_percentual: "15.00" }).percentual === 15);
 confere("pedido com ECOMM escolhido sem margem gravada (antes da tela): 15 (regra antiga)", margemQueVale(mudada, "azul.ecomm", { servico: "ECOMM", margem_percentual: null }).percentual === 15);
@@ -98,7 +98,7 @@ const chaves: Array<[Parameters<typeof chaveDoServicoFrete>[0], string | null]> 
   [{ id: "frete_retirada", servico: "RETIRADA" }, null]
 ];
 for (const [card, esperado] of chaves) confere(`chave de ${JSON.stringify(card)} = ${esperado}`, chaveDoServicoFrete(card) === esperado);
-const semSedex: ConfigFrete = { origem: "banco", servicos: { ...inicial.servicos, "correios.sedex": { ativo: false, margemPercentual: null } } };
+const semSedex: ConfigFrete = { origem: "banco", azulViaN8n: false, servicos: { ...inicial.servicos, "correios.sedex": { ativo: false, margemPercentual: null } } };
 const filtrados = filtrarServicosDesligados(semSedex, [
   { id: "frete_sedex", servico: "SEDEX" },
   { id: "frete_pac", servico: "PAC" },

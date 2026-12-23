@@ -43,6 +43,7 @@ import { processarOrcamentoService } from './maestro-orcamento-service.server';
 import { solicitarCotacaoSedex, solicitarCotacaoAzulCargo, solicitarCotacaoTransportadoras } from '@/features/orcamentos/services/frete.service';
 // VEPPO pela função de servidor (21/10/2026): regra de sempre + cidades_veppo antes do webhook.
 import { cotarVeppoNoServidor } from '@/features/orcamentos/services/frete-veppo.server';
+import { cotarAzulNoServidor } from '@/features/orcamentos/services/cotacao-azul.server';
 import type { PropostaFrete } from '@/features/orcamentos/types';
 import { resolverTermoCatalogo } from './maestro-orcamento-catalogo-oficial';
 import { extrairCepDaQueryEstruturado } from './maestro-cep-resolver.server';
@@ -1540,7 +1541,7 @@ export async function processSimpleQueryWithBrain(
                        // Azul só onde há unidade de retirada (lib/unidades-azul).
                        destino: { cidade: v2Ctx.budgetAddressCidade, uf: v2Ctx.budgetAddressUf },
                        verificarUnidade: true
-                     }, { supabase }),
+                     }, { supabase, cotarAzulDireto: cotarAzulNoServidor }),
                      v2Ctx.budgetAddressCidade && v2Ctx.budgetAddressUf ? solicitarCotacaoTransportadoras({
                        peso: pesoTotal,
                        cidade: v2Ctx.budgetAddressCidade,

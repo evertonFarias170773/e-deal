@@ -1,5 +1,19 @@
 /**
- * Cotação automática da Azul Cargo (webhook `cotacao-azul` do n8n).
+ * Cotação automática da Azul Cargo.
+ *
+ * O CAMINHO (23/12/2026, decisão da diretoria)
+ *   O Vibe cota direto na Azul (`Cotacao/Enviar`), com o login e a base de
+ *   origem da emissão da AWB (`lib/azul/edi`, AZUL_EDI_UNIDADE_ORIGEM = POA04,
+ *   a loja que despacha): services/cotacao-azul.server. O webhook
+ *   `cotacao-azul` do n8n fica de reserva: a chave "azul.via_n8n" de
+ *   Configurações → Fretes, ligada, volta a cotar por ele, sem publicar.
+ *   O n8n ignora a `BaseOrigem` do corpo e escreve QNS02 fixo; era por isso que
+ *   o EXPRESSO saía mais barato do que a Azul cobrava. O ECOMM é igual nas duas.
+ *
+ * O PESO VAI ARREDONDADO PARA CIMA (23/12/2026)
+ *   Como a Azul taxa: kg inteiro; no ECOMM até 1 kg, de 0,25 em 0,25 kg
+ *   (`pesoTaxadoAzul`). A Azul já arredondava o frete sozinha; o que muda é a
+ *   capatazia, centavos. A caixa (volumes e altura) segue o peso real.
  *
  * POR QUE ESTE ARQUIVO EXISTE (27/10/2026)
  *   Até aqui a cotação pedia só o serviço ECOMM. O webhook passou a devolver,
@@ -34,7 +48,7 @@
  *   - comprimento 32 e largura 23, fixos; altura por volume = peso do volume
  *     (kg) x 2,25, inteiro mais próximo, mínimo 1. Caixa cheia: 16 kg, altura 36;
  *   - para um peso total P e um divisor d: n = ceil((P/d) / 16) volumes de peso
- *     igual p = (P/d) / n. Vai `Volume = n`, `Peso = P/d` (total, 3 casas) e a
+ *     igual p = (P/d) / n. Vai `Volume = n`, `Peso = P/d` (total, arredondado como acima) e a
  *     altura calculada por p;
  *   - a margem é por serviço (`MARGEM_POR_SERVICO_AZUL`): 1,15 só no ECOMM,
  *     aplicada DEPOIS do Total x d; os demais a 1,0;
@@ -114,7 +128,7 @@ export type PlanoCotacaoAzul = {
   divisor: number;
   /** `Itens[0].Volume`: caixas desta cotação. */
   volumes: number;
-  /** `Itens[0].Peso`: total desta cotação (P/d), 3 casas. */
+  /** `Itens[0].Peso`: total desta cotação (P/d), arredondado para cima (`pesoTaxadoAzul`). */
   pesoEnviadoKg: number;
   /** Peso de cada caixa, base da altura. */
   pesoPorVolumeKg: number;
@@ -125,6 +139,16 @@ export type PlanoCotacaoAzul = {
 /** Altura (cm) de uma caixa pelo peso que ela leva. */
 export function alturaDoVolumeAzul(pesoVolumeKg: number): number {
   return Math.max(1, Math.round(pesoVolumeKg * CM_DE_ALTURA_POR_KG));
+}
+
+/**
+ * O peso como a Azul taxa (23/12/2026): kg inteiro para cima; no ECOMM até
+ * 1 kg, a faixa é de 0,25 kg. Conferido na API: ECOMM de 0,53 e 0,75 kg custam
+ * o mesmo, e a fatura traz peso taxado de 0,75 kg.
+ */
+export function pesoTaxadoAzul(pesoKg: number, grupo: GrupoCotacaoAzul): number {
+  const peso = Number(Math.max(0, Number(pesoKg) || 0).toFixed(3));
+  return grupo === "ECOMM" && peso <= 1 ? Math.ceil(peso * 4) / 4 : Math.ceil(peso);
 }
 
 /** Divide o peso em cotações (d) e cada cotação em caixas (n), e tira a altura. */
@@ -140,13 +164,13 @@ export function planejarCotacaoAzul(pesoTotalKg: number, grupo: GrupoCotacaoAzul
     pesoTotalKg: peso,
     divisor,
     volumes,
-    pesoEnviadoKg: Number(pesoEnviado.toFixed(3)),
+    pesoEnviadoKg: pesoTaxadoAzul(pesoEnviado, grupo),
     pesoPorVolumeKg: pesoPorVolume,
     altura: alturaDoVolumeAzul(pesoPorVolume)
   };
 }
 
-/** Corpo que o webhook `cotacao-azul` espera, para um plano. */
+/** Corpo que o webhook `cotacao-azul` espera, para um plano (o n8n troca a base por QNS02). */
 export function montarCorpoCotacaoAzul(plano: PlanoCotacaoAzul, input: { cep: string; valorTotal: number }) {
   const valorTotal = Number(input.valorTotal || 0) / plano.divisor;
   return {
@@ -168,6 +192,45 @@ export function montarCorpoCotacaoAzul(plano: PlanoCotacaoAzul, input: { cep: st
       }
     ]
   };
+}
+
+/** CEP da loja de origem, o mesmo que o fluxo do n8n manda. A Azul exige o campo. */
+export const CEP_ORIGEM_AZUL = "90660130";
+
+/** Entrada de uma cotação direta: o servidor monta o plano e o corpo a partir dela. */
+export type EntradaCotacaoAzulDireta = {
+  grupo: GrupoCotacaoAzul;
+  pesoTotalKg: number;
+  cep: string;
+  valorTotal: number;
+};
+
+/**
+ * Corpo de `Cotacao/Enviar` na API da Azul (sem o token). Os mesmos campos que
+ * o n8n manda, com a base de origem de quem chama.
+ */
+export function montarCorpoEdiCotacaoAzul(
+  plano: PlanoCotacaoAzul,
+  input: { cep: string; valorTotal: number },
+  baseOrigem: string
+) {
+  return {
+    ...montarCorpoCotacaoAzul(plano, input),
+    BaseOrigem: baseOrigem,
+    CEPOrigem: CEP_ORIGEM_AZUL,
+    Volume: "1",
+    TaxaColeta: false,
+    Coleta: false
+  };
+}
+
+/** `Value` de `Cotacao/Enviar` → os itens que o webhook do n8n devolve. */
+export function itensDaRespostaEdiAzul(value: unknown): Record<string, unknown>[] {
+  if (value === null || value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error("Resposta inválida da cotação Azul Cargo.");
+  return value
+    .filter((v): v is Record<string, unknown> => typeof v === "object" && v !== null)
+    .map((v) => ({ ID_Cotacao: v.ID_Cotacao, Prazo: v.Prazo, Total: v.Total, Servico: v.NomeServico }));
 }
 
 /** O texto gravado para um serviço da Azul, ou `null` quando ele não entra. */

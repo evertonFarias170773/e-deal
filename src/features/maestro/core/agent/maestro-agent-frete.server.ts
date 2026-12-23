@@ -23,6 +23,7 @@ import {
 // antes do webhook. Vale também para quem usa esta função (recotação da
 // Expedição e frete do pedido complementar).
 import { cotarVeppoNoServidor } from '@/features/orcamentos/services/frete-veppo.server';
+import { cotarAzulNoServidor } from '@/features/orcamentos/services/cotacao-azul.server';
 import type { PropostaFrete } from '@/features/orcamentos/types';
 import { CotacaoFalhouError, ROTULO_FONTE_DE_FRETE, type FonteDeFrete } from '@/features/orcamentos/lib/cotacao-sem-valor';
 import type { StatusCotacaoVeppo } from '@/features/orcamentos/lib/cidade-veppo';
@@ -211,7 +212,7 @@ export async function cotarOpcoesFretePorEndereco(
               // Recotação: a margem da época (Configurações → Fretes, 20/12/2026).
               id_int: params.idIntPedido,
             },
-            { supabase: params.supabase, aoDescartarSemValor: semValor('AZUL') },
+            { supabase: params.supabase, aoDescartarSemValor: semValor('AZUL'), cotarAzulDireto: cotarAzulNoServidor },
           ),
         ),
       );

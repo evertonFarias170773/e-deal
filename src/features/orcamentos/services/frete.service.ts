@@ -11,12 +11,13 @@ import {
   mapearCotacoesAzul,
   montarCorpoCotacaoAzul,
   planejarCotacaoAzul,
+  type EntradaCotacaoAzulDireta,
   type GrupoCotacaoAzul,
   type PlanoCotacaoAzul
 } from "@/features/orcamentos/lib/cotacao-azul";
 import { servicosAzulDaCidade, type UnidadeAzul } from "@/features/orcamentos/lib/unidades-azul";
 import { cardsDaRespostaSedex } from "@/features/orcamentos/lib/cotacao-sedex";
-import { CotacaoSemValorError, valorCotadoValido, veppoDeviaTerCotado } from "@/features/orcamentos/lib/cotacao-sem-valor";
+import { CotacaoFalhouError, CotacaoSemValorError, valorCotadoValido, veppoDeviaTerCotado } from "@/features/orcamentos/lib/cotacao-sem-valor";
 import {
   CHAVE_POR_SERVICO_AZUL,
   filtrarServicosDesligados,
@@ -185,7 +186,13 @@ export async function adicionarCotacaoManual(input: {
 }
 
 /**
- * Cotação da Azul Cargo pelo webhook `cotacao-azul` do n8n.
+ * Cotação da Azul Cargo, direto pelo Vibe (23/12/2026), pela base que despacha.
+ *
+ * O login da Azul só existe no servidor. No navegador a cotação passa pela rota
+ * `/api/frete/azul`; quem cota no servidor (Maestro, site, parceiro, recotação,
+ * complementar) passa `cotarAzulDireto` (services/cotacao-azul.server) em
+ * `opcoes`. Com a chave "azul.via_n8n" de Configurações → Fretes ligada, os dois
+ * voltam ao webhook `cotacao-azul` do n8n, como antes.
  *
  * `peso` chega em GRAMAS. Desde 27/10/2026 são DUAS cotações em paralelo, uma
  * por grupo (ECOMM com limite de 30 kg por envio; DEMAIS = EXPRESSO, STANDARD e
@@ -198,12 +205,50 @@ export async function adicionarCotacaoManual(input: {
  * VERIFICAÇÃO DA UNIDADE (02/11/2026): com `verificarUnidade` ligado e
  * `destino` (cidade + UF), só saem os serviços que as unidades elegíveis da
  * cidade atendem (`public.azul_unidades`, lib/unidades-azul). Cidade sem
- * unidade = nenhum card da Azul, e nem chama o webhook. Tabela vazia ou cidade
+ * unidade = nenhum card da Azul, e nem chama a Azul. Tabela vazia ou cidade
  * não resolvida = cota como antes, com aviso no log. Orçamento e Maestro ligam;
  * recotação da Expedição e complementar não ligam.
  */
 const URL_COTACAO_AZUL = "https://10074.hostoo.net.br/webhook/cotacao-azul";
 const TIMEOUT_COTACAO_AZUL_MS = 30_000;
+
+/** Uma cotação direta na Azul → itens crus, no formato do webhook. */
+export type CotarAzulDireto = (entrada: EntradaCotacaoAzulDireta) => Promise<Record<string, unknown>[]>;
+
+/** Navegador: a rota do Vibe, que tem o login da Azul. */
+const cotarAzulPelaRota: CotarAzulDireto = async (entrada) => {
+  if (typeof window === "undefined") {
+    throw new Error("Cotação da Azul no servidor exige opcoes.cotarAzulDireto.");
+  }
+  const response = await fetchComSessao("/api/frete/azul", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(entrada),
+    signal: AbortSignal.timeout(TIMEOUT_COTACAO_AZUL_MS)
+  });
+  const data = (await response.json().catch(() => null)) as { success?: boolean; falhou?: boolean; itens?: unknown; error?: string } | null;
+  if (data?.falhou) throw new CotacaoFalhouError("Azul Cargo", String(data.error ?? ""));
+  if (!response.ok || !data?.success || !Array.isArray(data.itens)) {
+    throw new Error(`Erro na cotação Azul Cargo (${response.status}): ${data?.error ?? response.statusText}`);
+  }
+  return data.itens as Record<string, unknown>[];
+};
+
+/** Reserva: o webhook do n8n. */
+async function cotarAzulPeloN8n(plano: PlanoCotacaoAzul, input: { cep: string; valorTotal: number }): Promise<Record<string, unknown>[]> {
+  const response = await fetch(URL_COTACAO_AZUL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(montarCorpoCotacaoAzul(plano, input)),
+    signal: AbortSignal.timeout(TIMEOUT_COTACAO_AZUL_MS)
+  });
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`Erro na cotação Azul Cargo (${response.status}): ${errorText || response.statusText}`);
+  }
+  // Corpo vazio = nenhuma opção deste grupo (serviço fora do contrato), não erro.
+  return lerCorpoCotacaoAzul(await response.text());
+}
 const CACHE_UNIDADES_AZUL_MS = 10 * 60_000;
 
 let cacheUnidadesAzul: { em: number; unidades: UnidadeAzul[] } | null = null;
@@ -236,24 +281,15 @@ async function cotarGrupoAzul(
     aoDescartarSemValor: (servico: string) => void;
     margemPercentualDe: (servicoGravado: string) => number;
     servicoAtivo: (servicoGravado: string) => boolean;
+    viaN8n: boolean;
+    cotarDireto: CotarAzulDireto;
   }
 ): Promise<PropostaFrete[]> {
-  const response = await fetch(URL_COTACAO_AZUL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify(montarCorpoCotacaoAzul(plano, input)),
-    signal: AbortSignal.timeout(TIMEOUT_COTACAO_AZUL_MS)
-  });
+  const itens = input.viaN8n
+    ? await cotarAzulPeloN8n(plano, input)
+    : await input.cotarDireto({ grupo: plano.grupo, pesoTotalKg: plano.pesoTotalKg, cep: input.cep, valorTotal: input.valorTotal });
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Erro na cotação Azul Cargo (${response.status}): ${errorText || response.statusText}`);
-  }
-
-  // Corpo vazio = nenhuma opção deste grupo (serviço fora do contrato), não erro.
-  return mapearCotacoesAzul(lerCorpoCotacaoAzul(await response.text()), {
+  return mapearCotacoesAzul(itens, {
     id_int: input.id_int,
     pesoGramas: input.pesoGramas,
     plano,
@@ -275,7 +311,12 @@ export async function solicitarCotacaoAzulCargo(
     /** Liga a verificação em `azul_unidades`. Padrão: desligada (como antes). */
     verificarUnidade?: boolean;
   },
-  opcoes: { supabase?: SupabaseClient; aoDescartarSemValor?: (servicos: string[]) => void } = {}
+  opcoes: {
+    supabase?: SupabaseClient;
+    aoDescartarSemValor?: (servicos: string[]) => void;
+    /** Obrigatória no servidor (services/cotacao-azul.server). Ausente = a rota, no navegador. */
+    cotarAzulDireto?: CotarAzulDireto;
+  } = {}
 ): Promise<PropostaFrete[]> {
   // Configuração (20/12/2026): serviços desligados e margem. O pedido que já
   // tem um serviço da Azul escolhido cota esse serviço com a margem da época.
@@ -302,7 +343,7 @@ export async function solicitarCotacaoAzulCargo(
         unidades: unidades?.length ?? null
       });
     } else if (servicosPermitidos.length === 0) {
-      // Cidade sem unidade elegível da Azul: nenhuma opção, sem chamar o webhook.
+      // Cidade sem unidade elegível da Azul: nenhuma opção, sem chamar a Azul.
       return [];
     }
   }
@@ -319,7 +360,9 @@ export async function solicitarCotacaoAzulCargo(
       semValor.push(servico);
     },
     margemPercentualDe,
-    servicoAtivo
+    servicoAtivo,
+    viaN8n: config.azulViaN8n,
+    cotarDireto: opcoes.cotarAzulDireto ?? cotarAzulPelaRota
   };
   const pesoTotalKg = input.peso / 1000;
   const grupos: GrupoCotacaoAzul[] = (["ECOMM", "DEMAIS"] as GrupoCotacaoAzul[]).filter((g) =>

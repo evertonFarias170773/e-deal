@@ -23,7 +23,10 @@ import {
   lerCorpoCotacaoAzul,
   mapearCotacoesAzul,
   margemDoServicoAzul,
+  itensDaRespostaEdiAzul,
   montarCorpoCotacaoAzul,
+  montarCorpoEdiCotacaoAzul,
+  pesoTaxadoAzul,
   planejarCotacaoAzul,
   rotuloMargemAzul
 } from "../../src/features/orcamentos/lib/cotacao-azul.ts";
@@ -34,14 +37,14 @@ import { normalizarTipoFrete } from "../../src/features/expedicao/lib/tipo-frete
 
 // 1. Plano por peso.
 const casosEcomm: [number, { d: number; v: number; peso: number; a: number }][] = [
-  [0.2466, { d: 1, v: 1, peso: 0.247, a: 1 }],
-  [0.45, { d: 1, v: 1, peso: 0.45, a: 1 }],
-  [2.25, { d: 1, v: 1, peso: 2.25, a: 5 }],
+  [0.2466, { d: 1, v: 1, peso: 0.25, a: 1 }],
+  [0.45, { d: 1, v: 1, peso: 0.5, a: 1 }],
+  [2.25, { d: 1, v: 1, peso: 3, a: 5 }],
   [6, { d: 1, v: 1, peso: 6, a: 14 }],
   [16, { d: 1, v: 1, peso: 16, a: 36 }],
   [20, { d: 1, v: 2, peso: 20, a: 23 }],
   [30, { d: 1, v: 2, peso: 30, a: 34 }],
-  [31, { d: 2, v: 1, peso: 15.5, a: 35 }],
+  [31, { d: 2, v: 1, peso: 16, a: 35 }],
   [48, { d: 2, v: 2, peso: 24, a: 27 }]
 ];
 for (const [kg, esperado] of casosEcomm) {
@@ -146,6 +149,44 @@ for (const c of cards) {
   assert.equal(lerCorpoCotacaoAzul('[{"ID_Cotacao":1,"Prazo":3,"Total":90.97,"Servico":"ECOMM"}]').length, 1);
   assert.equal(lerCorpoCotacaoAzul('{"ID_Cotacao":1,"Prazo":3,"Total":90.97,"Servico":"ECOMM","ok":true}').length, 1);
   assert.deepEqual(lerCorpoCotacaoAzul(""), []);
+}
+
+// 5. Caminho direto (23/12/2026): peso arredondado como a Azul taxa, base da emissão, itens iguais aos do webhook.
+{
+  const taxados: [number, number, number][] = [
+    [0, 0, 0], [0.095, 0.25, 1], [0.25, 0.25, 1], [0.2501, 0.25, 1], [0.53, 0.75, 1], [1, 1, 1],
+    [1.001, 2, 2], [4.75, 5, 5], [15.4, 16, 16], [30, 30, 30]
+  ];
+  for (const [kg, ecomm, demais] of taxados) {
+    assert.equal(pesoTaxadoAzul(kg, "ECOMM"), ecomm, `ECOMM ${kg}`);
+    assert.equal(pesoTaxadoAzul(kg, "DEMAIS"), demais, `DEMAIS ${kg}`);
+  }
+  const plano = planejarCotacaoAzul(4.75, "DEMAIS");
+  const entrada = { cep: "01310-100", valorTotal: 100 };
+  const n8n = montarCorpoCotacaoAzul(plano, entrada);
+  const direto = montarCorpoEdiCotacaoAzul(plano, entrada, "POA04");
+  assert.equal(direto.BaseOrigem, "POA04");
+  assert.equal(direto.CEPOrigem, "90660130");
+  assert.equal(direto.Coleta, false, "sem coleta");
+  assert.equal(direto.TaxaColeta, false);
+  assert.equal(direto.TipoEntrega, "AEROPORTO");
+  assert.deepEqual(direto.Itens, n8n.Itens, "mesmo peso e caixa nos dois caminhos");
+  assert.equal(direto.ValorTotal, n8n.ValorTotal);
+  assert.equal(direto.SiglaServico, n8n.SiglaServico);
+  const itens = itensDaRespostaEdiAzul([{ ID_Cotacao: 7, NomeServico: "EXPRESSO", Prazo: 1, Total: 140.17, Frete: 132.52 }]);
+  assert.deepEqual(itens, [{ ID_Cotacao: 7, Prazo: 1, Total: 140.17, Servico: "EXPRESSO" }]);
+  assert.deepEqual(itensDaRespostaEdiAzul([]), []);
+  assert.deepEqual(itensDaRespostaEdiAzul(null), []);
+  assert.throws(() => itensDaRespostaEdiAzul({ Total: 1 }));
+
+  // A chave de reserva: só ligada volta ao n8n; ausente, desligada ou sem leitura = direto.
+  const { CONFIG_FRETE_PADRAO, configDasLinhas } = await import("../../src/features/orcamentos/lib/config-frete.ts");
+  const chave = (ativo: boolean) => configDasLinhas([{ chave: "azul.via_n8n", ativo, margem_percentual: null }]);
+  assert.equal(CONFIG_FRETE_PADRAO.azulViaN8n, false);
+  assert.equal(configDasLinhas([]).azulViaN8n, false);
+  assert.equal(chave(false).azulViaN8n, false);
+  assert.equal(chave(true).azulViaN8n, true);
+  assert.deepEqual(chave(true).servicos, CONFIG_FRETE_PADRAO.servicos, "a chave não mexe em serviço nem margem");
 }
 
 console.log("cotacao-azul.test.mts: ok (plano por peso nos 10 casos; duas cotações viram 3 cards sem ECOMM duplicado, Total x d antes da margem; margem 1,15 só no ECOMM e sem rótulo nos demais; nomes reconhecidos como Azul; ok:false do n8n vira CotacaoFalhouError)");
