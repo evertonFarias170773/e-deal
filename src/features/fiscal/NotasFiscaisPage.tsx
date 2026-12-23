@@ -1996,7 +1996,7 @@ export function NotasFiscaisPage() {
         aria-label="Gerar nota de remessa antes da venda"
         className={BOTAO_FILA_REMESSA}
       >
-        {gerando ? "Gerando remessa..." : "Remessa"}
+        {gerando ? "Gerando..." : "Remessa"}
       </button>
     );
   }
@@ -3009,11 +3009,11 @@ export function NotasFiscaisPage() {
                     ) : null}
                     {renderBotaoNfse(item)}
                     {renderBotaoMarcarEntregue(item)}
-                    <div className="flex justify-end">{renderBotaoRemessaAntecipada(item)}</div>
-                    {/* Separado dos botões de emitir: este não emite nota. */}
-                    {canMarcarFaturadoFora ? (
-                      <div className="flex justify-end border-t border-slate-200 pt-2">{renderBotaoFaturadoFora(item)}</div>
-                    ) : null}
+                    {/* Lado a lado, somando a largura dos botões de emitir; sozinho, fica à direita. */}
+                    <div className="flex justify-end gap-2 [&>button:not(:only-child)]:flex-1 [&>button:not(:only-child)]:justify-center [&>button:not(:only-child)]:px-1">
+                      {renderBotaoRemessaAntecipada(item)}
+                      {renderBotaoFaturadoFora(item)}
+                    </div>
                   </div>
                 ),
                 align: "right"

@@ -2,6 +2,33 @@ import type { PropostaFrete } from "@/features/orcamentos/types";
 import { CotacaoSemValorError, separarCardsSemValor } from "@/features/orcamentos/lib/cotacao-sem-valor";
 
 /**
+ * SEDEX E PAC: UM OBJETO COM O PESO TOTAL, SÓ ATÉ 30 KG (23/12/2026, decisão do
+ * Everton).
+ *
+ * A cotação segue o que a etiqueta faz: a pré-postagem cria um objeto por
+ * pedido, com o peso total. Até essa data o Vibe mandava ao n8n o peso inteiro
+ * com `vol = ceil(peso / 14,5 kg)`, e o n8n multiplica o preço por `vol`: de
+ * 14,5 a 25 kg o frete saía em dobro. Acima de 25 kg mandava metade do peso
+ * vezes 2, e cotava até carga que os Correios não levam.
+ */
+export const LIMITE_CARGA_CORREIOS_GRAMAS = 30_000;
+
+/** A carga cabe num objeto dos Correios? (milésimo de grama descarta ruído da soma) */
+export function correiosLevaPeso(gramas: number): boolean {
+  return Number(gramas.toFixed(3)) <= LIMITE_CARGA_CORREIOS_GRAMAS;
+}
+
+/**
+ * Tira os cards padrão de SEDEX e PAC (R$ 80,00 e R$ 45,00, da proposta sem
+ * cotação) quando a carga passa do limite. O card marcado fica: ele carrega o
+ * frete já gravado na proposta, que não se altera na leitura.
+ */
+export function semCorreiosAcimaDoLimite<T extends { id: string; escolhido?: boolean }>(fretes: T[], gramas: number): T[] {
+  if (correiosLevaPeso(gramas)) return fretes;
+  return fretes.filter((f) => f.escolhido === true || (f.id !== "frete_sedex" && f.id !== "frete_pac"));
+}
+
+/**
  * Resposta do webhook `sedex_vibe` -> cards dos Correios (SEDEX e PAC).
  *
  * Desde 11/11/2026 (caso 25058) item sem valor não vira card: antes, um item

@@ -2419,7 +2419,6 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
           try {
             sedexResults = await solicitarCotacaoSedex({
               peso: resumo.pesoTotal,
-              vol: volumes,
               cep
             }, { aoDescartarSemValor: (s) => { sedexFonte.descartados = s; } });
           } catch (err) {
@@ -4048,7 +4047,7 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
     };
 
     const [sedex, azul, transp, veppo] = await Promise.all([
-      solicitarCotacaoSedex({ peso: resumo.pesoTotal, vol: volumes, cep }, { aoDescartarSemValor: (s) => { sedexFonte.descartados = s; } })
+      solicitarCotacaoSedex({ peso: resumo.pesoTotal, cep }, { aoDescartarSemValor: (s) => { sedexFonte.descartados = s; } })
         .catch(anotarErro(sedexFonte))
         .finally(() => setIsQuotingSedex(false)),
       (uf?.toUpperCase() === "RS"
@@ -4214,7 +4213,6 @@ function OrcamentoFormInner({ mode, proposta, onReload }: { mode: "new" | "edit"
         try {
           sedexResults = await solicitarCotacaoSedex({
             peso: resumo.pesoTotal,
-            vol: volumes,
             cep
           }, { aoDescartarSemValor: (s) => { sedexFonte.descartados = s; } });
         } catch (err) {

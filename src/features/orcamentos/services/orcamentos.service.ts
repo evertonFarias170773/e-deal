@@ -80,6 +80,7 @@ import { getProdutoByIdProduto } from "@/features/produtos/services/produtos.ser
 import { listVariacoesGlobais } from "@/features/produtos/services/produto-variacoes.service";
 import { buildPropostaInformalText, formatVariacoesItem, getClienteBonusPercent, isItemPrateleira, pesoUnitarioSemVariacoes, STATUS_INICIAL_MODELO } from "@/features/orcamentos/orcamento-utils";
 import { listarCotacoesFrete } from "@/features/orcamentos/services/frete.service";
+import { semCorreiosAcimaDoLimite } from "@/features/orcamentos/lib/cotacao-sedex";
 import { freteDoTextoGravado } from "@/features/orcamentos/lib/frete-do-texto";
 import { lerSituacaoFretePedido } from "@/features/orcamentos/services/situacao-frete-pedido";
 import { avaliarFreteParaLiberacao, formatarPesoGramas } from "@/features/orcamentos/services/frete-desatualizado";
@@ -2405,6 +2406,11 @@ export async function getPropostaDetailById(idInt: number, overrideClient?: Supa
           pesoUsado: 0
         }
       ];
+      // Correios só até 30 kg (23/12/2026): o card padrão também some.
+      fretes = semCorreiosAcimaDoLimite(
+        fretes,
+        mappedItens.reduce((soma, it) => (it.statusItem === "CANCELADO" ? soma : soma + it.pesoTotal), 0)
+      );
     }
 
     // Card calculado relido (21/10/2026): a transportadora dele e a gravada na

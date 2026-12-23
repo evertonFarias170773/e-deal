@@ -17,7 +17,7 @@ import {
   type PlanoCotacaoAzul
 } from "@/features/orcamentos/lib/cotacao-azul";
 import { servicosAzulDaCidade, type UnidadeAzul } from "@/features/orcamentos/lib/unidades-azul";
-import { cardsDaRespostaSedex } from "@/features/orcamentos/lib/cotacao-sedex";
+import { cardsDaRespostaSedex, correiosLevaPeso } from "@/features/orcamentos/lib/cotacao-sedex";
 import { CotacaoFalhouError, CotacaoSemValorError, valorCotadoValido, veppoDeviaTerCotado } from "@/features/orcamentos/lib/cotacao-sem-valor";
 import {
   CHAVE_POR_SERVICO_AZUL,
@@ -35,12 +35,13 @@ export { mapCotacaoRowToPropostaFrete };
 
 /**
  * Request SEDEX freight quote from the webhook.
- * Webhook expects: { peso: string, id_int: string, vol: number, cep: string }
+ * Webhook expects: { peso: string, vol: number, cep: string }
  * Note: Weight (peso) is sent in grams as per ERP rules.
+ * Sempre um volume com o peso total, até 30 kg (lib/cotacao-sedex, 23/12/2026):
+ * o n8n multiplica o preço por `vol`.
  */
 export async function solicitarCotacaoSedex(input: {
   peso: number;
-  vol: number;
   cep: string;
   id_int?: number | string;
 }, opcoes: {
@@ -51,20 +52,14 @@ export async function solicitarCotacaoSedex(input: {
   // Configuração (20/12/2026): SEDEX e PAC desligados = nem chama o webhook.
   const config = await carregarConfigFrete(opcoes.supabase ?? getSupabaseClient());
   if (!servicoFreteAtivo(config, "correios.sedex") && !servicoFreteAtivo(config, "correios.pac")) return [];
+  // Acima do limite não é falha: sem card e sem aviso, como a Azul fora da regra.
+  if (!correiosLevaPeso(input.peso)) return [];
   const cleanCep = input.cep.replace(/\D/g, "");
-  
-  let finalPeso = input.peso;
-  let finalVol = input.vol;
-  
-  if (input.peso > 25000) {
-    finalPeso = Math.round(input.peso / 2);
-    finalVol = 2;
-  }
 
   const payload = {
-    peso: String(finalPeso),
+    peso: String(input.peso),
     cep: cleanCep,
-    vol: Number(finalVol)
+    vol: 1
   };
 
   const response = await fetch("https://10074.hostoo.net.br/webhook/sedex_vibe", {
@@ -85,7 +80,7 @@ export async function solicitarCotacaoSedex(input: {
   const data: unknown = await response.json();
   return filtrarServicosDesligados(
     config,
-    cardsDaRespostaSedex(data, { peso: input.peso, id_int: input.id_int, volumes: finalVol }, opcoes.aoDescartarSemValor)
+    cardsDaRespostaSedex(data, { peso: input.peso, id_int: input.id_int, volumes: 1 }, opcoes.aoDescartarSemValor)
   );
 }
 

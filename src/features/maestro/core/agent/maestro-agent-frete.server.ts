@@ -6,7 +6,7 @@
  *   - SEDEX/PAC, Azul Cargo (fora do RS), transportadoras (RPC) e VEPPO
  *     (RS fora de Porto Alegre), via Promise.allSettled — falha parcial não
  *     derruba a cotação;
- *   - peso SEMPRE em gramas; volumes = ceil(peso / 14500);
+ *   - peso SEMPRE em gramas; SEDEX/PAC só até 30 kg (lib/cotacao-sedex);
  *   - "Retira no Balcão" R$ 0,00 sempre presente (lista nunca vazia);
  *   - valores vêm 100% dos serviços — o modelo nunca fornece número.
  *
@@ -66,8 +66,6 @@ export const OPCAO_RETIRA_BALCAO: OpcaoFrete = {
   valor: 0,
   prazo: 'A combinar',
 };
-
-const GRAMAS_POR_VOLUME = 14_500;
 
 /**
  * Controle opcional da cotação (01/12/2026), usado só pela rota do site
@@ -190,11 +188,10 @@ export async function cotarOpcoesFretePorEndereco(
     avisos.push('Itens sem peso cadastrado — não foi possível cotar frete por transportadora. Apenas "Retira no Balcão" disponível.');
   } else {
     const temCidadeUf = Boolean(endereco.cidade && endereco.uf);
-    const volumes = Math.max(1, Math.ceil(pesoGramas / GRAMAS_POR_VOLUME));
     const cotacoes: Promise<PropostaFrete[]>[] = [
       porFonte('SEDEX', () =>
         solicitarCotacaoSedex(
-          { peso: pesoGramas, vol: volumes, cep: endereco.cep },
+          { peso: pesoGramas, cep: endereco.cep },
           { supabase: params.supabase, aoDescartarSemValor: semValor('SEDEX') },
         ),
       ),

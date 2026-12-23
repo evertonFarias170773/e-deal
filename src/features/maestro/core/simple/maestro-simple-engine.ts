@@ -1524,14 +1524,12 @@ export async function processSimpleQueryWithBrain(
                  });
                  
                  const pesoTotal = pesoTotalBase;
-                 const volumesBase = Math.max(1, Math.ceil(pesoTotal / 14500));
                  
                  // Se tem peso válido, consulta APIs
                  if (pesoTotal > 0) {
                    const [sedexReq, azulReq, transpReq, veppoReq] = await Promise.allSettled([
                      solicitarCotacaoSedex({
                        peso: pesoTotal,
-                       vol: volumesBase,
                        cep: v2Ctx.budgetAddressCep
                      }),
                      v2Ctx.budgetAddressUf?.toUpperCase() === 'RS' ? Promise.resolve([]) : solicitarCotacaoAzulCargo({
